@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Anmelden · Mesh Control</title>
+<style>
+  :root { --bg: #1b1c25; --card: #242633; --text: #e8e9ef; --muted: #9a9db0; --line: #353849; --accent: #67EA94; --accent-ink: #0f2a19; --bad: #ff7a7a; }
+  @media (prefers-color-scheme: light) { :root { --bg: #eef0f4; --card: #fff; --text: #1b1c25; --muted: #5d6072; --line: #d9dce5; --accent: #1f9d55; --accent-ink: #fff; --bad: #c62828; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; padding: 16px; }
+  .card { width: 100%; max-width: 380px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 26px 24px 22px; }
+  h1 { font-size: 20px; margin: 0 0 4px; display: flex; align-items: center; gap: 10px; }
+  .logo { width: 34px; height: 34px; border-radius: 9px; background: var(--accent); display: grid; place-items: center; }
+  .logo svg { width: 22px; height: 22px; stroke: var(--accent-ink); fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+  p { color: var(--muted); margin: 6px 0 18px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 4px; }
+  input { width: 100%; padding: 10px 12px; border-radius: 9px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; }
+  input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  button { margin-top: 18px; width: 100%; padding: 11px; border: 0; border-radius: 9px; background: var(--accent); color: var(--accent-ink); font: inherit; font-weight: 650; cursor: pointer; }
+  button:disabled { opacity: .6; cursor: wait; }
+  .err { color: var(--bad); min-height: 20px; margin-top: 10px; font-size: 14px; }
+  .hint { font-size: 13px; color: var(--muted); margin-top: 14px; }
+</style>
+</head>
+<body>
+<main class="card">
+  <h1><span class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18L9.5 6 15 18M9 18l5.5-12L20 18"/></svg></span>Mesh Control</h1>
+  <p id="intro">Anmelden</p>
+  <form id="f" autocomplete="on">
+    <label for="pw">Passwort</label>
+    <input id="pw" type="password" autocomplete="current-password" required minlength="8" maxlength="200">
+    <div id="rep" hidden>
+      <label for="pw2">Passwort wiederholen</label>
+      <input id="pw2" type="password" autocomplete="new-password" maxlength="200">
+    </div>
+    <button id="go" type="submit">Anmelden</button>
+    <div class="err" id="err" role="alert"></div>
+  </form>
+  <div class="hint" id="hint"></div>
+</main>
+<script>
+'use strict';
+const $ = (s) => document.querySelector(s);
+let setup = false;
+async function post(path, body) {
+  const r = await fetch(path, { method: 'POST', headers: { 'X-Panel-UI': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(body), cache: 'no-store' });
+  let j = null; try { j = await r.json(); } catch { /* leer */ }
+  if (!r.ok) throw new Error(j?.error || `Fehler ${r.status}`);
+  return j;
+}
+(async () => {
+  const st = await fetch('/api/auth/status', { cache: 'no-store' }).then((r) => r.json()).catch(() => null);
+  if (st && (st.loggedIn || !st.auth)) { location.replace('/panel'); return; }
+  setup = !!st?.setup;
+  if (setup) {
+    $('#intro').textContent = 'Erster Start: Lege ein Passwort für diese Oberfläche fest (mindestens 8 Zeichen).';
+    $('#rep').hidden = false; $('#pw2').required = true;
+    $('#pw').autocomplete = 'new-password';
+    $('#go').textContent = 'Passwort festlegen';
+    $('#hint').textContent = 'Wer das Passwort kennt, kann die Node vollständig steuern, auch gefährliche Einstellungen ändern.';
+  }
+  $('#pw').focus();
+})();
+$('#f').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  $('#err').textContent = '';
+  const pw = $('#pw').value;
+  if (setup && pw !== $('#pw2').value) { $('#err').textContent = 'Die Passwörter stimmen nicht überein.'; return; }
+  $('#go').disabled = true;
+  try {
+    await post(setup ? '/api/auth/setup' : '/api/auth/login', { password: pw });
+    location.replace('/panel');
+  } catch (x) {
+    $('#err').textContent = x.message;
+    $('#go').disabled = false;
+  }
+});
+</script>
+</body>
+</html>

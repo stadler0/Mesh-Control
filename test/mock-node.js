@@ -1,0 +1,184 @@
+// Simulierte Meshtastic-Node für den Test der Bridge und des Control Panels (kein Funk): TCP-Stream-API auf 4403, HTTP auf 80.
+// - /json/report: Zustandsbericht wie die echte Node
+// - /_received: JSON-Liste aller ToRadio-Pakete, die bei ihr angekommen sind (für die Tests), /_state: aktueller Konfigurationsstand
+// Nach dem Verbinden schickt sie eine Test-Nachricht ("Test" als PM an uns), nimmt Pakete entgegen, bestätigt sie mit queueStatus
+// und (bei Quittungswunsch) mit einer Routing-Quittung. Admin-Nachrichten (set_config usw.) ändern ihren Konfigurationsstand;
+// nach commit_edit_settings simuliert sie einen Neustart (Verbindung bricht ab, beim Neuverbinden kommt die neue Konfiguration).
+// Ausgabe: Zeilen "MOCK: ...".
+'use strict';
+const net = require('net');
+const http = require('http');
+const pb = require('protobufjs/light');
+const root = pb.Root.fromJSON(require('../app/mesh.json'));
+const FromRadio = root.lookupType('meshtastic.FromRadio');
+const ToRadio = root.lookupType('meshtastic.ToRadio');
+const Routing = root.lookupType('meshtastic.Routing');
+const Admin = root.lookupType('meshtastic.AdminMessage');
+const PortNum = root.lookupEnum('meshtastic.PortNum');
+const Telemetry = root.lookupType('meshtastic.Telemetry');
+let noEnv = false; // /_noenv: die Node beantwortet Umweltabfragen nicht mehr, /_env: wieder normal
+
+const ME = Number(process.env.MOCK_NUM || 0x7e570001), SENDER = 3000000042, BROADCAST = 0xffffffff;
+const say = (...a) => console.log('MOCK:', ...a);
+const OBJ = { longs: Number, enums: String, bytes: String, defaults: false };
+
+// Zustand der Node
+const state = {
+  owner: { id: '!' + (ME >>> 0).toString(16).padStart(8, '0'), longName: process.env.MOCK_NAME || 'Test Base', shortName: process.env.MOCK_SHORT || 'TST1' },
+  config: {
+    device: { role: 'CLIENT_BASE', nodeInfoBroadcastSecs: 10800, tzdef: '' },
+    position: { positionBroadcastSecs: 900, positionBroadcastSmartEnabled: true, gpsMode: 'NOT_PRESENT' },
+    display: { screenOnSecs: 60 },
+    lora: { usePreset: true, region: 'EU_868', hopLimit: 3, txEnabled: true, txPower: 22 },
+    network: { wifiEnabled: true, wifiSsid: 'GEHEIM-SSID', wifiPsk: 'GEHEIM-WLAN-PASSWORT' },
+    security: { privateKey: 'R0VIRUlNLVBSSVZBVEU=', publicKey: 'UFVCTElDLUtFWS1ET0VTLU5PVC1NQVRURVI=', adminKey: ['R0VIRUlNLUFETUlO'], serialEnabled: true },
+    power: {},
+    bluetooth: { enabled: true, mode: 'RANDOM_PIN' },
+  },
+  moduleConfig: {
+    telemetry: { deviceUpdateInterval: 1800, deviceTelemetryEnabled: false },
+    neighborInfo: { enabled: false, updateInterval: 21600 },
+    mqtt: { enabled: false, address: 'mqtt.example', password: 'GEHEIM-MQTT' },
+    storeForward: {}, serial: {}, rangeTest: {}, externalNotification: {}, remoteHardware: {}, audio: {}, cannedMessage: {}, paxcounter: {},
+  },
+  channels: [
+    { index: 0, role: 'PRIMARY', settings: { psk: 'AQ==', name: '', uplinkEnabled: false, downlinkEnabled: false, moduleSettings: { positionPrecision: 13 } } },
+    { index: 1, role: 'SECONDARY', settings: { psk: 'R0VIRUlNLUtBTkFMLVBTSw==', name: 'Privat', moduleSettings: { positionPrecision: 0 } } },
+  ],
+  favorites: new Set(), ignored: new Set(), muted: new Set(), reboots: 0,
+};
+const received = [];
+
+const merge = (a, b) => { for (const [k, v] of Object.entries(b)) { if (v && typeof v === 'object' && !Array.isArray(v)) { a[k] = merge(a[k] && typeof a[k] === 'object' ? a[k] : {}, v); } else a[k] = v; } return a; };
+
+let hangReport = false; // /_hang: der HTTP-Bericht antwortet nicht mehr (wie die echte Node gelegentlich), /_unhang: wieder normal
+http.createServer((req, res) => {
+  // Test-Hilfe: Modulkonfiguration der simulierten Node setzen (z. B. {"meshBeacon": {...}}; null entfernt); der Panel-Resync lädt sie danach
+  if (req.method === 'POST' && req.url === '/_module') {
+    const ch = [];
+    req.on('data', (c) => ch.push(c));
+    req.on('end', () => {
+      try {
+        for (const [k, v] of Object.entries(JSON.parse(Buffer.concat(ch).toString() || '{}'))) { if (v === null) delete state.moduleConfig[k]; else state.moduleConfig[k] = v; }
+        res.writeHead(200); res.end('ok');
+      } catch { res.writeHead(400); res.end('json'); }
+    });
+    return;
+  }
+  if (req.url === '/_noenv') { noEnv = true; res.writeHead(200); return res.end('ok'); }
+  if (req.url === '/_env') { noEnv = false; res.writeHead(200); return res.end('ok'); }
+  if (req.url === '/_hang') { hangReport = true; res.writeHead(200); return res.end('ok'); }
+  if (req.url === '/_unhang') { hangReport = false; res.writeHead(200); return res.end('ok'); }
+  if (hangReport && req.url === '/json/report') return; // nie antworten
+  res.writeHead(200, { 'Content-Type': 'application/json' });
+  if (req.url === '/_received') return res.end(JSON.stringify(received));
+  if (req.url === '/_state') return res.end(JSON.stringify({ ...state, favorites: [...state.favorites], ignored: [...state.ignored], muted: [...state.muted] }));
+  res.end(JSON.stringify({ data: { wifi: { rssi: -61 }, memory: { heap_free: 100000, heap_total: 290000 }, airtime: { channel_utilization: 1.5, utilization_tx: 0.1, seconds_since_boot: 600, tx_log: [10], rx_log: [20], rx_all_log: [30] }, device: { reboot_counter: 1 + state.reboots }, power: {}, radio: {} }, status: 'ok' }));
+}).listen(Number(process.env.MOCK_HTTP_PORT || 80));
+
+net.createServer((s) => {
+  say('Client verbunden');
+  let buf = Buffer.alloc(0);
+  const out = (o) => {
+    const b = Buffer.from(FromRadio.encode(FromRadio.fromObject(o)).finish());
+    s.write(Buffer.concat([Buffer.from([0x94, 0xc3, b.length >> 8, b.length & 255]), b]));
+  };
+  const textIn = (id, text, to) => out({ packet: { from: SENDER, to, id, rxTime: Math.floor(Date.now() / 1000), rxSnr: 4.25, rxRssi: -104, hopStart: 3, hopLimit: 2, decoded: { portnum: 1, payload: Buffer.from(text) } } });
+  const ackFrom = (from, to, requestId, err = 0) => out({ packet: { from, to, id: 800001 + Math.floor(Math.random() * 1e6), rxTime: Math.floor(Date.now() / 1000), rxSnr: 3, rxRssi: -99, hopStart: 3, hopLimit: 3,
+    decoded: { portnum: 5, payload: Buffer.from(Routing.encode({ errorReason: err }).finish()), requestId } } });
+
+  function sendConfig(wantId) {
+    out({ myInfo: { myNodeNum: ME, rebootCount: state.reboots } });
+    out({ metadata: { firmwareVersion: '2.8.2.mock', hwModel: 'SEEED_XIAO_S3', hasWifi: true, hasBluetooth: true } });
+    out({ nodeInfo: { num: ME, user: { ...state.owner }, isFavorite: false } });
+    out({ nodeInfo: { num: SENDER, user: { id: '!b2d05e2a', longName: 'Mock Tester', shortName: 'MT' }, hopsAway: 0, isFavorite: state.favorites.has(SENDER), isIgnored: state.ignored.has(SENDER), isMuted: state.muted.has(SENDER) } });
+    for (const [k, v] of Object.entries(state.config)) out({ config: { [k]: v } });
+    for (const [k, v] of Object.entries(state.moduleConfig)) out({ moduleConfig: { [k]: v } });
+    for (const c of state.channels) out({ channel: c });
+    out({ configCompleteId: wantId });
+  }
+
+  let editing = false;
+  // wie die echte Node: regelmäßig etwas an den Client schicken (Lebenszeichen des Datenstroms)
+  const beat = setInterval(() => { try { out({ queueStatus: { res: 0, free: 16, maxlen: 16, meshPacketId: 0 } }); } catch { /* Verbindung weg */ } }, 20000);
+  s.on('close', () => clearInterval(beat));
+  s.on('data', (d) => {
+    buf = Buffer.concat([buf, d]);
+    for (;;) {
+      const i = buf.indexOf(0x94);
+      if (i < 0) { buf = Buffer.alloc(0); return; }
+      if (i > 0) buf = buf.subarray(i);
+      if (buf.length < 4) return;
+      const len = (buf[2] << 8) | buf[3];
+      if (buf.length < 4 + len) return;
+      const m = ToRadio.decode(buf.subarray(4, 4 + len));
+      buf = buf.subarray(4 + len);
+      if (m.payloadVariant === 'wantConfigId') {
+        say('want_config_id empfangen, sende Konfiguration');
+        sendConfig(m.wantConfigId);
+        setTimeout(() => { say('sende Test-PM an uns'); textIn(900001 + Math.floor(Math.random() * 1e6), 'Hallo vom Mock', ME); }, 3000);
+      } else if (m.payloadVariant === 'packet') {
+        const o = ToRadio.toObject(m, { longs: Number, enums: String, bytes: String, defaults: true });
+        const p = o.packet;
+        const payload = Buffer.from(p.decoded.payload || '', 'base64');
+        const portNo = typeof p.decoded.portnum === 'string' ? PortNum.values[p.decoded.portnum] : p.decoded.portnum; // toObject liefert Namen
+        const rec = { to: p.to, channel: p.channel, id: p.id, hopLimit: p.hopLimit, wantAck: p.wantAck, port: portNo, wantResponse: p.decoded.wantResponse };
+        if (portNo === 1) rec.text = payload.toString('utf8');
+        if (portNo === 6) {
+          const a = Admin.toObject(Admin.decode(payload), OBJ);
+          rec.admin = a;
+          const keys = Object.keys(a);
+          if (a.beginEditSettings) editing = true;
+          // Die Firmware ersetzt den ganzen Abschnitt (toObject lässt Standardwerte weg, wie auch im Panel-Speicher)
+          if (a.setConfig) for (const [k, v] of Object.entries(a.setConfig)) state.config[k] = v;
+          if (a.setModuleConfig) for (const [k, v] of Object.entries(a.setModuleConfig)) state.moduleConfig[k] = v;
+          if (a.setChannel) { const ix = a.setChannel.index || 0; state.channels[ix] = a.setChannel.role && a.setChannel.role !== 'DISABLED' ? { ...a.setChannel, index: ix } : { index: ix }; } // DISABLED = Kanal leer (die Firmware sendet ihn ohne Rolle)
+          if (a.setOwner) merge(state.owner, a.setOwner);
+          if (a.setFavoriteNode) state.favorites.add(a.setFavoriteNode);
+          if (a.removeFavoriteNode) state.favorites.delete(a.removeFavoriteNode);
+          if (a.setIgnoredNode) state.ignored.add(a.setIgnoredNode);
+          if (a.removeIgnoredNode) state.ignored.delete(a.removeIgnoredNode);
+          if (a.toggleMutedNode) { if (state.muted.has(a.toggleMutedNode)) state.muted.delete(a.toggleMutedNode); else state.muted.add(a.toggleMutedNode); }
+          const reboot = a.rebootSeconds || (a.commitEditSettings && process.env.MOCK_REBOOT === '1');
+          if (reboot) {
+            editing = false;
+            say('Neustart simuliert nach', keys.join(','));
+            setTimeout(() => { state.reboots++; s.destroy(); }, 1500);
+          }
+        }
+        // Umweltabfrage an die eigene Nummer: die echte Firmware verarbeitet sie lokal und antwortet dem Client (nichts geht über Funk)
+        // Andere Arten (Gerät, Statistik, Strom, Luft) beantwortet sie ebenso mit ihren eigenen Werten.
+        if (portNo === 67 && p.to === ME && p.decoded.wantResponse && !noEnv) {
+          let asked = {};
+          try { asked = Telemetry.toObject(Telemetry.decode(payload), { oneofs: true }); } catch { /* leer = Umwelt */ }
+          const variant = asked.variant || 'environmentMetrics';
+          const FAKE = {
+            environmentMetrics: { temperature: -3.5, relativeHumidity: 91.25 },
+            deviceMetrics: { batteryLevel: 101, voltage: 4.9, channelUtilization: 7.5, airUtilTx: 1.25, uptimeSeconds: 4242 },
+            localStats: { uptimeSeconds: 4242, numPacketsTx: 77, numPacketsRx: 555, numOnlineNodes: 9, numTotalNodes: 40 },
+            powerMetrics: { ch1Voltage: 5.1, ch1Current: 120 },
+            airQualityMetrics: { pm25Standard: 7, co2: 640 },
+          };
+          if (!FAKE[variant]) { /* keine Sensoren dieser Art: die echte Firmware schweigt dann */ } else setTimeout(() => {
+            const payload = Telemetry.encode(Telemetry.fromObject({ time: Math.floor(Date.now() / 1000), [variant]: FAKE[variant] })).finish();
+            say('sende Messwert als Antwort an uns:', variant);
+            out({ packet: { from: ME, to: ME, id: 700001 + Math.floor(Math.random() * 1e6), rxTime: 0, decoded: { portnum: 67, payload: Buffer.from(payload), requestId: p.id } } });
+          }, 300);
+        }
+        received.push(rec);
+        say('ToRadio-Paket empfangen:', JSON.stringify(rec).slice(0, 300));
+        out({ queueStatus: { res: 0, free: 15, maxlen: 16, meshPacketId: p.id } });
+        if (p.wantAck) {
+          setTimeout(() => {
+            say('sende Routing-Quittung');
+            // Eigene Admin-Pakete und Rundrufe quittiert die Node selbst, Direktnachrichten der Empfänger
+            ackFrom(p.to === ME || p.to === BROADCAST ? ME : p.to, ME, p.id);
+          }, 1000);
+        }
+      } else if (m.payloadVariant === 'heartbeat') say('Heartbeat');
+      else if (m.payloadVariant === 'disconnect') say('disconnect');
+    }
+  });
+  s.on('close', () => say('Client getrennt'));
+  s.on('error', () => {});
+}).listen(Number(process.env.MOCK_PORT || 4403), () => say('Mock-Node bereit'));

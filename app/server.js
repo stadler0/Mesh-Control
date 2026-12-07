@@ -1,0 +1,288 @@
+// Mesh Control: Web-Oberfläche für eine Meshtastic-Node mit WLAN/Ethernet (TCP-Stream-API, Port 4403).
+// - /login                Anmeldung (beim ersten Start: Passwort festlegen)
+// - /panel, /api/panel/*  Control Panel der verbundenen Node (Chat, Nodes, Karte, Status, Einstellungen)
+// - /api/connections*     gespeicherte Nodes, verbinden/trennen; /api/discover  Suche im LAN (mDNS)
+// - /api/health           Lebenszeichen (ohne Anmeldung, ohne Inhalte)
+'use strict';
+
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const { Pool, types } = require('pg');
+const pb = require('protobufjs/light');
+
+require('./core.js');
+const { createManager } = require('./manager.js');
+const { discover } = require('./discover.js');
+
+types.setTypeParser(20, (v) => Number(v)); // BIGINT -> Zahl (Node-Nummern sind 32 Bit)
+
+const VERSION = require('./package.json').version;
+const PORT = Number(process.env.PORT || 8080);
+const DB_URL = process.env.DATABASE_URL;
+const flag = (name, def) => { const v = process.env[name]; return v == null || v === '' ? def : /^(1|true|yes|on|ja)$/i.test(v); };
+const AUTH = flag('AUTH', true);             // Anmeldung verlangen (nur abschalten, wenn der Zugang anders geschützt ist)
+const LAN_ONLY = flag('LAN_ONLY', true);     // nur Anfragen aus privaten Adressbereichen
+const TRUST_PROXY = flag('TRUST_PROXY', false); // hinter einem Reverse-Proxy: X-Forwarded-For/-Proto auswerten
+const SESSION_DAYS = 30;
+
+if (!DB_URL) { console.error('DATABASE_URL fehlt'); process.exit(1); }
+
+const log = (...a) => console.log(new Date().toISOString(), ...a);
+const adminPool = new Pool({ connectionString: DB_URL, max: 3 });
+adminPool.on('error', (e) => log('Datenbank:', e.message));
+const root = pb.Root.fromJSON(require('./mesh.json'));
+const manager = createManager({ adminPool, dbUrl: DB_URL, root, log });
+
+// ---------------------------------------------------------------------------
+// Antworten
+
+const CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+function send(res, code, body, type = 'application/json; charset=utf-8', extra = {}) {
+  const data = Buffer.isBuffer(body) ? body : Buffer.from(typeof body === 'string' ? body : JSON.stringify(body));
+  res.writeHead(code, {
+    'Content-Type': type, 'Content-Length': data.length, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': CSP, ...extra,
+  });
+  res.end(data);
+}
+const redirect = (res, to) => { res.writeHead(302, { Location: to, 'Cache-Control': 'no-store' }); res.end(); };
+const httpErr = (status, message, extra = {}) => Object.assign(new Error(message), { status, ...extra });
+
+function readJson(req, limit = 64 * 1024) {
+  return new Promise((resolve, reject) => {
+    const chunks = []; let size = 0;
+    req.on('data', (c) => { size += c.length; if (size > limit) { reject(httpErr(413, 'Anfrage zu groß')); req.destroy(); } else chunks.push(c); });
+    req.on('end', () => { try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')); } catch { reject(httpErr(400, 'Ungültiges JSON')); } });
+    req.on('error', reject);
+  });
+}
+
+const WEB = path.join(__dirname, 'web');
+const page = (name) => fs.readFileSync(path.join(WEB, name)); // bei jedem Aufruf neu gelesen (Oberfläche ohne Neustart austauschbar)
+const VENDOR = {
+  '/panel/vendor/leaflet.js': { file: 'leaflet/dist/leaflet.js', type: 'text/javascript; charset=utf-8' },
+  '/panel/vendor/leaflet.css': { file: 'leaflet/dist/leaflet.css', type: 'text/css; charset=utf-8' },
+};
+
+// ---------------------------------------------------------------------------
+// Herkunft der Anfrage
+
+const PRIVATE = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|127\.|169\.254\.|::1$|f[cd][0-9a-f]{2}:|fe80:)/i;
+function clientIp(req) {
+  const sock = (req.socket.remoteAddress || '').replace(/^::ffff:/, '');
+  if (TRUST_PROXY && req.headers['x-forwarded-for']) return String(req.headers['x-forwarded-for']).split(',')[0].trim().replace(/^::ffff:/, '');
+  return sock;
+}
+function allowedOrigin(req) {
+  if (!LAN_ONLY) return true;
+  const h = req.headers;
+  if (!TRUST_PROXY && (h['x-forwarded-for'] || h['cf-connecting-ip'] || h['x-real-ip'] || h.forwarded)) return false;
+  return PRIVATE.test(clientIp(req));
+}
+const isHttps = (req) => !!req.socket.encrypted || (TRUST_PROXY && String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https');
+
+// ---------------------------------------------------------------------------
+// Anmeldung: ein Administrator-Passwort (scrypt), Sitzungs-Cookie (HttpOnly, SameSite=Strict), Token nur als Hash in der Datenbank
+
+const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
+function hashPassword(pw) {
+  const salt = crypto.randomBytes(16);
+  const key = crypto.scryptSync(pw, salt, 64, { N: 16384, r: 8, p: 1 });
+  return `scrypt$16384$8$1$${salt.toString('base64')}$${key.toString('base64')}`;
+}
+function checkPassword(pw, stored) {
+  const [alg, N, r, p, salt, key] = String(stored || '').split('$');
+  if (alg !== 'scrypt') return false;
+  const want = Buffer.from(key, 'base64');
+  const got = crypto.scryptSync(pw, Buffer.from(salt, 'base64'), want.length, { N: Number(N), r: Number(r), p: Number(p) });
+  return crypto.timingSafeEqual(want, got);
+}
+const pwOk = (pw) => typeof pw === 'string' && pw.length >= 8 && pw.length <= 200;
+async function hasPassword() { return !!(await adminPool.query('SELECT 1 FROM app_auth WHERE id = 1')).rows[0]; }
+
+function cookieOf(req, name) {
+  for (const part of String(req.headers.cookie || '').split(';')) {
+    const i = part.indexOf('=');
+    if (i > 0 && part.slice(0, i).trim() === name) return decodeURIComponent(part.slice(i + 1).trim());
+  }
+  return null;
+}
+const COOKIE = 'mc_session';
+const setCookie = (req, value, maxAge) => `${COOKIE}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${isHttps(req) ? '; Secure' : ''}`;
+
+async function loggedIn(req) {
+  if (!AUTH) return true;
+  const tok = cookieOf(req, COOKIE);
+  if (!tok || tok.length > 100) return false;
+  const r = await adminPool.query(`UPDATE app_sessions SET last_used = now() WHERE token_hash = $1 AND last_used > now() - make_interval(days => ${SESSION_DAYS})
+                                   RETURNING token_hash`, [sha256(tok)]);
+  return !!r.rows[0];
+}
+async function newSession(req) {
+  const tok = crypto.randomBytes(32).toString('base64url');
+  await adminPool.query('INSERT INTO app_sessions (token_hash, client) VALUES ($1,$2)', [sha256(tok), clientIp(req).slice(0, 64)]);
+  return setCookie(req, tok, SESSION_DAYS * 86400);
+}
+
+// Fehlversuche je Adresse: höchstens 10 in 15 Minuten
+const fails = new Map();
+function tooMany(ip) {
+  const now = Date.now();
+  const l = (fails.get(ip) || []).filter((t) => now - t < 15 * 60000);
+  fails.set(ip, l);
+  return l.length >= 10;
+}
+const noteFail = (ip) => { fails.set(ip, [...(fails.get(ip) || []), Date.now()]); };
+setInterval(() => { const now = Date.now(); for (const [ip, l] of fails) if (!l.some((t) => now - t < 15 * 60000)) fails.delete(ip); }, 600000).unref();
+
+async function authRoute(req, res, p) {
+  if (p === '/api/auth/status') return send(res, 200, { auth: AUTH, setup: AUTH && !(await hasPassword()), loggedIn: await loggedIn(req) });
+  if (req.method !== 'POST') return send(res, 405, { error: 'Nicht erlaubt' });
+  const ip = clientIp(req);
+  if (p === '/api/auth/logout') {
+    const tok = cookieOf(req, COOKIE);
+    if (tok) await adminPool.query('DELETE FROM app_sessions WHERE token_hash = $1', [sha256(tok)]);
+    return send(res, 200, { ok: true }, undefined, { 'Set-Cookie': setCookie(req, '', 0) });
+  }
+  if (!AUTH) return send(res, 400, { error: 'Die Anmeldung ist abgeschaltet (AUTH=false).' });
+  const d = await readJson(req, 4096);
+  if (p === '/api/auth/setup') {
+    if (await hasPassword()) return send(res, 409, { error: 'Es ist bereits ein Passwort festgelegt.' });
+    if (!pwOk(d.password)) return send(res, 400, { error: 'Das Passwort braucht mindestens 8 Zeichen.' });
+    await adminPool.query('INSERT INTO app_auth (id, pw_hash) VALUES (1, $1) ON CONFLICT (id) DO NOTHING', [hashPassword(d.password)]);
+    log(`Passwort festgelegt (von ${ip})`);
+    return send(res, 200, { ok: true }, undefined, { 'Set-Cookie': await newSession(req) });
+  }
+  if (p === '/api/auth/login') {
+    if (tooMany(ip)) return send(res, 429, { error: 'Zu viele Fehlversuche. Bitte 15 Minuten warten.' });
+    const r = await adminPool.query('SELECT pw_hash FROM app_auth WHERE id = 1');
+    if (!r.rows[0] || typeof d.password !== 'string' || !checkPassword(d.password, r.rows[0].pw_hash)) {
+      noteFail(ip);
+      log(`Anmeldung fehlgeschlagen (von ${ip})`);
+      return send(res, 401, { error: 'Passwort falsch.' });
+    }
+    return send(res, 200, { ok: true }, undefined, { 'Set-Cookie': await newSession(req) });
+  }
+  if (p === '/api/auth/password') {
+    if (!(await loggedIn(req))) return send(res, 401, { error: 'Nicht angemeldet', login: true });
+    if (tooMany(ip)) return send(res, 429, { error: 'Zu viele Fehlversuche. Bitte 15 Minuten warten.' });
+    const r = await adminPool.query('SELECT pw_hash FROM app_auth WHERE id = 1');
+    if (!r.rows[0] || typeof d.old !== 'string' || !checkPassword(d.old, r.rows[0].pw_hash)) { noteFail(ip); return send(res, 401, { error: 'Bisheriges Passwort falsch.' }); }
+    if (!pwOk(d.password)) return send(res, 400, { error: 'Das neue Passwort braucht mindestens 8 Zeichen.' });
+    await adminPool.query('UPDATE app_auth SET pw_hash = $1, changed = now() WHERE id = 1', [hashPassword(d.password)]);
+    await adminPool.query('DELETE FROM app_sessions'); // alle Geräte abmelden
+    log(`Passwort geändert (von ${ip})`);
+    return send(res, 200, { ok: true }, undefined, { 'Set-Cookie': await newSession(req) });
+  }
+  return send(res, 404, { error: 'Nicht gefunden' });
+}
+
+// ---------------------------------------------------------------------------
+// Verbindungen
+
+async function connectionsRoute(req, res, p, url) {
+  if (p === '/api/connections' && req.method === 'GET') return send(res, 200, { list: await manager.list(), state: manager.state() });
+  if (p === '/api/discover' && req.method === 'GET') return send(res, 200, await discover(url.searchParams.get('secs')));
+  if (req.method !== 'POST') return send(res, 405, { error: 'Nicht erlaubt' });
+  if (p === '/api/connections') {
+    const d = await readJson(req, 4096);
+    const row = await manager.add(d);
+    if (d.activate) await manager.activate(row.id);
+    return send(res, 200, { ok: true, id: row.id, state: manager.state() });
+  }
+  if (p === '/api/connections/disconnect') return send(res, 200, await manager.disconnect());
+  if (p === '/api/connections/reconnect') return send(res, 200, manager.reconnect());
+  const m = /^\/api\/connections\/(\d+)(?:\/(activate|delete))?$/.exec(p);
+  if (m) {
+    const id = Number(m[1]);
+    if (m[2] === 'activate') return send(res, 200, await manager.activate(id));
+    if (m[2] === 'delete') return send(res, 200, await manager.remove(id));
+    await manager.update(id, await readJson(req, 4096));
+    return send(res, 200, { ok: true, state: manager.state() });
+  }
+  return send(res, 404, { error: 'Nicht gefunden' });
+}
+
+// ---------------------------------------------------------------------------
+
+async function route(req, res) {
+  const url = new URL(req.url, 'http://x');
+  const p = url.pathname;
+
+  if (p === '/api/health') {
+    const st = manager.state();
+    return send(res, 200, { ok: true, version: VERSION, connected: !!st.link?.connected, node: st.session?.id || null });
+  }
+  if (!allowedOrigin(req)) return send(res, 403, { error: 'Nur aus dem lokalen Netz erreichbar (LAN_ONLY).' });
+
+  if (p === '/' || p === '') return redirect(res, '/panel');
+  if (p === '/login' || p === '/login/') return send(res, 200, page('login.html'), 'text/html; charset=utf-8');
+  if (p === '/favicon.ico') return send(res, 404, '', 'text/plain');
+  if (p.startsWith('/api/auth/')) {
+    if (req.method !== 'GET' && req.headers['x-panel-ui'] !== '1') return send(res, 403, { error: 'Anfrage nicht zulässig' });
+    return authRoute(req, res, p);
+  }
+
+  // Ab hier nur angemeldet
+  const ok = await loggedIn(req);
+  if (p === '/panel' || p === '/panel/') return ok ? send(res, 200, page('panel.html'), 'text/html; charset=utf-8') : redirect(res, '/login');
+  if (VENDOR[p]) {
+    if (!VENDOR[p].data) VENDOR[p].data = fs.readFileSync(require.resolve(VENDOR[p].file));
+    return send(res, 200, VENDOR[p].data, VENDOR[p].type, { 'Cache-Control': 'max-age=86400' });
+  }
+  if (!p.startsWith('/api/')) return send(res, 404, { error: 'Nicht gefunden' });
+  if (!ok) return send(res, 401, { error: 'Nicht angemeldet', login: true });
+  // Schreibende Aufrufe nur aus der eigenen Oberfläche (eigener Header erzwingt bei fremden Seiten einen CORS-Preflight, den wir nie erlauben)
+  if (req.method !== 'GET' && req.headers['x-panel-ui'] !== '1') return send(res, 403, { error: 'Anfrage nicht zulässig' });
+
+  if (p.startsWith('/api/connections') || p === '/api/discover') return connectionsRoute(req, res, p, url);
+  if (p.startsWith('/api/panel/')) {
+    const panel = manager.panel();
+    if (!panel) {
+      const st = manager.state();
+      return send(res, 503, { error: st.active ? 'Die Node ist noch nicht verbunden.' : 'Es ist keine Node verbunden.', noSession: true, state: st });
+    }
+    return panel.route(req, res, p, url);
+  }
+  return send(res, 404, { error: 'Nicht gefunden' });
+}
+
+const server = http.createServer((req, res) => {
+  route(req, res).catch((e) => {
+    if (!e.status) log('Fehler', req.method, req.url, e.stack || e.message);
+    if (!res.headersSent) send(res, e.status || 500, { error: e.message });
+  });
+});
+
+async function start() {
+  for (let i = 0; ; i++) {
+    try { await adminPool.query('SELECT 1'); break; } catch (e) {
+      if (i > 30) throw e;
+      log('Datenbank noch nicht bereit:', e.message);
+      await new Promise((r) => setTimeout(r, 2000));
+    }
+  }
+  await manager.init();
+  if (AUTH && process.env.ADMIN_PASSWORD && !(await hasPassword())) {
+    if (!pwOk(process.env.ADMIN_PASSWORD)) throw new Error('ADMIN_PASSWORD braucht mindestens 8 Zeichen');
+    await adminPool.query('INSERT INTO app_auth (id, pw_hash) VALUES (1, $1) ON CONFLICT (id) DO NOTHING', [hashPassword(process.env.ADMIN_PASSWORD)]);
+    log('Passwort aus ADMIN_PASSWORD übernommen');
+  }
+  await adminPool.query(`DELETE FROM app_sessions WHERE last_used < now() - make_interval(days => ${SESSION_DAYS})`);
+  server.listen(PORT, () => log(`Mesh Control ${VERSION} auf Port ${PORT} (Anmeldung ${AUTH ? 'an' : 'AUS'}, nur LAN ${LAN_ONLY ? 'ja' : 'nein'}${TRUST_PROXY ? ', hinter Proxy' : ''})`));
+  if (!AUTH) log('WARNUNG: Anmeldung abgeschaltet. Jeder, der den Port erreicht, kann die Node steuern.');
+}
+
+async function shutdown(sig) {
+  log(`${sig} empfangen, beende`);
+  server.close();
+  await manager.shutdown().catch(() => {});
+  await adminPool.end().catch(() => {});
+  process.exit(0);
+}
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));
+
+start().catch((e) => { log('Start fehlgeschlagen', e); process.exit(1); });

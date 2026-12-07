@@ -1,0 +1,21 @@
+{
+  "name": "mesh-control",
+  "version": "0.1.0",
+  "description": "Web panel for Meshtastic nodes with WiFi/Ethernet (TCP API): chat, nodes, map, telemetry history and all settings",
+  "private": true,
+  "license": "SEE LICENSE IN LICENSE",
+  "main": "server.js",
+  "scripts": {
+    "protos": "sh tools/fetch-protos.sh",
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "leaflet": "1.9.4",
+    "multicast-dns": "7.2.5",
+    "pg": "8.13.1",
+    "protobufjs": "7.4.0"
+  }
+}

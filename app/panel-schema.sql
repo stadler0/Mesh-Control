@@ -1,0 +1,44 @@
+-- Control Panel der Node (Seite /panel). Wird beim Start des Dienstes angewendet (idempotent), Datenbank "meshdb".
+
+-- Alles, was das Panel ins Funknetz schickt (Texte, Datenanfragen, Traceroutes). Die Node spiegelt eigene Sendungen nicht
+-- an die Bridge zurück, deshalb führen wir sie selbst. Den Zustellstatus liefern Warteschlange der Node und Routing-Quittung.
+CREATE TABLE IF NOT EXISTS panel_out (
+  id           BIGSERIAL PRIMARY KEY,
+  time         TIMESTAMPTZ NOT NULL DEFAULT now(),
+  kind         TEXT NOT NULL DEFAULT 'text',      -- text | request | traceroute | admin
+  to_num       BIGINT NOT NULL,                   -- 4294967295 = alle (Kanal)
+  channel      INT NOT NULL DEFAULT 0,
+  text         TEXT,
+  packet_id    BIGINT,
+  hop_limit    INT,
+  status       TEXT NOT NULL DEFAULT 'pending',   -- pending | queued | acked | failed | unknown
+  detail       TEXT,
+  status_time  TIMESTAMPTZ,
+  receiver     BIGINT,
+  client       TEXT
+);
+CREATE INDEX IF NOT EXISTS panel_out_to_time ON panel_out (to_num, time);
+CREATE INDEX IF NOT EXISTS panel_out_packet ON panel_out (packet_id);
+
+-- Bis wann ein Gespräch gelesen ist (für die Ungelesen-Zähler; gilt für alle Geräte gleich)
+CREATE TABLE IF NOT EXISTS panel_read (
+  conv     TEXT PRIMARY KEY,                      -- "ch:0" oder "dm:<Node-Nummer>"
+  seen_at  TIMESTAMPTZ NOT NULL
+);
+
+-- Wer hat wann welche Einstellung der Node geändert (nur Werte der freigegebenen Felder, nie Schlüssel oder Passwörter)
+CREATE TABLE IF NOT EXISTS panel_audit (
+  id      BIGSERIAL PRIMARY KEY,
+  time    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  action  TEXT NOT NULL,                          -- config | node-flag | reboot | fixed-position
+  target  TEXT,
+  old     JSONB,
+  new     JSONB,
+  status  TEXT NOT NULL DEFAULT 'sent',           -- sent | verified | mismatch | failed
+  detail  TEXT,
+  client  TEXT
+);
+CREATE INDEX IF NOT EXISTS panel_audit_time ON panel_audit (time);
+
+INSERT INTO meta (key, value) VALUES ('panel_installed', to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))
+ON CONFLICT (key) DO NOTHING;

@@ -1,0 +1,8 @@
+node_modules/
+.env
+*.log
+*.sql.gz
+.DS_Store
+
+# Meshtastic-Protobufs (GPL-3.0): werden mit "npm run protos" bzw. beim Docker-Build erzeugt, nie einchecken
+app/mesh.json

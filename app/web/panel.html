@@ -1,0 +1,2516 @@
+<!doctype html>
+<html lang="de" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#1b1c25">
+<title>Panel</title>
+<style>
+  /* ---------- Farben: Dunkel ist Standard, Akzent im Meshtastic-Grün ---------- */
+  :root {
+    color-scheme: dark;
+    --bg: #1b1c25; --surface: #2c2d3c; --raised: #363848; --hover: #3e4154; --line: #454859; --line-2: #34364a; --grid: #3a3d4f;
+    --text: #e8e9f0; --muted: #9a9cb0; --faint: #70738a;
+    --accent: #67ea94; --accent-ink: #67ea94; --accent-soft: rgba(103, 234, 148, .13); --btn: #67ea94; --on-btn: #10231a; --focus: #67ea94;
+    --warn: #f5c451; --warn-bg: rgba(245, 196, 81, .14); --danger: #ff7b7b; --danger-bg: rgba(255, 123, 123, .14); --on-danger: #2a0b0b;
+    --info: #9ab9ff; --info-bg: rgba(154, 185, 255, .14);
+    --out-bg: #285a40; --out-ink: #effff4; --in-bg: #363848;
+    --shadow: 0 10px 30px rgba(0, 0, 0, .35);
+    /* Datenreihen (mit dem dataviz-Validator gegen die dunkle Fläche #2c2d3c geprüft) */
+    --s1: #34b866; --s2: #338ced; --s3: #e76624; --s4: #9887ef; --s5: #d28e05; --s6: #e24d8b;
+    --display: "Bahnschrift", "DIN Alternate", "Roboto Condensed", "Segoe UI", system-ui, sans-serif;
+    --body: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+    --mono: "Cascadia Mono", ui-monospace, Consolas, "Liberation Mono", monospace;
+    --r: 12px; --r-sm: 8px;
+  }
+  :root[data-theme="light"] {
+    color-scheme: light;
+    --bg: #eef0f4; --surface: #ffffff; --raised: #f4f5f9; --hover: #e8eaf1; --line: #d2d5df; --line-2: #e4e6ee; --grid: #e4e6ee;
+    --text: #1d1f2b; --muted: #5b5e73; --faint: #8b8ea1;
+    --accent: #1f9d55; --accent-ink: #17874a; --accent-soft: rgba(31, 157, 85, .12); --btn: #67ea94; --on-btn: #10231a; --focus: #1f6fd1;
+    --warn: #8a5a00; --warn-bg: #f8ecce; --danger: #b42a2a; --danger-bg: #f7dfdf; --on-danger: #ffffff;
+    --info: #2c5cc5; --info-bg: #e2e9fa;
+    --out-bg: #1f7a47; --out-ink: #ffffff; --in-bg: #ffffff;
+    --shadow: 0 10px 30px rgba(20, 24, 40, .14);
+    --s1: #1f9d55; --s2: #257de0; --s3: #f47230; --s4: #6a4ce2; --s5: #d99400; --s6: #e2689a;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; height: 100%; }
+  body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 15px/1.5 var(--body); font-variant-numeric: tabular-nums; display: grid; grid-template-columns: 236px minmax(0, 1fr); overflow: hidden; }
+  a { color: var(--accent-ink); }
+  a, button, input, select, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
+  h1, h2, h3 { font-family: var(--display); font-weight: 600; margin: 0; letter-spacing: .005em; }
+  h1 { font-size: 28px; line-height: 1.15; }
+  h2 { font-size: 20px; }
+  h3 { font-size: 15.5px; }
+  p { margin: 0 0 10px; max-width: 72ch; }
+  .muted { color: var(--muted); } .faint { color: var(--faint); }
+  .small { font-size: 13px; }
+  code, .mono { font-family: var(--mono); font-size: 13px; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  svg.ic { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  svg.ic.sm { width: 16px; height: 16px; }
+
+  /* ---------- Rahmen: Seitenleiste (Desktop), Kopf, Inhalt, Tab-Leiste (Handy) ---------- */
+  .side { background: var(--surface); border-right: 1px solid var(--line-2); display: flex; flex-direction: column; min-height: 0; overflow: auto; }
+  .brand { display: flex; align-items: center; gap: 10px; padding: 18px 16px 14px; }
+  .brand .logo { width: 34px; height: 34px; border-radius: 10px; background: var(--btn); color: var(--on-btn); display: grid; place-items: center; flex: none; }
+  .brand .logo svg { width: 22px; height: 22px; stroke-width: 2.4; }
+  .brand b { display: block; font-family: var(--display); font-size: 17px; line-height: 1.2; }
+  .brand span { font-size: 12.5px; color: var(--muted); }
+  .snavi { display: flex; flex-direction: column; gap: 2px; padding: 6px 10px; }
+  .snavi a { display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-radius: 10px; text-decoration: none; color: var(--muted); font-weight: 600; }
+  .snavi a:hover { background: var(--hover); color: var(--text); }
+  .snavi a[aria-current="page"] { background: var(--accent-soft); color: var(--accent-ink); }
+  .snavi a .badge { margin-left: auto; }
+  .side-foot { margin-top: auto; padding: 14px 16px 18px; display: flex; flex-direction: column; gap: 14px; border-top: 1px solid var(--line-2); }
+  .seg { display: inline-flex; background: var(--bg); border: 1px solid var(--line); border-radius: 9px; padding: 2px; gap: 2px; }
+  .seg button { background: none; border: 0; border-radius: 7px; padding: 4px 10px; font-size: 13px; color: var(--muted); font-weight: 600; white-space: nowrap; }
+  .seg button[aria-pressed="true"] { background: var(--raised); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, .25); }
+  .col { display: flex; flex-direction: column; min-width: 0; min-height: 0; height: 100%; }
+  header.top { background: var(--surface); border-bottom: 1px solid var(--line-2); display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px 30px; align-items: center; padding: 12px 24px; flex: none; }
+  .ident { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .ident .t { min-width: 0; }
+  .ident h1 { font-size: 21px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ident .sub { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 13px; color: var(--muted); }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--faint); margin-right: 6px; vertical-align: 1px; flex: none; }
+  .dot.on { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .dot.off { background: var(--danger); box-shadow: 0 0 0 3px var(--danger-bg); }
+  .fall { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .fall .bars { display: flex; align-items: flex-end; gap: 2px; height: 30px; width: 220px; }
+  .fall .bars i { flex: 1; min-width: 2px; background: var(--accent); border-radius: 2px 2px 0 0; }
+  .fall .bars i:last-child { outline: 1.5px solid var(--muted); outline-offset: 1px; }
+  .cap { font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; gap: 8px; }
+  .air { display: flex; flex-direction: column; gap: 5px; }
+  .cells { display: inline-flex; gap: 2px; }
+  .cells i { width: 6px; height: 16px; border-radius: 2px; background: var(--line); }
+  .cells i.on { background: var(--accent); }
+  .cells.hot i.on { background: var(--danger); }
+  .cells.sm i { width: 4px; height: 11px; }
+  .badge { background: var(--btn); color: var(--on-btn); border-radius: 99px; font: 700 11.5px/1 var(--body); padding: 4px 7px; min-width: 20px; text-align: center; }
+  .banner { padding: 8px 24px; font-size: 14px; background: var(--warn-bg); color: var(--warn); border-bottom: 1px solid var(--line-2); display: flex; gap: 8px; align-items: center; }
+  .banner.bad { background: var(--danger-bg); color: var(--danger); }
+  main { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+  .page { padding: 24px 24px 60px; max-width: 1320px; margin: 0 auto; }
+  .tabbar { display: none; }
+  .avatar { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font: 700 13px/1 var(--body); color: #12131a; flex: none; letter-spacing: .02em; }
+  .avatar.lg { width: 64px; height: 64px; font-size: 18px; }
+  .pagehead { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-bottom: 18px; }
+  .pagehead h2 { font-size: 24px; }
+  .pagehead .grow { flex: 1; }
+
+  /* ---------- Knöpfe, Felder, Marken ---------- */
+  .btn { display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--line); background: var(--raised); border-radius: 9px; padding: 7px 14px; font-weight: 600; white-space: nowrap; }
+  .btn:hover { background: var(--hover); }
+  a.btn { color: var(--text); text-decoration: none; }
+  a.btn.primary { color: var(--on-btn); }
+  a.btn.danger { color: var(--danger); }
+  .btn.primary { background: var(--btn); border-color: var(--btn); color: var(--on-btn); }
+  .btn.primary:hover { filter: brightness(1.07); }
+  .btn.ghost { background: transparent; }
+  .btn.danger { border-color: var(--danger); color: var(--danger); background: transparent; }
+  .btn.danger:hover { background: var(--danger-bg); }
+  .btn.danger.solid { background: var(--danger); color: var(--on-danger); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; filter: none; }
+  .btn.small { padding: 4px 10px; font-size: 13px; border-radius: 8px; }
+  .btn.icon { padding: 6px; }
+  .btn .spin { width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .link { background: none; border: 0; padding: 0; color: var(--accent-ink); text-decoration: underline; cursor: pointer; }
+  input[type=text], input[type=search], input[type=number], input[type=password], select, textarea {
+    background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; width: 100%; min-width: 0; color: var(--text);
+  }
+  input:focus, select:focus, textarea:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px var(--accent-soft); }
+  input::placeholder, textarea::placeholder { color: var(--faint); }
+  .pill { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 99px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .pill.ok { background: var(--accent-soft); color: var(--accent-ink); } .pill.bad { background: var(--danger-bg); color: var(--danger); }
+  .pill.warn { background: var(--warn-bg); color: var(--warn); } .pill.info { background: var(--info-bg); color: var(--info); } .pill.mute { background: var(--line-2); color: var(--muted); }
+  .card { background: var(--surface); border: 1px solid var(--line-2); border-radius: var(--r); }
+  .card.pad { padding: 16px 18px; }
+  .card > h3, .card .ch { display: flex; align-items: center; gap: 8px; }
+  .switch { position: relative; width: 42px; height: 24px; flex: none; display: inline-block; }
+  .switch input { appearance: none; -webkit-appearance: none; width: 42px; height: 24px; margin: 0; border-radius: 99px; background: var(--line); border: 0; cursor: pointer; transition: background .15s; }
+  .switch input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform .15s; box-shadow: 0 1px 3px #0005; }
+  .switch input:checked { background: var(--accent); }
+  .switch input:checked::after { transform: translateX(18px); }
+  .switch input:disabled { opacity: .5; cursor: not-allowed; }
+  .kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 18px; margin: 0; font-size: 14px; }
+  .kv dt { color: var(--muted); } .kv dd { margin: 0; overflow-wrap: anywhere; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+  .empty { margin: auto; text-align: center; color: var(--muted); max-width: 38ch; padding: 30px 0; }
+  .empty b { display: block; font-family: var(--display); font-size: 18px; color: var(--text); margin-bottom: 4px; }
+  .skel { color: var(--muted); padding: 30px 0; text-align: center; }
+
+  /* ---------- Nachrichten ---------- */
+  .chat { display: grid; grid-template-columns: 320px minmax(0, 1fr); height: 100%; }
+  .convs { border-right: 1px solid var(--line-2); overflow: auto; background: var(--surface); display: flex; flex-direction: column; min-height: 0; }
+  .convs h3 { padding: 16px 16px 6px; color: var(--muted); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; font-family: var(--body); }
+  .conv { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; gap: 1px 10px; width: 100%; text-align: left; background: none; border: 0; padding: 9px 14px; align-items: center; border-radius: 10px; }
+  .convlist { padding: 0 8px; display: flex; flex-direction: column; gap: 2px; }
+  .conv:hover { background: var(--hover); }
+  .conv[aria-current="true"] { background: var(--accent-soft); }
+  .conv .avatar { width: 36px; height: 36px; grid-row: 1 / 3; font-size: 12px; }
+  .conv .avatar.ch { background: var(--raised); color: var(--accent-ink); }
+  .conv .t { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .conv .when { font-size: 12px; color: var(--muted); }
+  .conv .pre { grid-column: 2; color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .conv.unread .t, .conv.unread .pre { color: var(--text); font-weight: 700; }
+  .conv .badge { grid-row: 2; grid-column: 3; justify-self: end; }
+  .convs .new { margin: 14px 16px; justify-content: center; }
+  .thread { display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--bg); }
+  .thead { display: flex; align-items: center; gap: 12px; padding: 10px 18px; border-bottom: 1px solid var(--line-2); background: var(--surface); }
+  .thead .back { display: none; }
+  .thead h2 { font-size: 18px; }
+  .thead .sub { font-size: 13px; color: var(--muted); }
+  .scroller { flex: 1; overflow: auto; padding: 14px 18px; display: flex; flex-direction: column; gap: 5px; position: relative; }
+  .day { align-self: center; font-size: 12px; color: var(--muted); margin: 12px 0 4px; background: var(--surface); border: 1px solid var(--line-2); padding: 2px 12px; border-radius: 99px; }
+  .msg { max-width: min(620px, 82%); padding: 7px 12px 6px; border-radius: 4px 16px 16px 16px; background: var(--in-bg); border: 1px solid var(--line-2); overflow-wrap: anywhere; }
+  .msg.out { align-self: flex-end; background: var(--out-bg); color: var(--out-ink); border-color: transparent; border-radius: 16px 4px 16px 16px; }
+  .msg .who { font-weight: 700; font-size: 13px; color: var(--accent-ink); }
+  .msg .text { white-space: pre-wrap; }
+  .msg .meta { display: flex; flex-wrap: wrap; gap: 0 10px; font-size: 11.5px; opacity: .78; margin-top: 2px; align-items: center; }
+  .msg.out .meta { justify-content: flex-end; opacity: .88; }
+  .msg.fail { background: var(--danger-bg); color: var(--danger); border-color: var(--danger); }
+  .msg.fail .meta { opacity: 1; }
+  .msg .tag { border: 1px solid currentColor; border-radius: 4px; padding: 0 5px; font-size: 11px; }
+  .more { align-self: center; }
+  .newpill { position: sticky; bottom: 4px; align-self: center; box-shadow: var(--shadow); }
+  .composer { border-top: 1px solid var(--line-2); background: var(--surface); padding: 10px 18px 10px; }
+  .composer .row { display: flex; gap: 10px; align-items: flex-end; }
+  .composer textarea { resize: none; max-height: 140px; min-height: 42px; line-height: 1.4; border-radius: 12px; padding: 10px 12px; }
+  .composer .info { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .composer .over { color: var(--danger); font-weight: 600; }
+  .composer .btn.primary { height: 42px; border-radius: 12px; }
+
+  /* ---------- Nodes ---------- */
+  .tools { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: center; margin-bottom: 14px; }
+  .search { position: relative; flex: 1 1 240px; max-width: 340px; }
+  .search svg { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--faint); }
+  .search input { padding-left: 36px; }
+  .tools select { width: auto; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { border: 1px solid var(--line); background: var(--surface); border-radius: 99px; padding: 3px 12px; font-size: 13.5px; color: var(--muted); font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
+  .chip:hover { color: var(--text); }
+  .chip[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); border-color: transparent; }
+  .chip .sw { width: 10px; height: 10px; border-radius: 3px; }
+  .tablewrap { overflow: hidden; }
+  table.nodes { width: 100%; border-collapse: collapse; }
+  table.nodes th { text-align: left; font-weight: 600; font-size: 12px; color: var(--muted); padding: 10px 14px; border-bottom: 1px solid var(--line-2); white-space: nowrap; text-transform: uppercase; letter-spacing: .04em; }
+  table.nodes td { padding: 9px 14px; border-bottom: 1px solid var(--line-2); vertical-align: middle; }
+  table.nodes tr:last-child td { border-bottom: 0; }
+  table.nodes tr.row { cursor: pointer; }
+  table.nodes tr.row:hover td { background: var(--hover); }
+  table.nodes tr.self td { background: var(--accent-soft); }
+  .nm { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .nm .avatar { width: 34px; height: 34px; font-size: 11px; }
+  .nm b { display: block; line-height: 1.25; }
+  .nm span.idl { font-size: 12px; color: var(--muted); }
+  .sig { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+  .num { text-align: right; white-space: nowrap; }
+  th.num { text-align: right; }
+  .star { color: var(--warn); }
+  .drawer-bg { position: fixed; inset: 0; background: rgba(0, 0, 0, .45); z-index: 20; }
+  .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(460px, 100%); background: var(--surface); border-left: 1px solid var(--line); z-index: 21; overflow: auto; padding: 18px 20px 40px; box-shadow: var(--shadow); }
+  .drawer .dhead { display: flex; gap: 12px; align-items: center; margin-bottom: 6px; }
+  .drawer .dhead .t { flex: 1; min-width: 0; }
+  .drawer h2 { overflow-wrap: anywhere; }
+  .drawer h3 { margin: 18px 0 6px; }
+  .toggles { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 10px 0 16px; }
+  .toggles label { display: flex; gap: 8px; align-items: center; }
+  .route { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 13.5px; margin: 4px 0 10px; }
+  .route .hop { background: var(--raised); border: 1px solid var(--line-2); border-radius: 6px; padding: 1px 8px; }
+  .route .arrow { color: var(--muted); }
+  ul.plain { list-style: none; margin: 0; padding: 0; }
+  ul.plain li { padding: 6px 0; border-bottom: 1px solid var(--line-2); font-size: 14px; }
+  ul.plain li:last-child { border-bottom: 0; }
+
+  /* ---------- Vollansicht einer Node ---------- */
+  .crumb { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); text-decoration: none; font-weight: 600; margin-bottom: 14px; }
+  .crumb:hover { color: var(--text); }
+  .hero { padding: 20px 22px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 16px 20px; align-items: center; }
+  .hero h1 { font-size: 27px; overflow-wrap: anywhere; }
+  .hero .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .hero .hact { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin: 14px 0 22px; }
+  .tile { background: var(--surface); border: 1px solid var(--line-2); border-radius: 10px; padding: 10px 14px; min-width: 0; }
+  .tile .l { font-size: 12px; color: var(--muted); }
+  .tile .v { font-size: 17px; font-weight: 600; overflow-wrap: anywhere; }
+  .tile .x { font-size: 12px; color: var(--muted); }
+  .sectitle { display: flex; align-items: baseline; gap: 10px; margin: 26px 0 12px; }
+  .sectitle h2 { font-size: 19px; }
+  .mgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 14px; }
+  .mcard { padding: 14px 16px 12px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .mcard .ch h3 { flex: 1; min-width: 0; }
+  .mcard .age { font-size: 12px; color: var(--muted); }
+  .mcard .big { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; background: none; border: 0; padding: 0; text-align: left; cursor: pointer; }
+  .mcard .big .v { font: 600 30px/1.1 var(--display); }
+  .mcard .big .l { color: var(--muted); font-size: 13px; }
+  .mcard .spark { height: 44px; cursor: pointer; display: block; width: 100%; background: none; border: 0; padding: 0; }
+  .mcard .spark svg { width: 100%; height: 44px; display: block; }
+  .mcard .fl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 12px; }
+  .mcard .fl button { display: flex; justify-content: space-between; gap: 8px; background: none; border: 0; border-bottom: 1px solid var(--line-2); padding: 4px 0; text-align: left; font-size: 13px; min-width: 0; }
+  .mcard .fl button:hover { color: var(--accent-ink); }
+  .mcard .fl button span:first-child { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mcard .fl button span:last-child { font-weight: 600; white-space: nowrap; }
+  .mcard .foot { display: flex; align-items: center; gap: 8px; margin-top: auto; padding-top: 4px; }
+  .mcard .foot .grow { flex: 1; }
+  .mcard.nodata { background: transparent; border-style: dashed; }
+  .mcard.nodata h3 { color: var(--muted); }
+  .mcard .nb { display: flex; justify-content: space-between; gap: 10px; font-size: 13.5px; padding: 4px 0; border-bottom: 1px solid var(--line-2); }
+  .mcard .nb a { text-decoration: none; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mcard .nb a:hover { color: var(--accent-ink); }
+  .cols2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; }
+
+  /* ---------- Großer Zeitgraph ---------- */
+  dialog.big { width: min(1100px, calc(100vw - 24px)); max-height: calc(100vh - 24px); }
+  dialog.big .in { padding: 18px 22px 8px; }
+  .chartbar { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin: 12px 0; }
+  .chartbar .seg { max-width: 100%; overflow-x: auto; }
+  .chart { position: relative; width: 100%; min-height: 160px; user-select: none; -webkit-user-select: none; }
+  .chart svg { display: block; width: 100%; overflow: visible; }
+  .chart svg:focus { outline: none; }
+  .chart svg:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
+  .chart text { fill: var(--muted); font: 11px var(--body); font-variant-numeric: tabular-nums; }
+  .tip { position: absolute; pointer-events: none; background: var(--raised); border: 1px solid var(--line); border-radius: 9px; padding: 7px 10px; font-size: 12.5px; box-shadow: var(--shadow); min-width: 150px; z-index: 2; }
+  .tip .tt { font-weight: 600; margin-bottom: 3px; }
+  .tip .r { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+  .tip .r b { margin-left: auto; padding-left: 12px; }
+  .sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; flex: none; }
+  table.stats { width: 100%; border-collapse: collapse; font-size: 13.5px; margin: 10px 0 4px; }
+  table.stats th { text-align: right; color: var(--muted); font-weight: 600; font-size: 12px; padding: 6px 8px; border-bottom: 1px solid var(--line-2); }
+  table.stats th:first-child, table.stats td:first-child { text-align: left; }
+  table.stats td { text-align: right; padding: 6px 8px; border-bottom: 1px solid var(--line-2); white-space: nowrap; }
+  .tview { max-height: 300px; overflow: auto; border: 1px solid var(--line-2); border-radius: 8px; }
+
+  /* ---------- Status ---------- */
+  .sgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; }
+  .sgrid .wide { grid-column: 1 / -1; }
+  .sgrid .card h3 { margin-bottom: 12px; }
+  .log { list-style: none; margin: 0; padding: 0; }
+  .log li { display: grid; grid-template-columns: 56px 110px minmax(0, 1fr); gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line-2); font-size: 13.5px; align-items: center; }
+  .log li:last-child { border-bottom: 0; }
+  .meter { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .bigfall .bars { display: flex; align-items: flex-end; gap: 3px; height: 90px; }
+  .bigfall .bars i { flex: 1; background: var(--accent); border-radius: 3px 3px 0 0; min-width: 2px; }
+
+  /* ---------- Einstellungen ---------- */
+  .settings { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 0 26px; align-items: start; }
+  .snav { position: sticky; top: 0; display: flex; flex-direction: column; padding-bottom: 20px; }
+  .snav .search, .snavsel .search { max-width: none; margin-bottom: 10px; flex: none; }
+  .snav { max-height: calc(100vh - 150px); overflow: auto; }
+  .snav h4 { color: var(--muted); font-size: 11.5px; margin: 14px 10px 4px; text-transform: uppercase; letter-spacing: .06em; }
+  .snav a { text-decoration: none; display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 8px; color: var(--text); font-size: 14px; }
+  .snav a:hover { background: var(--hover); }
+  .snav a[aria-current="true"] { background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
+  .snav .dirty { color: var(--warn); font-weight: 700; }
+  .snav .addch { color: var(--accent-ink); font-weight: 600; background: none; border: 0; text-align: left; padding: 6px 10px; border-radius: 8px; display: flex; align-items: center; gap: 6px; }
+  .snav .addch:hover { background: var(--hover); }
+  .snav .addch:disabled { opacity: .45; cursor: not-allowed; }
+  .snavsel { display: none; }
+  .form .fhead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-bottom: 6px; }
+  .form .fhead h2 { font-size: 22px; margin-right: 4px; }
+  .fcard { padding: 4px 18px; margin-top: 12px; }
+  .field { display: grid; grid-template-columns: minmax(180px, 260px) minmax(0, 1fr); gap: 4px 22px; padding: 13px 0 13px 12px; border-bottom: 1px solid var(--line-2); border-left: 3px solid transparent; margin-left: -12px; }
+  .field:last-child { border-bottom: 0; }
+  .field.t2 { border-left-color: var(--warn); }
+  .field.t3 { border-left: 5px solid var(--danger); }
+  .field.dirty { background: var(--warn-bg); }
+  .field.flash { animation: flash 2.2s ease-out; }
+  @keyframes flash { 0%, 30% { background: var(--accent-soft); } 100% { background: transparent; } }
+  .field label { font-weight: 600; padding-top: 6px; }
+  .field .help { grid-column: 2; font-size: 13px; color: var(--muted); max-width: 64ch; }
+  .field .help.warn { color: var(--danger); }
+  .field .ctl { display: flex; align-items: center; gap: 8px; max-width: 440px; flex-wrap: wrap; }
+  .field .ctl.wide { max-width: 580px; }
+  .field .unit { color: var(--muted); white-space: nowrap; }
+  .field .raw { font-family: var(--mono); font-size: 11.5px; font-weight: 400; color: var(--faint); margin-top: 2px; overflow-wrap: anywhere; }
+  .tag2, .tag3 { border-radius: 5px; padding: 1px 6px; font-size: 11px; font-weight: 700; margin-left: 6px; white-space: nowrap; vertical-align: 1px; }
+  .tag3 { background: var(--danger); color: var(--on-danger); } .tag2 { background: var(--warn-bg); color: var(--warn); }
+  details.adv { margin: 14px 0 6px; }
+  details.adv > summary { cursor: pointer; padding: 10px 2px; font-weight: 600; color: var(--muted); }
+  details.adv[open] > summary { color: var(--text); }
+  .secrow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; width: 100%; }
+  .secrow input[type=password], .secrow input[type=text] { flex: 1 1 220px; }
+  .keylist { display: flex; flex-direction: column; gap: 6px; width: 100%; align-items: flex-start; }
+  .keylist input { width: 100%; }
+  .ro-val { overflow-wrap: anywhere; color: var(--muted); }
+  input.mono, textarea.mono { font-family: var(--mono); font-size: 13px; }
+  .note { padding: 10px 14px; border-radius: 10px; margin: 10px 0; font-size: 14px; display: flex; gap: 8px; }
+  .note.t2 { background: var(--warn-bg); color: var(--warn); }
+  .note.t3 { background: var(--danger-bg); color: var(--danger); }
+  .note.info { background: var(--info-bg); color: var(--info); }
+  .savebar { position: sticky; bottom: 0; z-index: 3; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 16px; box-shadow: var(--shadow); }
+  .savebar.dirty { border-color: var(--warn); }
+  .savebar:not(.dirty) { position: static; box-shadow: none; }
+  .savebar .grow { flex: 1; }
+  .tools2 { margin-top: 16px; }
+  .tools2 h3 { margin-bottom: 6px; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; max-width: 560px; margin: 8px 0; }
+  .ro { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+  .ro td { padding: 6px 10px 6px 0; border-bottom: 1px solid var(--line-2); vertical-align: top; overflow-wrap: anywhere; }
+  .ro td:first-child { color: var(--muted); width: 46%; font-family: var(--mono); font-size: 12.5px; }
+  .chtabs { display: flex; gap: 4px; margin: 12px 0; border-bottom: 1px solid var(--line); }
+  .chtabs button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 7px 12px; color: var(--muted); font-weight: 600; margin-bottom: -1px; }
+  .chtabs button[aria-selected="true"] { color: var(--accent-ink); border-bottom-color: var(--accent); }
+  .radiolist { display: flex; flex-direction: column; gap: 4px; margin: 4px 0 6px; }
+  .radiolist label { display: flex; gap: 8px; align-items: flex-start; }
+  .sres { display: flex; flex-direction: column; gap: 6px; }
+  .sres a { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 10px 14px; border-radius: 10px; text-decoration: none; color: var(--text); background: var(--surface); border: 1px solid var(--line-2); }
+  .sres a:hover { border-color: var(--accent); }
+  .sres a .p { font-size: 12.5px; color: var(--muted); }
+  .sres a .val { grid-row: 1 / 3; grid-column: 2; align-self: center; color: var(--muted); font-size: 13px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* ---------- Dialoge, Hinweise ---------- */
+  dialog { border: 1px solid var(--line); border-radius: 16px; background: var(--surface); color: var(--text); padding: 0; width: min(560px, calc(100vw - 24px)); box-shadow: var(--shadow); }
+  dialog::backdrop { background: rgba(5, 6, 12, .65); }
+  dialog .in { padding: 20px 22px 6px; }
+  dialog .foot { display: flex; justify-content: flex-end; gap: 10px; padding: 12px 22px 18px; flex-wrap: wrap; }
+  dialog table.cmp { width: 100%; border-collapse: collapse; font-size: 14px; margin: 8px 0; }
+  dialog table.cmp td { padding: 5px 8px 5px 0; border-bottom: 1px solid var(--line-2); vertical-align: top; }
+  dialog .from { color: var(--muted); text-decoration: line-through; }
+  dialog .blk { display: block; margin: 10px 0; font-weight: 600; }
+  dialog .blk .lbl { font-weight: 600; margin-bottom: 2px; }
+  dialog .blk input[type=text], dialog .blk select { font-weight: 400; margin-top: 4px; }
+  dialog .blk.two { display: flex; gap: 22px; flex-wrap: wrap; font-weight: 400; }
+  dialog label.row { display: flex; gap: 8px; align-items: center; }
+  .urlbox { width: 100%; margin-top: 8px; }
+  .warnbox { background: var(--danger-bg); color: var(--danger); padding: 10px 12px; border-radius: 10px; margin: 10px 0; font-size: 14px; }
+  #toasts { position: fixed; right: 18px; bottom: 18px; z-index: 40; display: flex; flex-direction: column; gap: 8px; max-width: min(440px, calc(100vw - 28px)); }
+  .toast { background: var(--raised); color: var(--text); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 10px; padding: 10px 14px; box-shadow: var(--shadow); font-size: 14px; }
+  .toast.bad { border-left-color: var(--danger); }
+  .toast.warn { border-left-color: var(--warn); }
+  .pickl { max-height: 46vh; overflow: auto; margin: 10px 0 0; border: 1px solid var(--line-2); border-radius: 10px; }
+  .pickl button { display: flex; gap: 10px; align-items: center; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line-2); padding: 8px 12px; }
+  .pickl button:hover { background: var(--hover); }
+  .pickl .avatar { width: 30px; height: 30px; font-size: 10.5px; }
+
+  /* ---------- Karte ---------- */
+  .mapwrap { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 14px; height: calc(100vh - 210px); min-height: 440px; }
+  .mapbox { position: relative; border-radius: var(--r); overflow: hidden; border: 1px solid var(--line-2); min-height: 0; }
+  .mapel { position: absolute; inset: 0; }
+  .mapel.leaflet-container { background: var(--bg); font: 13px/1.4 var(--body); }
+  :root[data-theme="dark"] .mapel .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.6); }
+  .mapel .leaflet-bar { border: 1px solid var(--line); box-shadow: var(--shadow); }
+  .mapel .leaflet-bar a { background: var(--surface); color: var(--text); border-bottom-color: var(--line); }
+  .mapel .leaflet-bar a:hover { background: var(--hover); color: var(--text); }
+  .mapel .leaflet-control-attribution { background: rgba(27, 28, 37, .75); color: var(--muted); }
+  :root[data-theme="light"] .mapel .leaflet-control-attribution { background: rgba(255, 255, 255, .8); }
+  .mapel .leaflet-control-attribution a { color: var(--accent-ink); }
+  .mapel .leaflet-tooltip.mlabel { background: var(--raised); color: var(--text); border: 1px solid var(--line); box-shadow: none; padding: 0 6px; font-weight: 700; font-size: 11px; border-radius: 6px; }
+  .mapel .leaflet-tooltip.mlabel.self { background: var(--btn); color: var(--on-btn); border-color: var(--btn); }
+  .mapel .leaflet-tooltip.mlabel::before { display: none; }
+  .mapover { position: absolute; inset: 0; display: grid; place-items: center; z-index: 500; pointer-events: none; }
+  .mapover > div { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 18px; box-shadow: var(--shadow); pointer-events: auto; max-width: 340px; text-align: center; }
+  .mapside { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+  .mapinfo { padding: 14px 16px; }
+  .mapinfo .dhead { display: flex; gap: 10px; align-items: center; }
+  .mapinfo .dhead .t { flex: 1; min-width: 0; }
+  .maplist { overflow: auto; flex: 1; min-height: 120px; padding: 6px; }
+  .maplist button { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 0 10px; align-items: center; width: 100%; text-align: left; background: none; border: 0; padding: 7px 8px; border-radius: 9px; }
+  .maplist button:hover { background: var(--hover); }
+  .maplist button[aria-current="true"] { background: var(--accent-soft); }
+  .maplist .avatar { width: 30px; height: 30px; font-size: 10.5px; grid-row: 1 / 3; }
+  .maplist b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+  .maplist .s { font-size: 12px; color: var(--muted); grid-column: 2; }
+  .maplist .d { grid-row: 1 / 3; grid-column: 3; font-size: 12px; color: var(--muted); text-align: right; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--muted); align-items: center; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; }
+
+  /* ---------- Handy und schmale Fenster ---------- */
+  @media (max-width: 900px) {
+    body { grid-template-columns: minmax(0, 1fr); }
+    .side { display: none; }
+    header.top { grid-template-columns: minmax(0, 1fr) auto; padding: 10px 14px; gap: 6px 12px; }
+    .ident .avatar { width: 34px; height: 34px; }
+    .ident h1 { font-size: 18px; }
+    .ident .sub .xtra { display: none; }
+    .fall { grid-column: 1 / -1; }
+    .fall .bars { width: 100%; height: 22px; }
+    .air { display: none; }
+    body.thread-open .fall { display: none; }
+    .banner { padding: 7px 14px; }
+    .mapwrap { grid-template-columns: minmax(0, 1fr); height: auto; min-height: 0; }
+    .mapbox { height: 58vh; min-height: 320px; }
+    .maplist { max-height: none; overflow: visible; }
+    .tabbar { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: var(--surface); border-top: 1px solid var(--line-2); flex: none; padding-bottom: env(safe-area-inset-bottom); }
+    .tabbar a { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 2px 7px; text-decoration: none; color: var(--muted); font-size: 11px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; position: relative; }
+    .tabbar a[aria-current="page"] { color: var(--accent-ink); }
+    .tabbar a .badge { position: absolute; top: 4px; left: calc(50% + 6px); padding: 3px 6px; font-size: 10.5px; min-width: 18px; }
+    .page { padding: 16px 14px 40px; }
+    .chat { grid-template-columns: minmax(0, 1fr); }
+    .chat[data-view="list"] .thread, .chat[data-view="thread"] .convs { display: none; }
+    .thead { padding: 8px 12px; }
+    .thead .back { display: inline-flex; }
+    .scroller { padding: 12px; }
+    .composer { padding: 8px 12px; }
+    .composer .info span:first-child { display: none; }
+    .msg { max-width: 90%; }
+    .hide-sm { display: none; }
+    table.nodes td, table.nodes th { padding: 8px 10px; }
+    .tablewrap { overflow-x: auto; }
+    .nm .avatar { display: none; }
+    .nm .pill { margin-left: 0 !important; margin-top: 2px; }
+    .kv { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 6px 12px; }
+    .hero { grid-template-columns: auto minmax(0, 1fr); padding: 16px; }
+    .hero .hact { grid-column: 1 / -1; justify-content: flex-start; }
+    .hero h1 { font-size: 22px; }
+    .avatar.lg { width: 52px; height: 52px; font-size: 15px; }
+    .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .mgrid, .cols2, .sgrid { grid-template-columns: minmax(0, 1fr); }
+    .settings { grid-template-columns: minmax(0, 1fr); }
+    .snav { display: none; }
+    .snavsel { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+    .field { grid-template-columns: minmax(0, 1fr); }
+    .field .help { grid-column: 1; }
+    .fcard { padding: 2px 14px; }
+    .grid3 { grid-template-columns: minmax(0, 1fr); }
+    .savebar { padding: 8px 10px; gap: 6px 8px; }
+    .savebar .grow { flex-basis: 100%; font-size: 13px; }
+    #toasts { right: 10px; left: 10px; bottom: 76px; }
+    .log li { grid-template-columns: 48px minmax(0, 1fr); }
+    .log li > :nth-child(2) { display: none; }
+    dialog.big .in { padding: 14px 14px 6px; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body>
+<aside class="side" aria-label="Navigation">
+  <div class="brand"><div class="logo" id="logo"></div><div><b>Control Panel</b><span id="brandsub">Meshtastic Node</span></div></div>
+  <nav class="snavi" id="snavi" aria-label="Bereiche"></nav>
+  <div class="side-foot" id="sidefoot"></div>
+</aside>
+<div class="col">
+  <header class="top">
+    <div class="ident" id="hident"></div>
+    <div class="fall" id="hfall"></div>
+    <div class="air" id="hair"></div>
+  </header>
+  <div id="banner"></div>
+  <main id="main"></main>
+  <nav class="tabbar" id="tabbar" aria-label="Bereiche"></nav>
+</div>
+<div id="toasts" role="status" aria-live="polite"></div>
+<dialog id="dlg"></dialog>
+<dialog id="chartdlg" class="big"></dialog>
+
+<script>
+'use strict';
+// =====================================================================================================================
+// Hilfen. Texte aus dem Funknetz sind fremde Daten: alles wird über DOM-Knoten und textContent gebaut, nie über innerHTML.
+const $ = (s, el = document) => el.querySelector(s);
+function h(tag, props, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k === 'class') el.className = v;
+    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'value') el.value = v;
+    else if (k === 'checked') el.checked = !!v;
+    else if (k === 'style') el.setAttribute('style', v);
+    else el.setAttribute(k, v === true ? '' : String(v));
+  }
+  for (const kid of kids.flat(3)) {
+    if (kid == null || kid === false) continue;
+    el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+  }
+  return el;
+}
+const SVGNS = 'http://www.w3.org/2000/svg';
+function sv(tag, attrs, ...kids) {
+  const el = document.createElementNS(SVGNS, tag);
+  for (const [k, v] of Object.entries(attrs || {})) if (v != null && v !== false) el.setAttribute(k, String(v));
+  for (const kid of kids.flat(3)) { if (kid == null || kid === false) continue; el.append(kid.nodeType ? kid : document.createTextNode(String(kid))); }
+  return el;
+}
+// replaceChildren/append würden null und false als Text "null" einfügen: erst aussortieren
+const kidsOf = (kids) => kids.flat(3).filter((k) => k != null && k !== false);
+const fill = (el, ...kids) => el.replaceChildren(...kidsOf(kids));
+
+// Symbole (feste Pfade, keine fremden Daten)
+const ICONS = {
+  chat: ['M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z'],
+  nodes: ['M12 8.5V12M12 12l-6 5M12 12l6 5', { c: [12, 6, 2.5] }, { c: [5, 19, 2.5] }, { c: [19, 19, 2.5] }],
+  status: ['M22 12h-4l-3 9L9 3l-3 9H2'],
+  settings: ['M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6'],
+  back: ['M15 18l-6-6 6-6'],
+  refresh: ['M23 4v6h-6M1 20v-6h6M3.5 9a9 9 0 0 1 14.9-3.4L23 10M1 14l4.6 4.4A9 9 0 0 0 20.5 15'],
+  send: ['M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z'],
+  close: ['M18 6L6 18M6 6l12 12'],
+  expand: ['M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7'],
+  plus: ['M12 5v14M5 12h14'],
+  search: ['M21 21l-4.3-4.3', { c: [11, 11, 7] }],
+  chart: ['M3 3v18h18M7 15l4-5 3 3 5-7'],
+  route: ['M6 19a3 3 0 1 0 0-.01M18 5a3 3 0 1 0 0-.01M9 19h6a4 4 0 0 0 0-8H9a4 4 0 0 1 0-8h6'],
+  info: ['M12 16v-4M12 8h.01', { c: [12, 12, 10] }],
+  pin: ['M12 22s-7-7.4-7-12a7 7 0 0 1 14 0c0 4.6-7 12-7 12z', { c: [12, 10, 2.5] }],
+  mesh: ['M4 18L9.5 6 15 18M9 18l5.5-12L20 18'],
+  tool: ['M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z'],
+  history: ['M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2'],
+  device: ['M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3', { r: [5, 5, 14, 14, 2] }],
+  env: ['M14 14.8V4a2 2 0 0 0-4 0v10.8a4 4 0 1 0 4 0z'],
+  air: ['M9.6 4.6A2 2 0 1 1 11 8H2M12.6 19.4A2 2 0 1 0 14 16H2M17.7 7.7A2.5 2.5 0 1 1 19.5 12H2'],
+  power: ['M13 2L3 14h9l-1 8 10-12h-9z'],
+  health: ['M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8z'],
+  stats: ['M18 20V10M12 20V4M6 20v-6'],
+  host: ['M2 2h20v8H2zM2 14h20v8H2zM6 6h.01M6 18h.01'],
+  signal: ['M2 20h.01M7 20v-4M12 20v-8M17 20V8M22 4v16'],
+  neighbors: ['M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8', { c: [9, 7, 4] }],
+  star: ['M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z'],
+  link: ['M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7'],
+  wifi: ['M5 12.6a10 10 0 0 1 14 0M8.5 16.1a5 5 0 0 1 7 0M2 8.8a15 15 0 0 1 20 0M12 20h.01'],
+  logout: ['M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9'],
+};
+function icon(name, cls = '') {
+  const s = sv('svg', { class: 'ic ' + cls, viewBox: '0 0 24 24', 'aria-hidden': 'true' });
+  for (const p of ICONS[name] || []) {
+    if (typeof p === 'string') s.append(sv('path', { d: p }));
+    else if (p.c) s.append(sv('circle', { cx: p.c[0], cy: p.c[1], r: p.c[2] }));
+    else if (p.r) s.append(sv('rect', { x: p.r[0], y: p.r[1], width: p.r[2], height: p.r[3], rx: p.r[4] }));
+  }
+  return s;
+}
+
+const PRESET = { LONG_FAST: 'LongFast', LONG_SLOW: 'LongSlow', VERY_LONG_SLOW: 'VeryLongSlow', MEDIUM_SLOW: 'MediumSlow', MEDIUM_FAST: 'MediumFast', SHORT_SLOW: 'ShortSlow', SHORT_FAST: 'ShortFast', LONG_MODERATE: 'LongModerate', SHORT_TURBO: 'ShortTurbo', LONG_TURBO: 'LongTurbo' };
+const REGION = (r) => (r ? r.replace('_', ' ') : '–');
+const BROADCAST = 4294967295;
+const fmtN = (x, d = 1) => (x == null || Number.isNaN(Number(x)) ? '–' : Number(x).toFixed(d).replace('.', ','));
+const toMs = (v) => (v == null ? 0 : typeof v === 'number' ? v : new Date(v).getTime());
+const time = (d) => new Date(d).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+const dayKey = (d) => new Date(d).toLocaleDateString('de-DE');
+const dateTime = (d) => new Date(d).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' });
+function whenShort(d) {
+  const t = new Date(d), n = new Date(), y = new Date(n);
+  y.setDate(n.getDate() - 1);
+  if (t.toDateString() === n.toDateString()) return time(d);
+  if (t.toDateString() === y.toDateString()) return 'Gestern';
+  return t.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' });
+}
+function dayLabel(d) {
+  const t = new Date(d), n = new Date();
+  const y = new Date(n); y.setDate(n.getDate() - 1);
+  if (t.toDateString() === n.toDateString()) return 'Heute';
+  if (t.toDateString() === y.toDateString()) return 'Gestern';
+  return t.toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' });
+}
+function ago(d) {
+  if (!d) return 'nie';
+  const s = Math.max(0, (Date.now() - toMs(d)) / 1000);
+  if (s < 60) return 'gerade eben';
+  if (s < 3600) return `vor ${Math.floor(s / 60)} Min.`;
+  if (s < 86400) return `vor ${Math.floor(s / 3600)} Std.`;
+  return `vor ${Math.floor(s / 86400)} Tg.`;
+}
+// Relative Zeiten aktualisieren sich selbst (Element mit data-ago)
+const agoEl = (d, tag = 'span', cls) => h(tag, { 'data-ago': d ? toMs(d) : '', class: cls, title: d ? new Date(toMs(d)).toLocaleString('de-DE') : null }, ago(d));
+setInterval(() => { for (const el of document.querySelectorAll('[data-ago]')) { const v = Number(el.dataset.ago); el.textContent = ago(v || null); } }, 30000);
+const dur = (s) => { s = Math.round(s); if (s < 60) return `${s} s`; if (s < 3600) return `${Math.floor(s / 60)} Min.`; if (s < 86400) return `${Math.floor(s / 3600)} Std. ${Math.floor((s % 3600) / 60)} Min.`; return `${Math.floor(s / 86400)} Tg. ${Math.floor((s % 86400) / 3600)} Std.`; };
+const dist = (m) => (m == null ? '–' : m < 1000 ? `${m} m` : m < 10000 ? `${(m / 1000).toFixed(2).replace('.', ',')} km` : `${Math.round(m / 1000)} km`);
+const compass = (b) => ['N', 'NO', 'O', 'SO', 'S', 'SW', 'W', 'NW'][Math.round(b / 45) % 8];
+const hopsText = (n) => (n == null ? 'Weg unbekannt' : n === 0 ? 'direkt' : n === 1 ? '1 Hop' : `${n} Hops`);
+const nodeName = (n) => n.long_name || n.short_name || n.node_id || `!${(n.num >>> 0).toString(16).padStart(8, '0')}`;
+const nodeIdOf = (num) => `!${(Number(num) >>> 0).toString(16).padStart(8, '0')}`;
+const battText = (b, v) => (b == null ? '–' : b > 100 ? `Netz${v ? ` · ${fmtN(v, 2)} V` : ''}` : `${b} %${v ? ` · ${fmtN(v, 2)} V` : ''}`);
+const roleText = (r) => (r ? String(r).replaceAll('_', ' ') : '–');
+
+// Farbiger Kreis mit Kurzname (Farbe aus der Node-Nummer, wie in der App)
+function avatar(num, short, cls = '') {
+  const hue = ((Number(num) >>> 0) * 47) % 360;
+  return h('span', { class: 'avatar ' + cls, style: `background:hsl(${hue} 62% 66%)`, 'aria-hidden': 'true' }, (short || '?').slice(0, 4));
+}
+// Signalstärke als vier Zellen
+function snrCells(snr) {
+  const n = snr == null ? 0 : snr >= 5 ? 4 : snr >= 0 ? 3 : snr >= -7.5 ? 2 : 1;
+  return h('span', { class: 'cells sm', role: 'img', 'aria-label': snr == null ? 'kein Signalwert' : `SNR ${fmtN(snr)} dB` }, [0, 1, 2, 3].map((i) => h('i', { class: i < n ? 'on' : '' })));
+}
+
+const ERR = {
+  NO_ROUTE: 'keine Route', GOT_NAK: 'abgelehnt', TIMEOUT: 'Zeitüberschreitung', NO_INTERFACE: 'keine Schnittstelle',
+  MAX_RETRANSMIT: 'keine Quittung nach mehreren Versuchen', NO_CHANNEL: 'Kanal beim Empfänger unbekannt', TOO_LARGE: 'zu groß',
+  NO_RESPONSE: 'keine Antwort', DUTY_CYCLE_LIMIT: 'Sendezeit-Limit erreicht', BAD_REQUEST: 'ungültige Anfrage', NOT_AUTHORIZED: 'nicht berechtigt',
+  PKI_FAILED: 'Verschlüsselung fehlgeschlagen', PKI_UNKNOWN_PUBKEY: 'Schlüssel des Empfängers unbekannt', RATE_LIMIT_EXCEEDED: 'Rate-Limit erreicht',
+};
+const REQ_STATUS = { pending: 'wird übergeben', queued: 'von der Node angenommen', acked: 'beantwortet/bestätigt', failed: 'fehlgeschlagen', unknown: 'ohne Rückmeldung' };
+
+async function api(method, path, body) {
+  const r = await fetch(path, {
+    method, headers: method === 'GET' ? {} : { 'X-Panel-UI': '1', 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body), cache: 'no-store',
+  });
+  let j = null;
+  try { j = await r.json(); } catch { /* leer */ }
+  if (r.status === 401 && j?.login) { location.href = '/login'; throw new Error('Nicht angemeldet'); }
+  if (!r.ok) { const e = new Error(j?.error || `Fehler ${r.status}`); e.status = r.status; e.needConfirm = j?.needConfirm; e.noSession = !!j?.noSession; throw e; }
+  return j;
+}
+
+// Hinweis unten rechts. kind: true/'bad' = Fehler, 'warn' = Hinweis (z. B. Limit), sonst Erfolg
+function toast(text, kind = false) {
+  const cls = kind === true || kind === 'bad' ? ' bad' : kind === 'warn' ? ' warn' : '';
+  const t = h('div', { class: 'toast' + cls }, text);
+  $('#toasts').append(t);
+  setTimeout(() => t.remove(), cls ? 9000 : 5000);
+}
+const toastErr = (e) => toast(e.message, e.status === 429 ? 'warn' : true);
+
+// Bestätigungsdialog. rows: [[Bezeichnung, alt, neu]], warn: Warntext (Zeilenumbrüche erlaubt), needCheck: Haken nötig,
+// typeWord: dieses Wort muss getippt werden (gefährliche Änderungen)
+function confirmDialog({ title, intro, rows, warn, needCheck, checkText, typeWord, okText, danger }) {
+  return new Promise((resolve) => {
+    const dlg = $('#dlg');
+    const check = needCheck ? h('input', { type: 'checkbox', id: 'dlgchk' }) : null;
+    const word = typeWord ? h('input', { type: 'text', id: 'dlgword', autocomplete: 'off', spellcheck: 'false', 'aria-label': `Zur Bestätigung ${typeWord} eintippen`, placeholder: typeWord }) : null;
+    const ok = h('button', { class: 'btn ' + (danger ? 'danger solid' : 'primary'), disabled: needCheck || !!typeWord }, okText || 'Senden');
+    const upd = () => { ok.disabled = (check && !check.checked) || (word && word.value.trim().toLowerCase() !== typeWord.toLowerCase()); };
+    if (check) check.addEventListener('change', upd);
+    if (word) word.addEventListener('input', upd);
+    const done = (v) => { dlg.close(); resolve(v); };
+    ok.addEventListener('click', () => done(true));
+    dlg.replaceChildren(
+      h('div', { class: 'in' },
+        h('h2', {}, title), intro ? h('p', { class: 'muted', style: 'margin-top:6px' }, intro) : null,
+        rows?.length ? h('table', { class: 'cmp' }, rows.map(([k, a, b]) => h('tr', {}, h('td', {}, k), a != null ? h('td', { class: 'from' }, a) : null, h('td', {}, b == null ? '' : h('b', {}, b))))) : null,
+        warn ? h('div', { class: 'warnbox', style: 'white-space:pre-line' }, warn) : null,
+        check ? h('label', { style: 'display:flex;gap:8px;align-items:flex-start;margin:8px 0' }, check, h('span', {}, checkText || 'Ich habe das gelesen und will die Änderung senden.')) : null,
+        word ? h('label', { style: 'display:block;margin:10px 0 4px' }, h('span', { class: 'small muted', style: 'display:block;margin-bottom:4px' }, `Zur Bestätigung das Wort ${typeWord} eintippen:`), word) : null),
+      h('div', { class: 'foot' }, h('button', { class: 'btn', onclick: () => done(false) }, 'Abbrechen'), ok));
+    // Escape/Schließen = abgebrochen. Ein verspätetes close-Ereignis des VORHERIGEN Dialogs (direkt danach wird ein neuer geöffnet) trifft diesen
+    // Handler, wenn der neue Dialog schon offen ist: dann nichts tun.
+    dlg.onclose = () => { if (!dlg.open) resolve(false); };
+    dlg.showModal();
+    if (word) word.focus();
+  });
+}
+
+// =====================================================================================================================
+// Datenarten und Felder (Bezeichnungen, Einheiten, Darstellung). scale rechnet den gespeicherten Wert für Anzeige und Graph um.
+const KINDS = [
+  { key: 'deviceMetrics', req: 'device', title: 'Gerätedaten', icon: 'device', primary: ['batteryLevel', 'voltage'], def: ['batteryLevel', 'voltage'] },
+  { key: 'environmentMetrics', req: 'environment', title: 'Umweltdaten', icon: 'env', primary: ['temperature', 'relativeHumidity', 'barometricPressure'], def: ['temperature', 'relativeHumidity'] },
+  { key: 'airQualityMetrics', req: 'air', title: 'Luftqualität', icon: 'air', primary: ['pm25Standard', 'co2', 'pm10Standard'], def: ['pm25Standard', 'pm100Standard', 'pm10Standard', 'co2'] },
+  { key: 'powerMetrics', req: 'power', title: 'Energie (Stromsensoren)', icon: 'power', primary: ['ch1Voltage', 'ch1Current'], def: ['ch1Voltage', 'ch1Current'] },
+  { key: 'healthMetrics', req: 'health', title: 'Gesundheit', icon: 'health', primary: ['heartBpm', 'spO2'], def: ['heartBpm', 'spO2'] },
+  { key: 'localStats', req: 'stats', title: 'Statistik', icon: 'stats', primary: ['channelUtilization', 'numPacketsRx'], def: ['channelUtilization', 'airUtilTx'] },
+  { key: 'hostMetrics', req: 'host', title: 'Host-Daten', icon: 'host', primary: ['load1', 'freememBytes'], def: ['load1', 'freememBytes'] },
+  { key: 'signal', req: null, title: 'Signal', icon: 'signal', primary: ['snr', 'rssi'], def: ['snr', 'rssi'] },
+  { key: 'neighbors', req: 'neighbors', title: 'Nachbarn', icon: 'neighbors', primary: [], def: [] },
+];
+const KIND = Object.fromEntries(KINDS.map((k) => [k.key, k]));
+const REQ2KIND = { device: 'deviceMetrics', environment: 'environmentMetrics', air: 'airQualityMetrics', power: 'powerMetrics', health: 'healthMetrics', stats: 'localStats', host: 'hostMetrics', neighbors: 'neighbors', user: 'user', position: 'position' };
+const REQ_LABEL = { user: 'Node-Info', position: 'Position', device: 'Gerätedaten', environment: 'Umweltdaten', air: 'Luftqualität', power: 'Stromsensoren', health: 'Gesundheitsdaten', stats: 'Statistik', host: 'Host-Daten', neighbors: 'Nachbarn' };
+const PM = 'µg/m³', PC = 'je 0,1 L';
+const F = (l, u = '', d = 1, x = {}) => ({ l, u, d, ...x });
+const FIELDS = {
+  deviceMetrics: {
+    batteryLevel: F('Akku', '%', 0, { g: 'bat' }), voltage: F('Spannung', 'V', 2), channelUtilization: F('Kanalauslastung', '%', 1), airUtilTx: F('Sendeanteil', '%', 1),
+    uptimeSeconds: F('Laufzeit', 'Std.', 1, { scale: 1 / 3600, dur: true }),
+  },
+  environmentMetrics: {
+    temperature: F('Temperatur', '°C', 1), relativeHumidity: F('Luftfeuchte', '%', 0), barometricPressure: F('Luftdruck', 'hPa', 1), gasResistance: F('Gaswiderstand', 'MΩ', 2),
+    iaq: F('Luftqualitätsindex (IAQ)', '', 0), lux: F('Helligkeit', 'lx', 0), whiteLux: F('Weißlicht', 'lx', 0), irLux: F('Infrarot', 'lx', 0), uvLux: F('UV', 'lx', 0),
+    windDirection: F('Windrichtung', '°', 0), windSpeed: F('Wind', 'm/s', 1), windGust: F('Böen', 'm/s', 1), windLull: F('Flaute', 'm/s', 1),
+    weight: F('Gewicht', 'kg', 2), distance: F('Abstand', 'mm', 0), rainfall1h: F('Regen 1 Std.', 'mm', 1), rainfall24h: F('Regen 24 Std.', 'mm', 1),
+    soilMoisture: F('Bodenfeuchte', '%', 0), soilTemperature: F('Bodentemperatur', '°C', 1), voltage: F('Spannung', 'V', 2), current: F('Strom', 'mA', 1), radiation: F('Strahlung', 'µR/h', 1),
+  },
+  airQualityMetrics: {
+    pm10Standard: F('PM1,0', PM, 0), pm25Standard: F('PM2,5', PM, 0), pm100Standard: F('PM10', PM, 0),
+    pm10Environmental: F('PM1,0 (Umgebung)', PM, 0), pm25Environmental: F('PM2,5 (Umgebung)', PM, 0), pm100Environmental: F('PM10 (Umgebung)', PM, 0),
+    particles03um: F('Partikel > 0,3 µm', PC, 0), particles05um: F('Partikel > 0,5 µm', PC, 0), particles10um: F('Partikel > 1,0 µm', PC, 0),
+    particles25um: F('Partikel > 2,5 µm', PC, 0), particles50um: F('Partikel > 5,0 µm', PC, 0), particles100um: F('Partikel > 10 µm', PC, 0),
+    co2: F('CO₂', 'ppm', 0), co2Temperature: F('Temperatur (CO₂-Sensor)', '°C', 1), co2Humidity: F('Luftfeuchte (CO₂-Sensor)', '%', 0),
+  },
+  powerMetrics: Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].flatMap((i) => [[`ch${i}Voltage`, F(`Kanal ${i} Spannung`, 'V', 2)], [`ch${i}Current`, F(`Kanal ${i} Strom`, 'mA', 1)]])),
+  localStats: {
+    uptimeSeconds: F('Laufzeit', 'Std.', 1, { scale: 1 / 3600, dur: true }), channelUtilization: F('Kanalauslastung', '%', 1), airUtilTx: F('Sendeanteil', '%', 1),
+    numPacketsTx: F('Gesendet', 'Pakete', 0), numPacketsRx: F('Empfangen', 'Pakete', 0), numPacketsRxBad: F('Fehlerhaft empfangen', 'Pakete', 0), numRxDupe: F('Doppelt empfangen', 'Pakete', 0),
+    numTxRelay: F('Weitergeleitet', 'Pakete', 0), numTxRelayCanceled: F('Weiterleitung abgebrochen', 'Pakete', 0), numTxDropped: F('Verworfen', 'Pakete', 0),
+    numOnlineNodes: F('Nodes online', 'Nodes', 0), numTotalNodes: F('Nodes gesamt', 'Nodes', 0),
+    heapTotalBytes: F('Speicher gesamt', 'KiB', 0, { scale: 1 / 1024 }), heapFreeBytes: F('Speicher frei', 'KiB', 0, { scale: 1 / 1024 }),
+  },
+  healthMetrics: { heartBpm: F('Puls', 'bpm', 0), spO2: F('Sauerstoffsättigung', '%', 0), temperature: F('Körpertemperatur', '°C', 1) },
+  hostMetrics: {
+    uptimeSeconds: F('Laufzeit', 'Std.', 1, { scale: 1 / 3600, dur: true }), freememBytes: F('Freier Speicher', 'MiB', 0, { scale: 1 / 1048576 }),
+    diskfree1Bytes: F('Freier Platz 1', 'GiB', 1, { scale: 1 / 1073741824 }), diskfree2Bytes: F('Freier Platz 2', 'GiB', 1, { scale: 1 / 1073741824 }), diskfree3Bytes: F('Freier Platz 3', 'GiB', 1, { scale: 1 / 1073741824 }),
+    load1: F('Last (1 Min.)', '', 2, { scale: 0.01, g: 'load' }), load5: F('Last (5 Min.)', '', 2, { scale: 0.01, g: 'load' }), load15: F('Last (15 Min.)', '', 2, { scale: 0.01, g: 'load' }),
+  },
+  signal: { snr: F('SNR', 'dB', 1), rssi: F('RSSI', 'dBm', 0), hops: F('Hops', '', 0) },
+  neighbors: {},
+};
+// Felddefinition, auch für unbekannte Felder (Name als Bezeichnung)
+function fdef(kind, key, labels) {
+  const d = FIELDS[kind]?.[key];
+  if (d) return d;
+  if (kind === 'neighbors') return F(labels?.[key] || key, 'dB', 1, { g: 'snr' });
+  return F(key, '', 2);
+}
+const scaled = (def, v) => (v == null ? null : Number(v) * (def.scale || 1));
+function fmtVal(def, v, key) {
+  if (v == null || Number.isNaN(Number(v))) return '–';
+  if (key === 'batteryLevel' && v > 100) return 'Netz';
+  if (def.dur) return dur(Number(v));
+  const x = scaled(def, v);
+  return `${fmtN(x, def.d)}${def.u ? ' ' + def.u : ''}`;
+}
+const numericKeys = (o) => Object.keys(o || {}).filter((k) => typeof o[k] === 'number');
+function orderedKeys(kind, keys) {
+  const known = Object.keys(FIELDS[kind] || {});
+  return [...known.filter((k) => keys.includes(k)), ...keys.filter((k) => !known.includes(k))];
+}
+
+// =====================================================================================================================
+// Zustand
+const S = {
+  tab: 'chat', arg: null, state: null, convs: null, conv: null, msgs: [], hasMore: false, nodes: null, nodesAt: 0,
+  nf: 'all', nsort: 'heard', nq: '', nsel: null,
+  full: null, // Vollansicht: { num, d, hist: {kind: data} }
+  pend: new Map(), // offene Anfragen: "num:datenart" -> { at, label, timer }
+  chart: null,
+  cfg: null, csec: 'owner', cedits: {}, cpending: null, shareAfter: null, audit: null, sq: '', focusField: null,
+  envpoll: null, sse: false, atBottom: true, newBelow: false, view: 'list',
+  conn: null, sessionNum: null, // Verbindung (/api/connections) und Nummer der verbundenen Node beim Laden der Seite
+};
+const store = { get(k, d) { try { return localStorage.getItem(k) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* egal */ } } };
+const isMobile = () => matchMedia('(max-width: 900px)').matches;
+const syncView = () => document.body.classList.toggle('thread-open', S.tab === 'chat' && S.view === 'thread');
+
+// ---- Darstellung: Dunkel (Standard), Hell oder wie das System --------------------------------------------------------
+function applyTheme() {
+  const mode = store.get('panel.theme', 'dark');
+  const light = mode === 'light' || (mode === 'system' && matchMedia('(prefers-color-scheme: light)').matches);
+  document.documentElement.dataset.theme = light ? 'light' : 'dark';
+  $('meta[name="theme-color"]').setAttribute('content', light ? '#eef0f4' : '#1b1c25');
+  for (const el of document.querySelectorAll('[data-theme-btn]')) el.setAttribute('aria-pressed', String(el.dataset.themeBtn === mode));
+  if (S.chart) drawChartDialog();
+  if (S.map?.lmap) { drawMarkers(); drawMapSide(); }
+}
+matchMedia('(prefers-color-scheme: light)').addEventListener('change', applyTheme);
+const themeSwitch = () => h('div', { class: 'seg', role: 'group', 'aria-label': 'Darstellung' },
+  [['dark', 'Dunkel'], ['light', 'Hell'], ['system', 'System']].map(([k, t]) => h('button', { 'data-theme-btn': k, 'aria-pressed': String(store.get('panel.theme', 'dark') === k), onclick: () => { store.set('panel.theme', k); applyTheme(); } }, t)));
+
+// =====================================================================================================================
+// Navigation über die Adresse (#/chat, #/chat/<gespräch>, #/nodes, #/node/<nummer>, #/status, #/settings/<abschnitt>)
+const TABS = [['chat', 'Nachrichten', 'chat'], ['nodes', 'Nodes', 'nodes'], ['map', 'Karte', 'pin'], ['status', 'Status', 'status'], ['settings', 'Einstellungen', 'settings'], ['connect', 'Verbindung', 'link']];
+const MAIN_TABS = TABS.map(([k]) => k);
+const tabsNow = () => (S.sessionNum ? TABS : TABS.filter(([k]) => k === 'connect'));
+const nav = (path) => { if (location.hash !== '#' + path) location.hash = path; else route(); };
+function parseHash() {
+  const [p, qs] = location.hash.replace(/^#\/?/, '').split('?');
+  const parts = p.split('/');
+  const tab = parts[0] || '';
+  const arg = parts.slice(1).join('/') ? decodeURIComponent(parts.slice(1).join('/')) : null;
+  return { tab, arg, query: new URLSearchParams(qs || '') };
+}
+async function route() {
+  let { tab, arg, query } = parseHash();
+  if (![...MAIN_TABS, 'node'].includes(tab) || (!S.sessionNum && tab !== 'connect')) {
+    const last = store.get('panel.tab', 'chat');
+    history.replaceState(null, '', '#/' + (!S.sessionNum ? 'connect' : MAIN_TABS.includes(last) ? last : 'chat'));
+    ({ tab, arg, query } = parseHash());
+  }
+  S.tab = tab; S.arg = arg; S.query = query;
+  if (tab !== 'node') store.set('panel.tab', tab);
+  closeDrawer(true);
+  // Der große Zeitgraph gehört zur Node-Ansicht: beim Seitenwechsel (auch Zurück-Knopf) schließen
+  const cdlg = $('#chartdlg');
+  if (cdlg?.open && !(tab === 'node' && S.chart && String(S.chart.num) === String(arg))) cdlg.close();
+  if (tab === 'chat') { if (arg) { S.conv = arg; S.view = 'thread'; } else S.view = isMobile() ? 'list' : 'thread'; }
+  if (tab === 'settings' && arg) S.csec = arg;
+  renderNav();
+  await render();
+}
+window.addEventListener('hashchange', route);
+function renderNav() {
+  const un = S.convs?.unreadTotal || 0;
+  const cur = S.tab === 'node' ? 'nodes' : S.tab;
+  const item = (k, t, ic, mobile) => h('a', { href: '#/' + k, 'aria-current': cur === k ? 'page' : null },
+    icon(ic), h('span', {}, t), k === 'chat' && un ? h('span', { class: 'badge', 'aria-label': `${un} ungelesen` }, un > 99 ? '99+' : un) : null, mobile ? null : null);
+  fill($('#snavi'), tabsNow().map(([k, t, ic]) => item(k, t, ic)));
+  fill($('#tabbar'), tabsNow().map(([k, t, ic]) => item(k, t, ic, true)));
+}
+
+async function render() {
+  const main = $('#main');
+  syncView();
+  if (S.map?.lmap) { S.map.lmap.remove(); S.map.lmap = null; }
+  main.style.overflow = 'auto';
+  if (S.tab === 'chat') return renderChat(main);
+  const page = h('div', { class: 'page' });
+  main.replaceChildren(page);
+  main.scrollTop = 0;
+  try {
+    if (S.tab === 'nodes') return await renderNodes(page);
+    if (S.tab === 'map') return await renderMap(page);
+    if (S.tab === 'node') return await renderNodeFull(page, Number(S.arg));
+    if (S.tab === 'status') return await renderStatus(page);
+    if (S.tab === 'connect') return await renderConnect(page);
+    return await renderSettings(page);
+  } catch (e) {
+    fill(page, h('div', { class: 'empty' }, h('b', {}, 'Laden fehlgeschlagen'), e.message, h('div', { style: 'margin-top:12px' }, h('button', { class: 'btn', onclick: render }, icon('refresh', 'sm'), 'Nochmal versuchen'))));
+  }
+}
+
+// ---- Kopf: Name, Zustand, Funkverkehr der letzten Stunde (Wasserfall), Sendezeit ------------------------------------
+function renderHead() {
+  const st = S.state;
+  if (!st?.me) {
+    const c = S.conn?.state;
+    fill($('#hident'), h('div', { class: 't' }, h('h1', {}, c?.active?.name || 'Mesh Control'), h('div', { class: 'sub' }, c?.active ? (c.link?.connected ? 'Lade Daten der Node …' : 'Verbinde …') : 'Keine Node verbunden')));
+    return;
+  }
+  const l = st.link;
+  document.title = `${S.convs?.unreadTotal ? `(${S.convs.unreadTotal}) ` : ''}${st.me.name} · Panel`;
+  const online = l.online && l.bridgeSeenAgoSecs != null && l.bridgeSeenAgoSecs < 60;
+  fill($('#hident'), avatar(st.me.num, st.me.short),
+    h('div', { class: 't' }, h('h1', {}, st.me.name),
+      h('div', { class: 'sub' }, h('span', {}, h('span', { class: 'dot ' + (online ? 'on' : 'off') }), online ? 'online' : 'nicht erreichbar'),
+        h('span', { class: 'xtra' }, [st.me.id, st.me.firmware && `Firmware ${st.me.firmware}`, st.me.preset && (PRESET[st.me.preset] || st.me.preset), st.me.region && REGION(st.me.region)].filter(Boolean).join(' · ')))));
+  $('#brandsub').textContent = st.me.short ? `${st.me.short} · ${st.me.id}` : st.me.id;
+  // Wasserfall: Pakete je Minute, Höhe wurzelskaliert, damit auch einzelne Pakete sichtbar bleiben
+  const act = st.activity || [];
+  const max = Math.max(4, ...act);
+  const total = act.reduce((a, b) => a + b, 0);
+  fill($('#hfall'),
+    h('div', { class: 'bars', role: 'img', 'aria-label': `Funkverkehr der letzten 60 Minuten: ${total} Pakete` },
+      act.map((n, i) => h('i', { style: `height:${Math.max(2, Math.round(30 * Math.sqrt(n / max)))}px;opacity:${n ? 0.45 + 0.55 * (n / max) : 0.18}`, title: `${n} Pakete, vor ${59 - i} Min.` }))),
+    h('div', { class: 'cap' }, h('span', {}, `Funkverkehr 60 Min.: ${total} Pakete`), h('span', {}, 'jetzt')));
+  const air = l.report?.airtime?.utilization_tx ?? l.airUtilTx;
+  fill($('#hair'), airCells(air), h('div', { class: 'cap' }, h('span', {}, 'Sendezeit'), h('span', {}, air == null ? '–' : `${fmtN(air)} % von 10 %`)));
+  fill($('#sidefoot'), h('div', { class: 'air' }, airCells(air), h('div', { class: 'cap' }, h('span', {}, 'Sendezeit'), h('span', {}, air == null ? '–' : `${fmtN(air)} % von 10 %`))), themeSwitch());
+  // Warnleiste
+  const b = $('#banner');
+  fill(b);
+  if (l.bridgeSeenAgoSecs == null || l.bridgeSeenAgoSecs >= 60) b.append(h('div', { class: 'banner bad' }, icon('info', 'sm'), 'Keine Verbindung zur Node. Senden und Ändern sind gerade nicht möglich. ', h('a', { href: '#/connect' }, 'Verbindung prüfen')));
+  else if (!l.online) b.append(h('div', { class: 'banner' }, icon('info', 'sm'), 'Die Node antwortet nicht. Nachrichten gehen erst wieder raus, wenn sie zurück ist.'));
+  if (!S.sse) b.append(h('div', { class: 'banner' }, icon('info', 'sm'), 'Live-Verbindung unterbrochen. Neue Nachrichten erscheinen mit Verzögerung, die Seite verbindet sich selbst neu.'));
+  renderNav();
+}
+// Sendezeit als 20 Zellen (20 Zellen = 10 % der Stunde, die Grenze in EU 868)
+const airCells = (air) => h('div', { class: 'cells' + (air >= 8 ? ' hot' : ''), role: 'img', 'aria-label': air == null ? 'Sendezeit unbekannt' : `Sendezeit ${fmtN(air)} % von 10 %` },
+  Array.from({ length: 20 }, (_, i) => h('i', { class: i < (air == null ? 0 : Math.min(20, Math.round((air / 10) * 20))) ? 'on' : '' })));
+
+// =====================================================================================================================
+// Nachrichten
+async function loadConvs() {
+  S.convs = await api('GET', '/api/panel/conversations');
+  renderNav();
+  document.title = `${S.convs.unreadTotal ? `(${S.convs.unreadTotal}) ` : ''}${S.state?.me?.name || 'Panel'} · Panel`;
+}
+
+async function renderChat(main) {
+  if (!S.convs) await loadConvs();
+  if (!S.conv) S.conv = S.convs.conversations[0]?.key || 'ch:0';
+  const chat = h('div', { class: 'chat', 'data-view': S.view });
+  chat.append(h('aside', { class: 'convs', id: 'convs', 'aria-label': 'Gespräche' }), h('section', { class: 'thread', id: 'thread', 'aria-label': 'Verlauf' }));
+  main.replaceChildren(chat);
+  main.style.overflow = 'hidden';
+  renderConvList();
+  await openConv(S.conv);
+}
+
+function renderConvList() {
+  const el = $('#convs');
+  if (!el) return;
+  const mk = (c) => h('button', {
+    class: 'conv' + (c.unread ? ' unread' : ''), 'aria-current': String(c.key === S.conv && S.view === 'thread'), onclick: () => nav('/chat/' + encodeURIComponent(c.key)),
+  },
+  c.kind === 'channel' ? h('span', { class: 'avatar ch', 'aria-hidden': 'true' }, '#') : avatar(c.num, c.short),
+  h('span', { class: 't' }, c.title), h('span', { class: 'when' }, c.last ? whenShort(c.last) : ''),
+  h('span', { class: 'pre' }, c.last ? `${c.fromMe ? 'Du: ' : ''}${c.text}` : (c.kind === 'channel' ? 'Noch keine Nachrichten' : '')),
+  c.unread ? h('span', { class: 'badge' }, c.unread) : null);
+  const ch = S.convs.conversations.filter((c) => c.kind === 'channel'), dm = S.convs.conversations.filter((c) => c.kind === 'dm');
+  fill(el,
+    h('h3', {}, 'Kanäle'), h('div', { class: 'convlist' }, ch.map(mk)),
+    h('h3', {}, 'Direktnachrichten'), h('div', { class: 'convlist' }, dm.map(mk)),
+    !dm.length ? h('p', { class: 'muted small', style: 'padding:0 16px' }, 'Noch keine. Wähle eine Node, um zu schreiben.') : null,
+    h('button', { class: 'btn new', onclick: pickNode }, icon('plus', 'sm'), 'Neue Direktnachricht'));
+}
+
+async function pickNode() {
+  if (!S.nodes) await loadNodes();
+  const dlg = $('#dlg');
+  const list = h('div', { class: 'pickl' });
+  const q = h('input', { type: 'search', placeholder: 'Node suchen', 'aria-label': 'Node suchen' });
+  const draw = () => {
+    const t = q.value.trim().toLowerCase();
+    list.replaceChildren(...S.nodes.nodes.filter((n) => !n.self && (!t || `${nodeName(n)} ${n.short_name} ${n.node_id}`.toLowerCase().includes(t)))
+      .slice(0, 80).map((n) => h('button', { onclick: () => { dlg.close(); nav('/chat/' + encodeURIComponent(`dm:${n.num}`)); } },
+        avatar(n.num, n.short_name), h('span', {}, h('b', {}, nodeName(n)), h('span', { class: 'muted small' }, ` ${n.short_name || ''} · ${ago(n.last_heard)}`)))));
+  };
+  q.addEventListener('input', draw);
+  dlg.replaceChildren(h('div', { class: 'in' }, h('h2', {}, 'Neue Direktnachricht'), h('p', { class: 'muted' }, 'An wen soll die Nachricht gehen?'), q, list),
+    h('div', { class: 'foot' }, h('button', { class: 'btn', onclick: () => dlg.close() }, 'Schließen')));
+  draw();
+  dlg.onclose = null;
+  dlg.showModal();
+  q.focus();
+}
+
+async function openConv(key) {
+  S.conv = key;
+  const m = await api('GET', `/api/panel/messages?conv=${encodeURIComponent(key)}`);
+  S.msgs = m.messages; S.hasMore = m.hasMore; S.atBottom = true; S.newBelow = false;
+  renderThread();
+  renderConvList();
+  markRead();
+}
+
+function convInfo() {
+  const c = S.convs?.conversations.find((x) => x.key === S.conv);
+  if (c) return c;
+  if (S.conv.startsWith('dm:')) { const n = S.nodes?.nodes.find((x) => x.num === Number(S.conv.slice(3))); return { key: S.conv, kind: 'dm', title: n ? nodeName(n) : nodeIdOf(S.conv.slice(3)), num: Number(S.conv.slice(3)), short: n?.short_name }; }
+  return { key: S.conv, kind: 'channel', title: S.conv };
+}
+
+function bubble(m) {
+  const out = m.dir === 'out';
+  const failed = m.status === 'failed';
+  const meta = [h('span', {}, time(m.time))];
+  if (out) {
+    const isCh = S.conv.startsWith('ch:');
+    if (m.source === 'bot') meta.unshift(h('span', { class: 'tag' }, 'Bot'));
+    if (m.source === 'other') meta.unshift(h('span', { class: 'tag' }, 'anderes Gerät'));
+    if (m.source !== 'other') {
+      const label = { pending: 'wird übergeben …', queued: 'von der Node angenommen', acked: isCh ? 'weitergegeben' : 'zugestellt', unknown: 'gesendet', failed: 'nicht zugestellt' }[m.status] || '';
+      meta.push(h('span', { 'data-st': m.packetId || '' }, label + (failed && m.detail ? `: ${ERR[m.detail] || m.detail}` : '')));
+      if (failed && m.source === 'panel') meta.push(h('button', { class: 'link', style: 'color:inherit', onclick: () => resend(m) }, 'Nochmal senden'));
+    }
+  } else {
+    if (m.snr != null) meta.push(snrCells(m.snr), h('span', {}, `SNR ${fmtN(m.snr)} dB`));
+    if (m.rssi != null) meta.push(h('span', {}, `RSSI ${m.rssi}`));
+    if (m.hops != null) meta.push(h('span', {}, hopsText(m.hops)));
+    if (m.mqtt) meta.push(h('span', { class: 'tag' }, 'MQTT'));
+  }
+  return h('div', { class: 'msg ' + (out ? 'out' : 'in') + (failed ? ' fail' : ''), 'data-key': m.key },
+    !out && S.conv.startsWith('ch:') ? h('div', { class: 'who' }, m.fromName) : null,
+    h('div', { class: 'text' }, m.text), h('div', { class: 'meta' }, meta));
+}
+
+function renderThread() {
+  const el = $('#thread');
+  if (!el) return;
+  const info = convInfo();
+  const n = info.kind === 'dm' ? S.nodes?.nodes.find((x) => x.num === info.num) : null;
+  const sub = info.kind === 'dm'
+    ? (n ? `zuletzt gehört ${ago(n.last_heard)}${n.hops_away != null ? ' · ' + hopsText(n.hops_away) : ''}${n.last_snr != null ? ` · SNR ${fmtN(n.last_snr)} dB` : ''}` : 'Direktnachricht')
+    : `Rundruf an alle auf diesem Kanal${info.key === 'ch:0' ? ' (öffentlicher Standardkanal)' : ''}`;
+  const scroller = h('div', { class: 'scroller', id: 'scroller', onscroll: () => { const s = $('#scroller'); S.atBottom = s.scrollHeight - s.scrollTop - s.clientHeight < 80; if (S.atBottom && S.newBelow) { S.newBelow = false; $('.newpill')?.remove(); } } });
+  if (S.hasMore) scroller.append(h('button', { class: 'btn small more', onclick: loadOlder }, 'Ältere Nachrichten laden'));
+  if (!S.msgs.length) scroller.append(h('div', { class: 'empty' }, h('b', {}, 'Noch keine Nachrichten'), info.kind === 'dm' ? 'Schreib die erste Nachricht an diese Node.' : 'Hier erscheint, was auf diesem Kanal gesendet wird.'));
+  let lastDay = null;
+  for (const m of S.msgs) {
+    const dk = dayKey(m.time);
+    if (dk !== lastDay) { scroller.append(h('div', { class: 'day' }, dayLabel(m.time))); lastDay = dk; }
+    scroller.append(bubble(m));
+  }
+  // Eingabe
+  const lim = S.state?.limits?.maxBytes || 200;
+  const ta = h('textarea', { id: 'ta', rows: '1', placeholder: `Nachricht an ${info.title}`, 'aria-label': 'Nachricht' });
+  const cnt = h('span', {}, `0 / ${lim} Byte`);
+  const send = h('button', { class: 'btn primary', id: 'sendbtn', disabled: true, 'aria-label': 'Senden' }, icon('send', 'sm'), h('span', { class: 'hide-sm' }, 'Senden'));
+  const hint = h('span', {}, 'Enter sendet, Umschalt+Enter macht eine neue Zeile');
+  const bytes = (s) => new TextEncoder().encode(s).length;
+  let sendBusy = false;
+  const upd = () => {
+    ta.style.height = 'auto'; ta.style.height = Math.min(140, ta.scrollHeight) + 'px';
+    const b = bytes(ta.value);
+    cnt.textContent = `${b} / ${lim} Byte`;
+    cnt.className = b > lim ? 'over' : '';
+    send.disabled = !ta.value.trim() || b > lim || sendBusy;
+  };
+  const doSend = async () => {
+    const text = ta.value.trim();
+    if (!text || bytes(text) > lim || sendBusy) return;
+    sendBusy = true; upd();
+    try {
+      const to = S.conv.startsWith('ch:') ? BROADCAST : Number(S.conv.slice(3));
+      const ch = S.conv.startsWith('ch:') ? Number(S.conv.slice(3)) : 0;
+      const m = await api('POST', '/api/panel/send', { to, channel: ch, text });
+      ta.value = '';
+      S.msgs.push({ ...m }); S.atBottom = true;
+      renderThread(); $('#ta')?.focus();
+      loadConvs().then(renderConvList).catch(() => {});
+    } catch (e) { toastErr(e); }
+    sendBusy = false; upd();
+  };
+  ta.addEventListener('input', upd);
+  ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); doSend(); } });
+  send.addEventListener('click', doSend);
+  const blocked = S.state?.link?.bridgeSeenAgoSecs == null || S.state.link.bridgeSeenAgoSecs >= 60;
+  if (blocked) { ta.disabled = true; ta.placeholder = 'Senden ist gerade nicht möglich (keine Verbindung zur Node)'; }
+  el.replaceChildren(
+    h('div', { class: 'thead' },
+      h('a', { class: 'btn small ghost back', href: '#/chat', 'aria-label': 'Zurück zu den Gesprächen' }, icon('back', 'sm'), 'Gespräche'),
+      info.kind === 'dm' ? avatar(info.num, info.short || n?.short_name) : null,
+      h('div', { style: 'min-width:0' }, h('h2', {}, info.title), h('div', { class: 'sub' }, sub)),
+      info.kind === 'dm' ? h('a', { class: 'btn small', style: 'margin-left:auto', href: `#/node/${info.num}` }, icon('expand', 'sm'), h('span', { class: 'hide-sm' }, 'Node ansehen')) : null),
+    scroller,
+    h('div', { class: 'composer' }, h('div', { class: 'row' }, ta, send), h('div', { class: 'info' }, hint, cnt)));
+  scroller.scrollTop = scroller.scrollHeight;
+  upd();
+}
+
+async function loadOlder() {
+  const first = S.msgs[0];
+  if (!first) return;
+  const m = await api('GET', `/api/panel/messages?conv=${encodeURIComponent(S.conv)}&before=${encodeURIComponent(first.time)}`);
+  const known = new Set(S.msgs.map((x) => x.key));
+  S.msgs = [...m.messages.filter((x) => !known.has(x.key)), ...S.msgs]; S.hasMore = m.hasMore;
+  const sc = $('#scroller'), prev = sc.scrollHeight;
+  renderThread();
+  const sc2 = $('#scroller'); sc2.scrollTop = sc2.scrollHeight - prev;
+}
+
+async function resend(m) {
+  try {
+    const to = S.conv.startsWith('ch:') ? BROADCAST : Number(S.conv.slice(3));
+    const ch = S.conv.startsWith('ch:') ? Number(S.conv.slice(3)) : 0;
+    const r = await api('POST', '/api/panel/send', { to, channel: ch, text: m.text });
+    S.msgs.push(r); S.atBottom = true; renderThread();
+  } catch (e) { toastErr(e); }
+}
+
+let readTimer = null;
+function markRead() {
+  clearTimeout(readTimer);
+  readTimer = setTimeout(async () => {
+    if (S.tab !== 'chat' || document.hidden || !S.conv || S.view !== 'thread') return;
+    const c = S.convs?.conversations.find((x) => x.key === S.conv);
+    if (!c || !c.unread) return;
+    try { await api('POST', '/api/panel/read', { conv: S.conv }); await loadConvs(); renderConvList(); renderHead(); } catch { /* egal */ }
+  }, 600);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) markRead(); });
+
+// =====================================================================================================================
+// Nodes: Liste und Überblick (Seitenleiste rechts)
+async function loadNodes() { S.nodes = await api('GET', '/api/panel/nodes'); S.nodesAt = Date.now(); }
+
+async function renderNodes(page) {
+  if (!S.nodes) { fill(page, h('div', { class: 'skel' }, 'Lade Nodes …')); await loadNodes(); }
+  drawNodes(page);
+  if (S.nsel) openDetail(S.nsel);
+}
+
+const isOnline = (n) => n.self || (n.last_heard && Date.now() - toMs(n.last_heard) < 2 * 3600 * 1000);
+function drawNodes(page) {
+  page = page || $('.page');
+  if (!page || S.tab !== 'nodes') return;
+  const filters = [['all', 'Alle'], ['online', 'Online (2 Std.)'], ['direct', 'Direkt gehört'], ['fav', 'Favoriten'], ['pos', 'Mit Position']];
+  const f = {
+    all: () => true, online: isOnline, direct: (n) => n.hops_away === 0 && !n.via_mqtt && isOnline(n), fav: (n) => n.is_favorite, pos: (n) => n.lat != null,
+  }[S.nf];
+  const q = S.nq.trim().toLowerCase();
+  const sorts = {
+    heard: (a, b) => toMs(b.last_heard) - toMs(a.last_heard),
+    name: (a, b) => nodeName(a).localeCompare(nodeName(b), 'de'),
+    snr: (a, b) => (b.last_snr ?? -99) - (a.last_snr ?? -99),
+    dist: (a, b) => (a.meters ?? 1e12) - (b.meters ?? 1e12),
+    bat: (a, b) => (b.battery ?? -1) - (a.battery ?? -1),
+  };
+  const rows = S.nodes.nodes.filter((n) => f(n) && (!q || `${nodeName(n)} ${n.short_name} ${n.node_id} ${n.hw_model}`.toLowerCase().includes(q))).sort(sorts[S.nsort]);
+  const search = h('input', { type: 'search', placeholder: 'Name, Kürzel oder ID', value: S.nq, 'aria-label': 'Nodes suchen', id: 'nsearch' });
+  search.addEventListener('input', () => { S.nq = search.value; drawNodes(); const s = $('#nsearch'); s.focus(); s.setSelectionRange(S.nq.length, S.nq.length); });
+  const sel = h('select', { 'aria-label': 'Sortierung', onchange: (e) => { S.nsort = e.target.value; drawNodes(); } },
+    [['heard', 'Zuletzt gehört'], ['name', 'Name'], ['snr', 'Signal'], ['dist', 'Entfernung'], ['bat', 'Akku']].map(([v, t]) => h('option', { value: v, selected: S.nsort === v }, t)));
+  const th = (t, c) => h('th', { scope: 'col', class: c || '' }, t);
+  page.replaceChildren(
+    h('div', { class: 'pagehead' }, h('h2', {}, 'Nodes'), h('span', { class: 'muted' }, `${rows.length} von ${S.nodes.nodes.length}`)),
+    h('div', { class: 'tools' }, h('label', { class: 'search' }, icon('search', 'sm'), search),
+      h('div', { class: 'chips' }, filters.map(([k, t]) => h('button', { class: 'chip', 'aria-pressed': String(S.nf === k), onclick: () => { S.nf = k; drawNodes(); } }, t))), sel),
+    h('div', { class: 'card tablewrap' }, rows.length ? h('table', { class: 'nodes' },
+      h('thead', {}, h('tr', {}, th('Node'), th('Zuletzt gehört'), th('Weg', 'hide-sm'), th('Signal'), th('Akku', 'hide-sm num'), th('Entfernung', 'hide-sm num'), th('Hardware', 'hide-sm'))),
+      h('tbody', {}, rows.map((n) => h('tr', { class: 'row' + (n.self ? ' self' : ''), tabindex: '0', onclick: () => openDetail(n.num), onkeydown: (e) => { if (e.key === 'Enter') openDetail(n.num); } },
+        h('td', {}, h('div', { class: 'nm' }, avatar(n.num, n.short_name),
+          h('div', { style: 'min-width:0' }, h('b', {}, n.is_favorite ? h('span', { class: 'star', title: 'Favorit' }, '★ ') : null, nodeName(n), n.self ? h('span', { class: 'pill ok', style: 'margin-left:8px' }, 'diese Node') : null,
+            n.is_ignored ? h('span', { class: 'pill mute', style: 'margin-left:8px' }, 'ignoriert') : null, n.is_muted ? h('span', { class: 'pill mute', style: 'margin-left:8px' }, 'stumm') : null),
+          h('span', { class: 'idl' }, `${n.short_name || ''} ${n.node_id || ''}`)))),
+        h('td', {}, h('span', { class: 'dot ' + (isOnline(n) ? 'on' : '') }), agoEl(n.last_heard)),
+        h('td', { class: 'hide-sm' }, n.self ? '–' : n.via_mqtt ? 'MQTT' : hopsText(n.hops_away)),
+        h('td', {}, n.self || n.last_snr == null ? '–' : h('span', { class: 'sig' }, snrCells(n.last_snr), `${fmtN(n.last_snr)} dB`)),
+        h('td', { class: 'hide-sm num' }, n.battery == null ? '–' : n.battery > 100 ? 'Netz' : `${n.battery} %`),
+        h('td', { class: 'hide-sm num' }, n.meters == null ? '–' : `${dist(n.meters)} ${compass(n.bearing)}`),
+        h('td', { class: 'hide-sm' }, (n.hw_model || '–').replaceAll('_', ' ')))))) : h('div', { class: 'empty' }, h('b', {}, 'Keine Nodes'), 'Mit dieser Suche oder diesem Filter gibt es keinen Treffer.')));
+}
+
+// Wegstrecke als Kette: Start -> Zwischenstationen -> Ziel, an jedem Pfeil der SNR der Teilstrecke
+function routeLine(label, from, hops, to, snrs) {
+  const parts = [h('span', { class: 'small muted' }, `${label}:`), h('span', { class: 'hop' }, from)];
+  const names = [...hops.map((x) => x.name), to];
+  names.forEach((nm, i) => {
+    const snr = snrs?.[i];
+    parts.push(h('span', { class: 'arrow' }, snr != null ? `→ ${fmtN(snr)} dB →` : '→'), h('span', { class: 'hop' }, nm));
+  });
+  return h('div', { class: 'route' }, parts);
+}
+
+// Erlaubte Anfragen für eine Node (vom Server; ohne Angabe wie bisher: Node-Info, Position, Gerätedaten)
+function reqKinds(node, d) {
+  if (Array.isArray(d?.requestKinds)) return d.requestKinds;
+  if (node?.self) return [];
+  return ['user', 'position', 'device'].map((kind) => ({ kind, label: REQ_LABEL[kind], local: false }));
+}
+const pendKey = (num, kind) => `${num}:${REQ2KIND[kind] || kind}`;
+const isPending = (num, kind) => S.pend.has(pendKey(num, kind));
+// Anfrage senden; der Knopf zeigt "angefragt", bis eine Antwort (SSE request/telemetry) kommt oder 90 s vergehen
+async function sendReq(num, kind, label) {
+  const key = pendKey(num, kind);
+  if (S.pend.has(key)) return;
+  try {
+    const r = await api('POST', '/api/panel/request', { to: num, kind });
+    const timer = setTimeout(() => {
+      if (!S.pend.has(key)) return;
+      S.pend.delete(key);
+      toast(`${label}: bisher keine Antwort. Die Node ist vielleicht außer Reichweite; die Antwort erscheint trotzdem, falls sie noch kommt.`, 'warn');
+      refreshPendViews(num);
+    }, 90000);
+    S.pend.set(key, { at: Date.now(), label, timer });
+    toast(r?.local ? `${label} lokal abgefragt (ohne Funk).` : `${label} angefragt. Die Antwort erscheint, sobald die Node sie schickt.`);
+    refreshPendViews(num);
+  } catch (e) { toastErr(e); }
+}
+function answered(num, kind, quiet) {
+  const key = `${num}:${kind}`;
+  const p = S.pend.get(key);
+  if (!p) return false;
+  clearTimeout(p.timer); S.pend.delete(key);
+  if (!quiet) toast(`Antwort da: ${p.label}.`);
+  return true;
+}
+function refreshPendViews(num) {
+  if (S.tab === 'node' && S.full?.num === num) drawNodeFull();
+  if (S.nsel === num && $('.drawer')) openDetail(num, true);
+}
+const reqBtn = (num, r, cls = 'btn small') => {
+  const busy = isPending(num, r.kind);
+  return h('button', { class: cls, disabled: busy, title: r.local ? 'Wird lokal abgefragt, ohne Funk und ohne Sendezeit' : null, onclick: () => sendReq(num, r.kind, r.label || REQ_LABEL[r.kind] || r.kind) },
+    busy ? h('span', { class: 'spin', 'aria-hidden': 'true' }) : icon('refresh', 'sm'), busy ? 'angefragt …' : (r.label || REQ_LABEL[r.kind] || r.kind), r.local && !busy ? h('span', { class: 'pill info', style: 'margin-left:2px' }, 'lokal') : null);
+};
+function flagToggles(num, node) {
+  const flag = (k, label) => h('label', {}, h('span', { class: 'switch' }, h('input', { type: 'checkbox', role: 'switch', checked: !!node[{ favorite: 'is_favorite', ignored: 'is_ignored', muted: 'is_muted' }[k]], onchange: async (e) => {
+    const want = e.target.checked;
+    try { await api('POST', '/api/panel/node-flag', { num, flag: k, value: want }); toast(`${label}: ${want ? 'an' : 'aus'}. Die Node bestätigt gleich.`); } catch (er) { e.target.checked = !want; toastErr(er); }
+  } })), label);
+  return h('div', { class: 'toggles' }, flag('favorite', 'Favorit'), flag('muted', 'Stumm'), flag('ignored', 'Ignorieren'));
+}
+async function traceroute(num) {
+  try { await api('POST', '/api/panel/traceroute', { to: num }); toast('Traceroute gestartet. Das Ergebnis dauert bis zu einer Minute.'); setTimeout(() => { if (S.tab === 'node' && S.full?.num === num) loadNodeFull(num); else if (S.nsel === num) openDetail(num, true); }, 15000); } catch (er) { toastErr(er); }
+}
+
+function closeDrawer(keepSel) { document.querySelector('.drawer')?.remove(); document.querySelector('.drawer-bg')?.remove(); if (!keepSel) S.nsel = null; }
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('.drawer') && !$('#dlg').open && !$('#chartdlg').open) closeDrawer(); });
+
+async function openDetail(num, refresh) {
+  S.nsel = num;
+  const node = S.nodes?.nodes.find((n) => n.num === num);
+  if (!node) return;
+  let box = $('.drawer');
+  if (!refresh || !box) {
+    closeDrawer(true);
+    const bg = h('div', { class: 'drawer-bg', onclick: () => closeDrawer() });
+    box = h('aside', { class: 'drawer', role: 'dialog', 'aria-label': nodeName(node) });
+    document.body.append(bg, box);
+  }
+  const draw = (d) => {
+    const n = d?.node ? { ...node, ...d.node } : node;
+    const kinds = reqKinds(node, d);
+    const quick = kinds.filter((r) => ['user', 'position', 'device'].includes(r.kind) || node.self);
+    fill(box,
+      h('div', { class: 'dhead' }, avatar(num, n.short_name),
+        h('div', { class: 't' }, h('h2', {}, nodeName(n)), h('div', { class: 'muted small' }, `${n.short_name || ''} · ${n.node_id || nodeIdOf(num)}${n.has_key ? ' · Schlüssel bekannt' : ''}`)),
+        h('button', { class: 'btn icon ghost', 'aria-label': 'Schließen', onclick: () => closeDrawer() }, icon('close'))),
+      h('div', { class: 'actions' },
+        h('a', { class: 'btn primary small', href: `#/node/${num}` }, icon('expand', 'sm'), 'Vollansicht'),
+        !node.self ? h('a', { class: 'btn small', href: '#/chat/' + encodeURIComponent(`dm:${num}`) }, icon('chat', 'sm'), 'Nachricht schreiben') : null,
+        !node.self ? h('button', { class: 'btn small', onclick: () => traceroute(num) }, icon('route', 'sm'), 'Traceroute') : null,
+        n.lat != null ? h('a', { class: 'btn small', href: `#/map?node=${num}` }, icon('pin', 'sm'), 'Auf Karte zeigen') : null),
+      quick.length ? h('div', { class: 'actions', style: 'margin-top:0' }, quick.map((r) => reqBtn(num, r))) : null,
+      node.self ? h('p', { class: 'muted', style: 'margin-top:4px' }, 'Das ist die Node, an der dieses Panel hängt. Ihre Einstellungen findest du unter „Einstellungen“. Alle Messwerte mit Verlauf zeigt die Vollansicht.') : null,
+      !node.self ? flagToggles(num, node) : null,
+      h('dl', { class: 'kv' },
+        h('dt', {}, 'Zuletzt gehört'), h('dd', {}, `${ago(n.last_heard)}${n.last_heard ? ` (${new Date(n.last_heard).toLocaleString('de-DE')})` : ''}`),
+        h('dt', {}, 'Weg'), h('dd', {}, node.self ? 'diese Node' : n.via_mqtt ? 'über MQTT' : hopsText(n.hops_away)),
+        h('dt', {}, 'Signal (letztes)'), h('dd', {}, n.last_snr == null ? '–' : `${fmtN(n.last_snr)} dB SNR${n.last_rssi != null ? ` · ${n.last_rssi} dBm` : ''}`),
+        d?.signal?.n ? [h('dt', {}, 'Signal (3 Tage)'), h('dd', {}, `Ø ${fmtN(d.signal.snr)} dB SNR · Ø ${d.signal.rssi} dBm · ${d.signal.n} Pakete`)] : null,
+        h('dt', {}, 'Hardware'), h('dd', {}, (n.hw_model || '–').replaceAll('_', ' ')),
+        h('dt', {}, 'Rolle'), h('dd', {}, roleText(n.role)),
+        n.firmware ? [h('dt', {}, 'Firmware'), h('dd', {}, n.firmware)] : null,
+        h('dt', {}, 'Akku'), h('dd', {}, n.battery == null ? '–' : n.battery > 100 ? `Netzbetrieb${n.voltage ? ` · ${fmtN(n.voltage, 2)} V` : ''}` : `${n.battery} %${n.voltage ? ` · ${fmtN(n.voltage, 2)} V` : ''}`),
+        n.ch_util != null ? [h('dt', {}, 'Kanalauslastung'), h('dd', {}, `${fmtN(n.ch_util)} %  ·  Sendeanteil ${fmtN(n.air_util)} %`)] : null,
+        n.uptime != null ? [h('dt', {}, 'Laufzeit'), h('dd', {}, dur(n.uptime))] : null,
+        h('dt', {}, 'Position'), h('dd', {}, n.lat == null ? 'unbekannt' : `${fmtN(n.lat, 5)}, ${fmtN(n.lon, 5)}${n.alt != null ? ` · ${n.alt} m` : ''}${n.meters != null ? ` · ${dist(n.meters)} Richtung ${compass(n.bearing)}` : ''}`),
+        h('dt', {}, 'Pakete gesamt'), h('dd', {}, String(n.packet_count ?? 0))),
+      d?.vias?.length ? [h('h3', {}, 'Über wen wir sie hören (3 Tage)'), h('ul', { class: 'plain' }, d.vias.map((v) => h('li', {}, `${v.via ? v.via.name : 'unbekannt'}${v.guess ? ' (geraten)' : ''}: ${v.count} Pakete${v.hops === 0 ? ', direkt' : ''}`)))] : null,
+      d?.traces?.length ? [h('h3', {}, 'Letzter Traceroute'), ...d.traces.slice(0, 1).map((t) => h('div', {},
+        h('div', { class: 'small muted' }, ago(t.time)),
+        routeLine('Hin', S.state?.me?.name || 'Ich', t.towards, nodeName(n), t.snrTowards),
+        routeLine('Zurück', nodeName(n), t.back, S.state?.me?.name || 'Ich', t.snrBack)))] : null,
+      d?.requests?.length ? [h('h3', {}, 'Meine Anfragen'), requestList(d.requests)] : null);
+  };
+  if (!refresh) draw(null);
+  try { const d = await api('GET', `/api/panel/nodes/${num}`); if (S.nsel === num && box.isConnected) draw(d); } catch (e) { toastErr(e); }
+}
+const requestList = (reqs) => h('ul', { class: 'plain' }, reqs.map((r) => h('li', {}, `${r.text} · ${ago(r.time)} · `, h('b', {}, REQ_STATUS[r.status] || r.status), r.status === 'failed' && r.detail ? ` (${ERR[r.detail] || r.detail})` : '')));
+
+// =====================================================================================================================
+// Vollansicht einer Node mit allen Datenarten, Anfragen und Zeitgraphen
+async function loadNodeFull(num) {
+  const [d] = await Promise.all([api('GET', `/api/panel/nodes/${num}`), S.nodes ? null : loadNodes()]);
+  if (S.full?.num !== num) S.full = { num, d, hist: {} };
+  else S.full.d = d;
+  drawNodeFull();
+  loadSparks(num);
+}
+async function renderNodeFull(page, num) {
+  if (!(num >= 0)) { fill(page, h('div', { class: 'empty' }, h('b', {}, 'Unbekannte Node'))); return; }
+  if (S.full?.num !== num) S.full = { num, d: null, hist: {} };
+  fill(page, h('a', { class: 'crumb', href: '#/nodes' }, icon('back', 'sm'), 'Nodes'), h('div', { class: 'skel' }, 'Lade Node …'));
+  await loadNodeFull(num);
+}
+// Welche Datenarten es für die Node gibt (Server zählt die letzten 120 Tage)
+function kindHasData(d, k) {
+  if (k === 'signal') return (d?.counts?.signal || 0) > 0 || d?.node?.last_snr != null;
+  if (k === 'neighbors') return !!d?.neighbors?.list?.length || (d?.counts?.neighbors || 0) > 0;
+  return !!d?.latest?.[k] || (d?.counts?.[k] || 0) > 0;
+}
+async function loadSparks(num) {
+  const f = S.full;
+  if (!f?.d) return;
+  const kinds = KINDS.filter((k) => kindHasData(f.d, k.key) && k.key !== 'neighbors' && !(k.key === 'signal' && (f.d.self || f.d.node?.self)));
+  await Promise.all(kinds.map(async (k) => {
+    try { f.hist[k.key] = await api('GET', `/api/panel/history?num=${num}&kind=${k.key}&range=24h`); } catch { f.hist[k.key] = null; }
+  }));
+  if (S.full === f && S.tab === 'node') drawNodeFull();
+}
+
+function drawNodeFull() {
+  const page = $('.page');
+  const f = S.full;
+  if (!page || S.tab !== 'node' || !f) return;
+  const num = f.num;
+  const d = f.d;
+  const row = S.nodes?.nodes.find((n) => n.num === num) || {};
+  if (!d) return;
+  const n = { ...row, ...(d.node || {}) };
+  const self = !!(d.self ?? row.self);
+  const kinds = reqKinds({ ...row, self }, d);
+  const kindMap = Object.fromEntries(kinds.map((r) => [r.kind, r]));
+  const tile = (l, v, x) => h('div', { class: 'tile' }, h('div', { class: 'l' }, l), h('div', { class: 'v' }, v), x ? h('div', { class: 'x' }, x) : null);
+  const posText = n.lat == null ? 'unbekannt' : `${fmtN(n.lat, 5)}, ${fmtN(n.lon, 5)}`;
+
+  // Kopf
+  const hero = h('div', { class: 'card hero' },
+    avatar(num, n.short_name, 'lg'),
+    h('div', { style: 'min-width:0' }, h('h1', {}, n.is_favorite ? h('span', { class: 'star' }, '★ ') : null, nodeName(n)),
+      h('div', { class: 'tags' }, h('span', { class: 'pill mute' }, n.short_name || '–'), h('span', { class: 'pill mute' }, n.node_id || nodeIdOf(num)),
+        self ? h('span', { class: 'pill ok' }, 'diese Node') : null, n.has_key ? h('span', { class: 'pill info' }, 'Schlüssel bekannt') : null,
+        n.is_ignored ? h('span', { class: 'pill mute' }, 'ignoriert') : null, n.is_muted ? h('span', { class: 'pill mute' }, 'stumm') : null)),
+    h('div', { class: 'hact' },
+      !self ? h('a', { class: 'btn primary', href: '#/chat/' + encodeURIComponent(`dm:${num}`) }, icon('chat', 'sm'), 'Nachricht') : h('a', { class: 'btn', href: '#/settings/owner' }, icon('settings', 'sm'), 'Einstellungen'),
+      kindMap.user ? reqBtn(num, kindMap.user, 'btn') : null,
+      kindMap.position ? reqBtn(num, kindMap.position, 'btn') : null,
+      !self ? h('button', { class: 'btn', onclick: () => traceroute(num) }, icon('route', 'sm'), 'Traceroute') : null,
+      h('button', { class: 'btn icon', 'aria-label': 'Neu laden', title: 'Neu laden', onclick: () => loadNodeFull(num).catch(toastErr) }, icon('refresh', 'sm'))));
+  const tiles = h('div', { class: 'tiles' },
+    tile('Zuletzt gehört', agoEl(n.last_heard), n.last_heard ? new Date(n.last_heard).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : null),
+    tile('Weg', self ? 'diese Node' : n.via_mqtt ? 'MQTT' : hopsText(n.hops_away)),
+    !self ? tile('Signal', n.last_snr == null ? '–' : h('span', { class: 'sig' }, snrCells(n.last_snr), `${fmtN(n.last_snr)} dB`), n.last_rssi != null ? `RSSI ${n.last_rssi} dBm` : null) : null,
+    tile('Akku', battText(n.battery, n.voltage)),
+    tile('Hardware', (n.hw_model || '–').replaceAll('_', ' '), roleText(n.role)),
+    tile('Firmware', n.firmware || '–'),
+    tile('Position', n.meters != null ? `${dist(n.meters)} ${compass(n.bearing)}` : posText, n.meters != null ? posText : n.alt != null ? `${n.alt} m` : null),
+    tile('Pakete gesamt', String(n.packet_count ?? 0), n.uptime != null ? `Laufzeit ${dur(n.uptime)}` : null));
+
+  // Karten je Datenart: mit Daten zuerst, ohne Daten danach (zurückgenommen)
+  const cards = KINDS.filter((k) => !(k.key === 'signal' && self)).map((k) => ({ k, has: kindHasData(d, k.key) }));
+  cards.sort((a, b) => (a.has === b.has ? 0 : a.has ? -1 : 1));
+  const grid = h('div', { class: 'mgrid' }, cards.map(({ k, has }) => metricCard(num, k, has, d, n, kindMap, f.hist[k.key])));
+
+  fill(page,
+    h('a', { class: 'crumb', href: '#/nodes' }, icon('back', 'sm'), 'Nodes'),
+    hero, tiles,
+    !self ? h('div', { class: 'card pad', style: 'margin-bottom:6px' }, h('div', { class: 'ch' }, h('h3', { style: 'flex:1' }, 'Merker'), h('span', { class: 'muted small' }, 'werden auf der Node gespeichert')), flagToggles(num, n)) : null,
+    h('div', { class: 'sectitle' }, h('h2', {}, 'Messwerte'), h('span', { class: 'muted small' }, 'Antippen öffnet den Verlauf bis 120 Tage')),
+    grid,
+    h('div', { class: 'sectitle' }, h('h2', {}, self ? 'Anfragen und Position' : 'Weg und Anfragen')),
+    h('div', { class: 'cols2' },
+      self ? null : h('div', { class: 'card pad' }, h('h3', {}, icon('route', 'sm'), 'Traceroute'),
+        d.traces?.length ? d.traces.map((t) => h('div', { style: 'margin-top:10px' }, h('div', { class: 'small muted' }, `${ago(t.time)} · ${dateTime(t.time)}`),
+          routeLine('Hin', S.state?.me?.name || 'Ich', t.towards, nodeName(n), t.snrTowards),
+          routeLine('Zurück', nodeName(n), t.back, S.state?.me?.name || 'Ich', t.snrBack)))
+          : h('p', { class: 'muted', style: 'margin-top:8px' }, self ? 'Für die eigene Node gibt es keinen Traceroute.' : 'Noch kein Traceroute. Er zeigt, über welche Nodes die Pakete laufen.')),
+      self ? null : h('div', { class: 'card pad' }, h('h3', {}, icon('signal', 'sm'), 'Über wen wir sie hören (3 Tage)'),
+        d.vias?.length ? h('ul', { class: 'plain', style: 'margin-top:6px' }, d.vias.map((v) => h('li', {}, v.via ? h('a', { href: `#/node/${v.via.num}` }, v.via.name) : 'unbekannt', `${v.guess ? ' (geraten)' : ''}: ${v.count} Pakete${v.hops === 0 ? ', direkt' : ''}`)))
+          : h('p', { class: 'muted', style: 'margin-top:8px' }, self ? 'Das ist die eigene Node.' : 'Keine Pakete mit bekanntem Weg in den letzten 3 Tagen.'),
+        d.signal?.n ? h('p', { class: 'small muted', style: 'margin-top:8px' }, `Ø ${fmtN(d.signal.snr)} dB SNR · Ø ${d.signal.rssi} dBm · ${d.signal.n} Pakete`) : null),
+      h('div', { class: 'card pad' }, h('h3', {}, icon('history', 'sm'), 'Meine Anfragen'),
+        d.requests?.length ? h('div', { style: 'margin-top:6px' }, requestList(d.requests)) : h('p', { class: 'muted', style: 'margin-top:8px' }, 'Noch keine Anfragen an diese Node.')),
+      h('div', { class: 'card pad' }, h('h3', {}, icon('pin', 'sm'), 'Position'),
+        h('dl', { class: 'kv', style: 'margin-top:8px' },
+          h('dt', {}, 'Koordinaten'), h('dd', {}, posText),
+          h('dt', {}, 'Höhe'), h('dd', {}, n.alt != null ? `${n.alt} m` : '–'),
+          h('dt', {}, 'Genauigkeit'), h('dd', {}, n.pos_precision ? `${Math.round(n.pos_precision)} m` : '–'),
+          n.meters != null ? [h('dt', {}, 'Entfernung'), h('dd', {}, `${dist(n.meters)} Richtung ${compass(n.bearing)}`)] : null),
+        n.lat != null ? h('div', { class: 'actions' }, h('a', { class: 'btn small primary', href: `#/map?node=${num}` }, icon('pin', 'sm'), 'Auf Karte zeigen'), h('a', { class: 'btn small', href: `https://www.openstreetmap.org/?mlat=${Number(n.lat)}&mlon=${Number(n.lon)}#map=15/${Number(n.lat)}/${Number(n.lon)}`, target: '_blank', rel: 'noopener noreferrer' }, icon('pin', 'sm'), 'OpenStreetMap')) : null)));
+}
+
+function metricCard(num, k, has, d, n, kindMap, hist) {
+  const req = k.req ? kindMap[k.req] : null;
+  const open = (field) => openChart(num, k.key, field);
+  const headBtn = req ? reqBtn(num, req) : null;
+  const head = (age) => h('div', { class: 'ch' }, icon(k.icon, 'sm'), h('h3', {}, k.title), age ? agoEl(age, 'span', 'age') : null);
+  if (!has) {
+    return h('div', { class: 'card mcard nodata' }, head(null),
+      h('p', { class: 'small muted', style: 'margin:0' }, req ? 'Noch keine Werte. Viele Nodes senden diese Daten nur auf Anfrage oder haben keinen passenden Sensor.' : 'Noch keine Werte.'),
+      h('div', { class: 'foot' }, h('span', { class: 'grow' }), headBtn));
+  }
+  // Nachbarn: Liste mit SNR
+  if (k.key === 'neighbors') {
+    const nb = d.neighbors;
+    return h('div', { class: 'card mcard' }, head(nb?.t),
+      nb?.list?.length ? h('div', {}, nb.list.slice(0, 8).map((x) => h('div', { class: 'nb' }, h('a', { href: `#/node/${x.num}` }, x.name || nodeIdOf(x.num)), h('span', { class: 'sig' }, snrCells(x.snr), x.snr == null ? '–' : `${fmtN(x.snr)} dB`))),
+        nb.list.length > 8 ? h('div', { class: 'small muted', style: 'margin-top:4px' }, `und ${nb.list.length - 8} weitere`) : null) : h('p', { class: 'muted small' }, 'Keine Nachbarn gemeldet.'),
+      h('div', { class: 'foot' }, h('button', { class: 'btn small ghost', onclick: () => open() }, icon('chart', 'sm'), 'Verlauf'), h('span', { class: 'grow' }), headBtn));
+  }
+  // Werte: aktuell aus latest (Signal aus der Node-Zeile)
+  let data, t;
+  if (k.key === 'signal') { data = { snr: n.last_snr, rssi: n.last_rssi, hops: n.hops_away }; t = n.last_heard; }
+  else { data = d.latest?.[k.key]?.data || {}; t = d.latest?.[k.key]?.t; }
+  const keys = orderedKeys(k.key, numericKeys(data));
+  const pk = k.primary.find((x) => data[x] != null) || keys[0] || (hist?.fields || [])[0];
+  const pdef = pk ? fdef(k.key, pk) : null;
+  const rest = keys.filter((x) => x !== pk);
+  const color = 'var(--s1)';
+  const sp = hist && pk ? sparkline(hist, pk, pdef, color) : null;
+  return h('div', { class: 'card mcard' }, head(t),
+    pk ? h('button', { class: 'big', onclick: () => open(pk), 'aria-label': `${pdef.l}: Verlauf öffnen` }, h('span', { class: 'v' }, fmtVal(pdef, data[pk], pk)), h('span', { class: 'l' }, pdef.l)) : h('p', { class: 'muted small' }, 'Keine Zahlenwerte im letzten Datensatz.'),
+    sp ? h('button', { class: 'spark', onclick: () => open(pk), 'aria-label': `${pdef.l}, Verlauf 24 Stunden öffnen` }, sp) : h('div', { class: 'small faint' }, hist === undefined ? 'Verlauf wird geladen …' : 'Kein Verlauf in den letzten 24 Std.'),
+    rest.length ? h('div', { class: 'fl' }, rest.slice(0, 8).map((x) => { const df = fdef(k.key, x); return h('button', { onclick: () => open(x), title: `${df.l}: Verlauf öffnen` }, h('span', {}, df.l), h('span', {}, fmtVal(df, data[x], x))); })) : null,
+    rest.length > 8 ? h('div', { class: 'small muted' }, `${rest.length - 8} weitere Werte im Verlauf`) : null,
+    h('div', { class: 'foot' }, h('button', { class: 'btn small ghost', onclick: () => open(pk) }, icon('chart', 'sm'), 'Verlauf'), h('span', { class: 'grow' }), headBtn));
+}
+
+// Kleiner Zeitgraph (24 Std.) des wichtigsten Werts: Linie mit leichter Fläche, alle Punkte verbunden
+function sparkline(hist, key, def, color) {
+  const pts = (hist.points || []).map((p) => ({ t: toMs(p.t), v: scaled(def, p[key]) })).filter((p) => p.v != null && !Number.isNaN(p.v));
+  if (pts.length < 2) return null;
+  const from = toMs(hist.from) || pts[0].t, to = toMs(hist.to) || pts[pts.length - 1].t;
+  let lo = Math.min(...pts.map((p) => p.v)), hi = Math.max(...pts.map((p) => p.v));
+  if (lo === hi) { lo -= 1; hi += 1; }
+  const pad = (hi - lo) * 0.12;
+  lo -= pad; hi += pad;
+  const W = 100, H = 40;
+  const x = (t) => ((t - from) / Math.max(1, to - from)) * W, y = (v) => H - ((v - lo) / (hi - lo)) * H;
+  const gap = gapLimit(hist.bucketSecs * 1000, pts.map((p) => p.t));
+  const segs = [];
+  let cur = [];
+  pts.forEach((p, i) => { if (i && p.t - pts[i - 1].t > gap) { segs.push(cur); cur = []; } cur.push(p); });
+  segs.push(cur);
+  const s = sv('svg', { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: 'none', role: 'img', 'aria-label': `${def.l}: zwischen ${fmtN(Math.min(...pts.map((p) => p.v)), def.d)} und ${fmtN(Math.max(...pts.map((p) => p.v)), def.d)} ${def.u}` });
+  for (const sg of segs) {
+    if (sg.length === 1) { s.append(sv('circle', { cx: x(sg[0].t), cy: y(sg[0].v), r: 1.2, fill: color })); continue; }
+    const line = sg.map((p, i) => `${i ? 'L' : 'M'}${x(p.t).toFixed(2)},${y(p.v).toFixed(2)}`).join('');
+    s.append(sv('path', { d: `${line}L${x(sg[sg.length - 1].t).toFixed(2)},${H}L${x(sg[0].t).toFixed(2)},${H}Z`, fill: color, 'fill-opacity': '0.12', stroke: 'none' }));
+    s.append(sv('path', { d: line, fill: 'none', stroke: color, 'stroke-width': 2, 'vector-effect': 'non-scaling-stroke', 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
+  }
+  return s;
+}
+// Ab welchem Abstand zwei Punkte nicht mehr verbunden werden: nie (Wunsch des Nutzers, 03.12.2026). Alle Punkte eines Graphen
+// werden immer verbunden, egal wie weit sie auseinanderliegen.
+function gapLimit() { return Infinity; }
+
+// =====================================================================================================================
+// Großer Zeitgraph (Dialog): Zeitraum, Felderwahl, Fadenkreuz, Kennzahlen, Tabelle
+const RANGES = [['1h', '1 Std.'], ['6h', '6 Std.'], ['24h', '24 Std.'], ['7d', '7 Tage'], ['30d', '30 Tage'], ['120d', '120 Tage']];
+const SLOTS = ['--s1', '--s2', '--s3', '--s4', '--s5', '--s6'];
+const cssVar = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+
+async function openChart(num, kind, field) {
+  const k = KIND[kind];
+  const range = store.get('panel.range', '24h');
+  S.chart = { num, kind, range: RANGES.some(([r]) => r === range) ? range : '24h', want: field, sel: new Map(), data: null, err: null, loading: true, table: false };
+  const dlg = $('#chartdlg');
+  dlg.onclose = () => { if (!dlg.open) { S.chart = null; dlg.replaceChildren(); } };
+  drawChartDialog();
+  if (!dlg.open) dlg.showModal();
+  await loadChart();
+  if (k && S.chart) drawChartDialog();
+}
+async function loadChart() {
+  const c = S.chart;
+  if (!c) return;
+  c.loading = true; drawChartDialog();
+  try {
+    c.data = await api('GET', `/api/panel/history?num=${c.num}&kind=${c.kind}&range=${c.range}`);
+    c.err = null;
+  } catch (e) { c.data = null; c.err = e.message; }
+  if (S.chart !== c) return;
+  c.loading = false;
+  // Felder mit Werten; Auswahl behalten, sonst Standard der Datenart bzw. das angeklickte Feld
+  const avail = chartFields(c);
+  for (const key of [...c.sel.keys()]) if (!avail.includes(key)) c.sel.delete(key);
+  if (!c.sel.size) {
+    const k = KIND[c.kind];
+    const want = [c.want, ...(k?.def || [])].filter((x) => x && avail.includes(x));
+    const start = want.length ? [...new Set(want)] : avail.slice(0, c.kind === 'neighbors' ? 4 : 2);
+    for (const key of start.slice(0, c.want ? 1 : 4)) addSel(c, key);
+    // angeklicktes Feld plus passende Partner gleicher Einheit (z. B. mehrere PM-Werte)
+    if (c.want && k) for (const key of k.def) if (avail.includes(key) && !c.sel.has(key) && c.sel.size < 3) addSel(c, key);
+  }
+  drawChartDialog();
+}
+function chartFields(c) {
+  const pts = c.data?.points || [];
+  const keys = (c.data?.fields || []).filter((key) => pts.some((p) => p[key] != null));
+  return c.kind === 'neighbors' ? keys : orderedKeys(c.kind, keys);
+}
+// Jede gewählte Reihe behält ihre Farbe, solange sie gewählt ist (Farbe folgt dem Feld, nicht der Reihenfolge)
+function addSel(c, key) {
+  if (c.sel.size >= SLOTS.length) { toast(`Höchstens ${SLOTS.length} Werte gleichzeitig.`, 'warn'); return false; }
+  const used = new Set(c.sel.values());
+  c.sel.set(key, SLOTS.find((s) => !used.has(s)));
+  return true;
+}
+
+function drawChartDialog() {
+  const c = S.chart;
+  const dlg = $('#chartdlg');
+  if (!c) return;
+  const k = KIND[c.kind] || { title: c.kind, icon: 'chart' };
+  const node = S.nodes?.nodes.find((x) => x.num === c.num);
+  const labels = c.data?.labels || {};
+  const avail = chartFields(c);
+  const rangeSeg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Zeitraum' }, RANGES.map(([r, t]) => h('button', { 'aria-pressed': String(c.range === r), onclick: () => { c.range = r; store.set('panel.range', r); loadChart(); } }, t)));
+  const chips = h('div', { class: 'chips', role: 'group', 'aria-label': 'Werte' }, avail.map((key) => {
+    const df = fdef(c.kind, key, labels);
+    const slot = c.sel.get(key);
+    return h('button', { class: 'chip', 'aria-pressed': String(!!slot), onclick: () => { if (slot) { if (c.sel.size > 1) c.sel.delete(key); } else addSel(c, key); drawChartDialog(); } },
+      h('span', { class: 'sw', style: slot ? `background:var(${slot})` : 'background:var(--line)' }), df.l);
+  }));
+  const host = h('div', { class: 'chart' });
+  const series = [...c.sel.entries()].map(([key, slot]) => ({ key, slot, color: cssVar(slot), def: fdef(c.kind, key, labels) }));
+  const pts = (c.data?.points || []).map((p) => ({ ...p, t: toMs(p.t) })).sort((a, b) => a.t - b.t);
+  const req = k.req && S.full?.num === c.num ? reqKinds(node || {}, S.full?.d).find((r) => r.kind === k.req) : null;
+  // Kennzahlen je Reihe
+  const statRow = (s) => {
+    const vals = pts.map((p) => p[s.key]).filter((v) => v != null);
+    if (!vals.length) return null;
+    const mean = vals.reduce((a, b) => a + b, 0) / vals.length;
+    const f2 = (v) => fmtVal(s.def, v, s.key);
+    return h('tr', {}, h('td', {}, h('span', { class: 'sw', style: `background:${s.color};margin-right:8px` }), s.def.l), h('td', {}, h('b', {}, f2(vals[vals.length - 1]))), h('td', {}, f2(Math.min(...vals))), h('td', {}, f2(Math.max(...vals))), h('td', {}, f2(mean)));
+  };
+  const body = c.loading && !c.data ? h('div', { class: 'skel' }, 'Lade Verlauf …')
+    : c.err ? h('div', { class: 'empty' }, h('b', {}, 'Verlauf nicht verfügbar'), c.err)
+      : !avail.length ? h('div', { class: 'empty' }, h('b', {}, 'Keine Werte in diesem Zeitraum'), 'Wähle einen längeren Zeitraum oder frage die Werte neu an.')
+        : [host,
+          h('table', { class: 'stats' }, h('thead', {}, h('tr', {}, h('th', {}, 'Wert'), h('th', {}, 'Letzter'), h('th', {}, 'Min.'), h('th', {}, 'Max.'), h('th', {}, 'Mittel'))), h('tbody', {}, series.map(statRow))),
+          h('details', { open: c.table, ontoggle: (e) => { c.table = e.target.open; } }, h('summary', { class: 'small muted', style: 'cursor:pointer;padding:6px 0' }, `Werte als Tabelle (${pts.length} Zeilen${c.data?.bucketSecs ? `, Mittel je ${dur(c.data.bucketSecs)}` : ', Einzelwerte'})`),
+            c.table ? h('div', { class: 'tview' }, h('table', { class: 'stats' }, h('thead', {}, h('tr', {}, h('th', {}, 'Zeit'), series.map((s) => h('th', {}, s.def.l)))),
+              h('tbody', {}, pts.slice(-300).reverse().map((p) => h('tr', {}, h('td', {}, dateTime(p.t)), series.map((s) => h('td', {}, fmtVal(s.def, p[s.key], s.key)))))))) : null)];
+  fill(dlg,
+    h('div', { class: 'in' },
+      h('div', { style: 'display:flex;gap:12px;align-items:center' }, icon(k.icon || 'chart'),
+        h('div', { style: 'flex:1;min-width:0' }, h('h2', {}, k.title), h('div', { class: 'muted small' }, node ? nodeName(node) : nodeIdOf(c.num), c.data?.count != null ? ` · ${c.data.count} Messungen` : '', c.loading && c.data ? ' · lädt …' : '')),
+        req ? reqBtn(c.num, req) : null,
+        h('button', { class: 'btn icon ghost', 'aria-label': 'Schließen', onclick: () => dlg.close() }, icon('close'))),
+      h('div', { class: 'chartbar' }, rangeSeg),
+      avail.length ? chips : null,
+      body),
+    h('div', { class: 'foot' }, h('span', { class: 'small muted', style: 'margin-right:auto;align-self:center' }, 'Zeiten in Ortszeit. Pfeiltasten bewegen das Fadenkreuz.'), h('button', { class: 'btn', onclick: () => dlg.close() }, 'Schließen')));
+  if (avail.length && !c.err) {
+    const from = toMs(c.data?.from) || pts[0]?.t || Date.now() - 86400000, to = toMs(c.data?.to) || Date.now();
+    chart(host, { from, to, points: pts, series, bucketMs: (c.data?.bucketSecs || 0) * 1000 });
+  }
+}
+
+// ---- Graph-Baustein: gestapelte Felder je Einheit (nie zwei Skalen in einem Feld), gemeinsames Fadenkreuz ---------------
+function niceTicks(min, max, count = 4) {
+  if (min === max) { const p = Math.abs(min) * 0.1 || 1; min -= p; max += p; }
+  const step0 = (max - min) / count;
+  const mag = 10 ** Math.floor(Math.log10(step0));
+  const err = step0 / mag;
+  const step = (err >= 7.5 ? 10 : err >= 3.5 ? 5 : err >= 1.5 ? 2 : 1) * mag;
+  const lo = Math.floor(min / step) * step, hi = Math.ceil(max / step) * step;
+  const ticks = [];
+  for (let v = lo; v <= hi + step * 1e-9; v += step) ticks.push(Number(v.toFixed(10)));
+  return { lo, hi, step, ticks, dec: Math.max(0, Math.min(3, -Math.floor(Math.log10(step) + 1e-9))) };
+}
+const TSTEPS = [60e3, 5 * 60e3, 10 * 60e3, 15 * 60e3, 30 * 60e3, 3600e3, 2 * 3600e3, 3 * 3600e3, 6 * 3600e3, 12 * 3600e3, 86400e3, 2 * 86400e3, 7 * 86400e3, 14 * 86400e3, 30 * 86400e3];
+function timeTicks(from, to, width) {
+  const want = Math.max(2, Math.floor(width / 95));
+  const step = TSTEPS.find((s) => (to - from) / s <= want) || TSTEPS[TSTEPS.length - 1];
+  const ticks = [];
+  if (step >= 86400e3) {
+    const days = step / 86400e3;
+    const d = new Date(from); d.setHours(0, 0, 0, 0);
+    while (d.getTime() < from) d.setDate(d.getDate() + 1);
+    while (d.getTime() <= to) { ticks.push(d.getTime()); d.setDate(d.getDate() + days); }
+  } else {
+    const d0 = new Date(from); d0.setHours(0, 0, 0, 0);
+    for (let t = d0.getTime() + Math.ceil((from - d0.getTime()) / step) * step; t <= to; t += step) ticks.push(t);
+  }
+  return { step, ticks };
+}
+const tickLabel = (t, step) => {
+  const d = new Date(t);
+  if (step >= 86400e3 || (d.getHours() === 0 && d.getMinutes() === 0)) return d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' }) + '.';
+  return time(t);
+};
+let chartUid = 0;
+function chart(host, cfg) {
+  host._ro?.disconnect();
+  const groups = [];
+  for (const s of cfg.series) {
+    const g = s.def.g || s.def.u || s.key;
+    let grp = groups.find((x) => x.g === g);
+    if (!grp) { grp = { g, unit: s.def.u, series: [] }; groups.push(grp); }
+    grp.series.push(s);
+  }
+  const pts = cfg.points;
+  const ts = pts.map((p) => p.t);
+  const gap = gapLimit(cfg.bucketMs, ts);
+  let idx = null;
+  const tip = h('div', { class: 'tip', hidden: true });
+  const draw = () => {
+    const W = Math.max(280, host.clientWidth || 600);
+    const ML = 54, MR = 14, PH = W < 560 ? 130 : groups.length > 2 ? 140 : 180, GAP = 26, TOP = 18, XA = 24;
+    const H = TOP + groups.length * (PH + GAP) - GAP + XA;
+    const { from, to } = cfg;
+    const x = (t) => ML + ((t - from) / Math.max(1, to - from)) * (W - ML - MR);
+    const svg = sv('svg', { viewBox: `0 0 ${W} ${H}`, width: W, height: H, tabindex: 0, role: 'img', 'aria-label': `Zeitgraph: ${cfg.series.map((s) => s.def.l).join(', ')}` });
+    const uid = ++chartUid;
+    const panels = groups.map((grp, gi) => {
+      const top = TOP + gi * (PH + GAP);
+      const vals = [];
+      for (const s of grp.series) for (const p of pts) { const v = scaled(s.def, p[s.key]); if (v != null && !Number.isNaN(v)) vals.push(v); }
+      const nt = vals.length ? niceTicks(Math.min(...vals), Math.max(...vals)) : niceTicks(0, 1);
+      const y = (v) => top + PH - ((v - nt.lo) / (nt.hi - nt.lo || 1)) * PH;
+      // Raster und Achsenbeschriftung (zurückhaltend)
+      nt.ticks.forEach((tv) => {
+        svg.append(sv('line', { x1: ML, x2: W - MR, y1: y(tv), y2: y(tv), stroke: 'var(--grid)', 'stroke-width': 1 }));
+        svg.append(sv('text', { x: ML - 8, y: y(tv) + 3.5, 'text-anchor': 'end' }, fmtN(tv, nt.dec)));
+      });
+      svg.append(sv('text', { x: ML, y: top - 6, 'text-anchor': 'start', style: 'font-weight:600' }, `${grp.series.map((s) => s.def.l).join(' · ')}${grp.unit ? ` (${grp.unit})` : ''}`));
+      if (!vals.length) svg.append(sv('text', { x: (ML + W - MR) / 2, y: top + PH / 2, 'text-anchor': 'middle' }, 'Keine Werte im Zeitraum'));
+      for (const s of grp.series) {
+        const segs = [];
+        let cur = [];
+        let lastT = null;
+        for (const p of pts) {
+          const v = scaled(s.def, p[s.key]);
+          if (v == null || Number.isNaN(v)) continue; // fehlender Wert: Linie läuft zum nächsten Punkt durch
+          if (lastT != null && p.t - lastT > gap && cur.length) { segs.push(cur); cur = []; }
+          cur.push([x(p.t), y(v)]); lastT = p.t;
+        }
+        if (cur.length) segs.push(cur);
+        const single = grp.series.length === 1;
+        if (single) {
+          const gid = `g${uid}_${gi}`;
+          svg.append(sv('defs', {}, sv('linearGradient', { id: gid, x1: 0, x2: 0, y1: 0, y2: 1 }, sv('stop', { offset: '0%', 'stop-color': s.color, 'stop-opacity': 0.22 }), sv('stop', { offset: '100%', 'stop-color': s.color, 'stop-opacity': 0 }))));
+          for (const sg of segs) if (sg.length > 1) svg.append(sv('path', { d: `M${sg.map((q) => q.map((n) => n.toFixed(1)).join(',')).join('L')}L${sg[sg.length - 1][0].toFixed(1)},${top + PH}L${sg[0][0].toFixed(1)},${top + PH}Z`, fill: `url(#${gid})` }));
+        }
+        for (const sg of segs) {
+          if (sg.length === 1) svg.append(sv('circle', { cx: sg[0][0], cy: sg[0][1], r: 3, fill: s.color }));
+          else svg.append(sv('path', { d: `M${sg.map((q) => q.map((n) => n.toFixed(1)).join(',')).join('L')}`, fill: 'none', stroke: s.color, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
+        }
+      }
+      return { grp, top, y };
+    });
+    // Zeitachse
+    const tt = timeTicks(from, to, W - ML - MR);
+    const base = TOP + groups.length * (PH + GAP) - GAP;
+    for (const t of tt.ticks) {
+      svg.append(sv('line', { x1: x(t), x2: x(t), y1: base, y2: base + 4, stroke: 'var(--line)' }));
+      svg.append(sv('text', { x: x(t), y: base + 17, 'text-anchor': 'middle' }, tickLabel(t, tt.step)));
+    }
+    // Fadenkreuz
+    const cross = sv('g', { style: 'display:none', 'pointer-events': 'none' });
+    svg.append(cross);
+    const showAt = (i) => {
+      idx = i;
+      if (i == null || !pts[i]) { cross.style.display = 'none'; tip.hidden = true; return; }
+      const p = pts[i];
+      const cx = x(p.t);
+      cross.replaceChildren(sv('line', { x1: cx, x2: cx, y1: TOP - 4, y2: base, stroke: 'var(--muted)', 'stroke-width': 1, 'stroke-dasharray': '3 3' }));
+      const rows = [];
+      for (const pn of panels) for (const s of pn.grp.series) {
+        const v = scaled(s.def, p[s.key]);
+        if (v != null && !Number.isNaN(v)) cross.append(sv('circle', { cx, cy: pn.y(v), r: 4.5, fill: s.color, stroke: 'var(--surface)', 'stroke-width': 2 }));
+        rows.push(h('div', { class: 'r' }, h('span', { class: 'sw', style: `background:${s.color}` }), s.def.l, h('b', {}, fmtVal(s.def, p[s.key], s.key))));
+      }
+      cross.style.display = '';
+      const lbl = cfg.bucketMs ? `${dateTime(p.t)} (Mittel ${dur(cfg.bucketMs / 1000)})` : new Date(p.t).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'medium' });
+      fill(tip, h('div', { class: 'tt' }, lbl), rows);
+      tip.hidden = false;
+      const tw = tip.offsetWidth || 180;
+      tip.style.left = `${Math.max(0, Math.min(W - tw, cx > W / 2 ? cx - tw - 14 : cx + 14))}px`;
+      tip.style.top = `${TOP}px`;
+    };
+    const nearest = (t) => {
+      let lo = 0, hi = pts.length - 1;
+      if (hi < 0) return null;
+      while (hi - lo > 1) { const m = (lo + hi) >> 1; if (pts[m].t < t) lo = m; else hi = m; }
+      return Math.abs(pts[lo].t - t) <= Math.abs(pts[hi].t - t) ? lo : hi;
+    };
+    const ov = sv('rect', { x: ML, y: 0, width: W - ML - MR, height: base, fill: 'transparent', style: 'cursor:crosshair;touch-action:pan-y' });
+    svg.append(ov);
+    const move = (e) => { const r = svg.getBoundingClientRect(); const px = ((e.clientX - r.left) / r.width) * W; const t = from + ((px - ML) / (W - ML - MR)) * (to - from); showAt(nearest(t)); };
+    ov.addEventListener('pointermove', move);
+    ov.addEventListener('pointerdown', move);
+    ov.addEventListener('pointerleave', () => showAt(null));
+    svg.addEventListener('keydown', (e) => {
+      if (!pts.length) return;
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); const step = e.shiftKey ? 10 : 1; showAt(Math.max(0, Math.min(pts.length - 1, (idx ?? pts.length - 1) + (e.key === 'ArrowLeft' ? -step : step)))); }
+      else if (e.key === 'Home') showAt(0); else if (e.key === 'End') showAt(pts.length - 1); else if (e.key === 'Escape' && idx != null) { e.stopPropagation(); e.preventDefault(); showAt(null); }
+    });
+    svg.addEventListener('blur', () => showAt(null));
+    host.replaceChildren(svg, tip);
+  };
+  draw();
+  let raf = 0, lastW = host.clientWidth;
+  host._ro = new ResizeObserver(() => { if (host.clientWidth === lastW) return; lastW = host.clientWidth; cancelAnimationFrame(raf); raf = requestAnimationFrame(draw); });
+  host._ro.observe(host);
+}
+
+// =====================================================================================================================
+// Karte: letzte Position je Node im Zeitraum (Leaflet wird erst beim ersten Öffnen geladen; Kacheln von OpenStreetMap)
+const MAP_RANGES = [['24h', '24 Std.'], ['7d', '7 Tage'], ['30d', '30 Tage'], ['120d', '120 Tage'], ['all', 'Alle']];
+S.map = { range: MAP_RANGES.some(([r]) => r === store.get('panel.maprange', '24h')) ? store.get('panel.maprange', '24h') : '24h', data: null, sel: null, track: null, lmap: null, layer: null, trackLayer: null, err: null };
+let leafletP = null;
+function loadLeaflet() {
+  if (window.L) return Promise.resolve();
+  if (leafletP) return leafletP;
+  leafletP = new Promise((resolve, reject) => {
+    document.head.append(h('link', { rel: 'stylesheet', href: '/panel/vendor/leaflet.css' }));
+    const s = document.createElement('script');
+    s.src = '/panel/vendor/leaflet.js';
+    s.onload = () => (window.L ? resolve() : reject(new Error('Kartenbibliothek fehlt')));
+    s.onerror = () => { leafletP = null; s.remove(); reject(new Error('Die Kartenbibliothek konnte nicht geladen werden.')); };
+    document.head.append(s);
+  });
+  return leafletP;
+}
+// Farbe und Deckkraft nach Alter der Position: frisch = Meshtastic-Grün, älter verblasst zu Grau
+function ageStyle(t, self) {
+  const age = Math.max(0, Date.now() - toMs(t)) / 3600e3; // Stunden
+  const fresh = age < 1 ? 1 : age < 24 ? 0.75 : age < 24 * 7 ? 0.45 : 0.25;
+  return { fill: age < 24 ? cssVar('--accent') : cssVar('--faint'), op: Math.max(0.35, fresh), stroke: self ? cssVar('--text') : cssVar('--surface'), radius: self ? 10 : 7, weight: self ? 3 : 2 };
+}
+const posSource = (s) => ({ packet: 'aus einem Positionspaket', nodedb: 'aus der NodeDB der Node', mapreport: 'aus einem Kartenbericht' }[s] || '');
+
+async function renderMap(page) {
+  const m = S.map;
+  const focus = Number(S.query?.get('node'));
+  if (focus >= 0 && S.query?.has('node')) m.sel = focus;
+  const rangeSeg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Zeitraum der Positionen' }, MAP_RANGES.map(([r, t]) => h('button', { 'aria-pressed': String(m.range === r), onclick: () => { m.range = r; store.set('panel.maprange', r); m.track = null; renderMap(page); } }, t)));
+  const box = h('div', { class: 'mapbox' }, h('div', { class: 'mapel', id: 'mapel' }), h('div', { class: 'mapover', id: 'mapover' }, h('div', {}, 'Lade Karte …')));
+  fill(page,
+    h('div', { class: 'pagehead' }, h('h2', {}, 'Karte'), h('span', { class: 'pill mute', id: 'mapcount' }, '…'), h('span', { class: 'grow' }), rangeSeg),
+    h('div', { class: 'mapwrap' }, box, h('div', { class: 'mapside' }, h('div', { id: 'mapinfo' }), h('div', { class: 'card maplist', id: 'maplist' }))));
+  if (m.lmap) { m.lmap.remove(); m.lmap = null; }
+  try { await loadLeaflet(); } catch (e) {
+    fill($('#mapover'), h('div', {}, h('b', {}, 'Karte nicht verfügbar'), h('p', { class: 'muted small', style: 'margin:6px 0 0' }, e.message)));
+    await loadMapData(true, true).catch(() => {});
+    return;
+  }
+  if (S.tab !== 'map' || !$('#mapel')) return;
+  m.lmap = L.map($('#mapel'), { zoomControl: true, attributionControl: true, scrollWheelZoom: !isMobile() }).setView([49.16, 11.72], 11);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap', referrerPolicy: 'strict-origin-when-cross-origin' }).addTo(m.lmap);
+  m.layer = L.layerGroup().addTo(m.lmap);
+  m.trackLayer = L.layerGroup().addTo(m.lmap);
+  m.lmap.on('click', () => { if (m.sel != null) { m.sel = null; drawMapSide(); drawMarkers(); } });
+  await loadMapData(true);
+}
+
+async function loadMapData(fit, noMap) {
+  const m = S.map;
+  try { m.data = await api('GET', `/api/panel/positions?range=${m.range}`); m.err = null; } catch (e) { m.data = null; m.err = e.message; }
+  if (S.tab !== 'map') return;
+  const list = (m.data?.nodes || []).filter((n) => n.lat != null && n.lon != null);
+  const cnt = $('#mapcount');
+  if (cnt) cnt.textContent = m.err ? 'Fehler' : `${list.length} ${list.length === 1 ? 'Node' : 'Nodes'} mit Position`;
+  const over = $('#mapover');
+  if (over) {
+    if (m.err) fill(over, h('div', {}, h('b', {}, 'Positionen nicht verfügbar'), h('p', { class: 'muted small', style: 'margin:6px 0 0' }, m.err)));
+    else if (!list.length) fill(over, h('div', {}, h('b', {}, 'Keine Node mit Position'), h('p', { class: 'muted small', style: 'margin:6px 0 0' }, 'In diesem Zeitraum hat keine Node eine Position gemeldet. Wähle einen längeren Zeitraum.')));
+    else fill(over);
+  }
+  drawMapSide();
+  if (noMap || !m.lmap) return;
+  drawMarkers();
+  if (m.track) await showTrack(m.track, false);
+  const sel = list.find((n) => n.num === m.sel);
+  if (fit && sel) m.lmap.setView([sel.lat, sel.lon], Math.max(m.lmap.getZoom(), 14));
+  else if (fit && list.length === 1) m.lmap.setView([list[0].lat, list[0].lon], 13);
+  else if (fit && list.length) m.lmap.fitBounds(L.latLngBounds(list.map((n) => [n.lat, n.lon])).pad(0.15), { maxZoom: 14 });
+}
+
+function drawMarkers() {
+  const m = S.map;
+  if (!m.lmap || !m.layer) return;
+  m.layer.clearLayers();
+  const list = (m.data?.nodes || []).filter((n) => n.lat != null && n.lon != null);
+  // ältere zuerst, damit frische und die eigene Node oben liegen
+  list.sort((a, b) => (a.self ? 1 : 0) - (b.self ? 1 : 0) || toMs(a.time) - toMs(b.time));
+  for (const n of list) {
+    const st = ageStyle(n.time, n.self);
+    const selected = n.num === m.sel;
+    if (n.precision > 0) L.circle([n.lat, n.lon], { radius: n.precision, color: st.fill, weight: 1, opacity: 0.5, fillOpacity: 0.08, interactive: false }).addTo(m.layer);
+    const mk = L.circleMarker([n.lat, n.lon], { radius: selected ? st.radius + 3 : st.radius, color: selected ? cssVar('--btn') : st.stroke, weight: selected ? 4 : st.weight, fillColor: st.fill, fillOpacity: st.op, opacity: 1 });
+    // Beschriftung als DOM-Element (Namen aus dem Funknetz nie als HTML)
+    const lbl = h('span', {}, n.short || n.name || nodeIdOf(n.num));
+    mk.bindTooltip(lbl, { permanent: true, direction: 'right', offset: [st.radius + 2, 0], className: 'mlabel' + (n.self ? ' self' : '') });
+    mk.on('click', (e) => { L.DomEvent.stopPropagation(e); m.sel = n.num; drawMarkers(); drawMapSide(); if (isMobile()) $('#mapinfo')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
+    mk.addTo(m.layer);
+  }
+}
+
+function drawMapSide() {
+  const m = S.map;
+  const info = $('#mapinfo'), listEl = $('#maplist');
+  if (!info || !listEl) return;
+  const list = (m.data?.nodes || []).filter((n) => n.lat != null && n.lon != null).sort((a, b) => (b.self ? 1 : 0) - (a.self ? 1 : 0) || toMs(b.time) - toMs(a.time));
+  const n = list.find((x) => x.num === m.sel);
+  const trackOn = m.track === n?.num;
+  fill(info, n ? h('div', { class: 'card mapinfo' },
+    h('div', { class: 'dhead' }, avatar(n.num, n.short), h('div', { class: 't' }, h('h3', {}, n.name || nodeIdOf(n.num)), h('div', { class: 'small muted' }, `${n.short || ''} · ${nodeIdOf(n.num)}${n.self ? ' · diese Node' : ''}`)),
+      h('button', { class: 'btn icon ghost', 'aria-label': 'Auswahl schließen', onclick: () => { m.sel = null; drawMarkers(); drawMapSide(); } }, icon('close', 'sm'))),
+    h('dl', { class: 'kv', style: 'margin-top:10px' },
+      h('dt', {}, 'Position'), h('dd', {}, agoEl(n.time), n.source ? h('div', { class: 'small faint' }, posSource(n.source)) : null),
+      h('dt', {}, 'Zuletzt gehört'), h('dd', {}, agoEl(n.last_heard)),
+      n.meters != null && !n.self ? [h('dt', {}, 'Entfernung'), h('dd', {}, `${dist(n.meters)} Richtung ${compass(n.bearing)}`)] : null,
+      !n.self ? [h('dt', {}, 'Weg'), h('dd', {}, n.via_mqtt ? 'über MQTT' : hopsText(n.hops_away))] : null,
+      n.snr != null && !n.self ? [h('dt', {}, 'Signal'), h('dd', {}, h('span', { class: 'sig' }, snrCells(n.snr), `${fmtN(n.snr)} dB`))] : null,
+      n.battery != null ? [h('dt', {}, 'Akku'), h('dd', {}, battText(n.battery))] : null,
+      n.alt != null ? [h('dt', {}, 'Höhe'), h('dd', {}, `${n.alt} m`)] : null,
+      n.precision > 0 ? [h('dt', {}, 'Genauigkeit'), h('dd', {}, `etwa ${dist(Math.round(n.precision))}`)] : null,
+      n.hw_model || n.role ? [h('dt', {}, 'Gerät'), h('dd', {}, [(n.hw_model || '').replaceAll('_', ' '), roleText(n.role)].filter((x) => x && x !== '–').join(' · '))] : null),
+    h('div', { class: 'actions', style: 'margin-bottom:0' },
+      h('a', { class: 'btn small primary', href: `#/node/${n.num}` }, icon('expand', 'sm'), 'Vollansicht'),
+      !n.self ? h('a', { class: 'btn small', href: '#/chat/' + encodeURIComponent(`dm:${n.num}`) }, icon('chat', 'sm'), 'Nachricht') : null,
+      h('button', { class: 'btn small', disabled: !m.lmap, onclick: () => (trackOn ? hideTrack() : showTrack(n.num, true)) }, icon('route', 'sm'), trackOn ? 'Spur ausblenden' : 'Spur anzeigen')))
+    : h('div', { class: 'card mapinfo' }, h('div', { class: 'legend' },
+      h('span', {}, h('i', { style: `background:${cssVar('--accent')}` }), 'unter 24 Std.'), h('span', {}, h('i', { style: `background:${cssVar('--faint')};opacity:.6` }), 'älter'),
+      h('span', {}, h('i', { style: `background:${cssVar('--accent')};outline:2px solid var(--text)` }), 'diese Node')),
+    h('p', { class: 'small muted', style: 'margin:8px 0 0' }, 'Antippen eines Punkts zeigt Details. Kreise um einen Punkt zeigen eine ungenaue Position.')));
+  fill(listEl, list.length ? list.map((x) => h('button', { 'aria-current': String(x.num === m.sel), onclick: () => {
+    m.sel = x.num; drawMarkers(); drawMapSide();
+    if (m.lmap) m.lmap.setView([x.lat, x.lon], Math.max(m.lmap.getZoom(), 14));
+    if (isMobile()) $('#mapel')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  } }, avatar(x.num, x.short), h('b', {}, x.name || nodeIdOf(x.num)), h('span', { class: 's' }, `Position ${ago(x.time)}`), h('span', { class: 'd' }, x.self ? 'diese Node' : x.meters != null ? `${dist(x.meters)} ${compass(x.bearing)}` : '')))
+    : h('p', { class: 'muted small', style: 'padding:10px' }, m.err ? m.err : 'Keine Node mit Position in diesem Zeitraum.'));
+}
+
+async function showTrack(num, fit) {
+  const m = S.map;
+  if (!m.lmap) return;
+  try {
+    const r = await api('GET', `/api/panel/track?num=${num}&range=${m.range}`);
+    if (S.tab !== 'map' || !m.lmap) return;
+    m.trackLayer.clearLayers();
+    const pts = (r.points || []).filter((p) => p.lat != null && p.lon != null).map((p) => [p.lat, p.lon]);
+    if (pts.length < 2) { m.track = null; drawMapSide(); return toast('Keine Spur in diesem Zeitraum: Es gibt nur eine Position.', 'warn'); }
+    m.track = num;
+    L.polyline(pts, { color: cssVar('--s2'), weight: 3, opacity: 0.9, lineJoin: 'round' }).addTo(m.trackLayer);
+    L.circleMarker(pts[0], { radius: 4, color: cssVar('--s2'), weight: 2, fillColor: cssVar('--surface'), fillOpacity: 1, interactive: false }).addTo(m.trackLayer);
+    if (fit) m.lmap.fitBounds(L.latLngBounds(pts).pad(0.15), { maxZoom: 16 });
+    drawMapSide();
+  } catch (e) { toastErr(e); }
+}
+function hideTrack() { const m = S.map; m.track = null; m.trackLayer?.clearLayers(); drawMapSide(); }
+
+// =====================================================================================================================
+// Status
+async function renderStatus(page) {
+  await loadState();
+  try { S.envpoll = await api('GET', '/api/panel/envpoll'); } catch { S.envpoll = null; }
+  if (S.tab !== 'status') return;
+  drawStatus(page);
+}
+function drawStatus(page) {
+  page = page || $('.page');
+  if (!page || S.tab !== 'status') return;
+  const st = S.state, l = st.link, r = l.report, b = l.bridge, ep = S.envpoll;
+  const kv = (rows) => h('dl', { class: 'kv' }, rows.filter(Boolean).map(([k, v]) => [h('dt', {}, k), h('dd', {}, v)]));
+  const air = r?.airtime?.utilization_tx ?? l.airUtilTx;
+  const mem = r?.memory;
+  const online = l.online && l.bridgeSeenAgoSecs != null && l.bridgeSeenAgoSecs < 60;
+  const act = st.activity || [];
+  const max = Math.max(4, ...act);
+  const total = act.reduce((a, c) => a + c, 0);
+  const card = (title, ic, ...kids) => h('section', { class: 'card pad' }, h('h3', {}, icon(ic, 'sm'), title), kids);
+  page.replaceChildren(
+    h('div', { class: 'pagehead' }, h('h2', {}, 'Status'), h('span', { class: 'pill ' + (online ? 'ok' : 'bad') }, h('span', { class: 'dot ' + (online ? 'on' : 'off') }), online ? 'Node erreichbar' : 'Node nicht erreichbar'), h('span', { class: 'grow' }), themeSwitch()),
+    h('div', { class: 'sgrid' },
+      h('section', { class: 'card pad wide' }, h('h3', {}, icon('stats', 'sm'), 'Funkverkehr der letzten 60 Minuten'),
+        h('div', { class: 'bigfall' }, h('div', { class: 'bars', role: 'img', 'aria-label': `${total} Pakete in 60 Minuten` }, act.map((n, i) => h('i', { style: `height:${Math.max(2, Math.round(90 * Math.sqrt(n / max)))}px;opacity:${n ? 0.45 + 0.55 * (n / max) : 0.18}`, title: `${n} Pakete, vor ${59 - i} Min.` }))),
+          h('div', { class: 'cap', style: 'margin-top:4px' }, h('span', {}, 'vor 60 Min.'), h('span', {}, `${total} Pakete`), h('span', {}, 'jetzt')))),
+      card('Verbindung', 'route', kv([
+        ['Node', h('span', {}, h('span', { class: 'dot ' + (online ? 'on' : 'off') }), online ? 'erreichbar' : 'nicht erreichbar')],
+        ['Adresse', b?.host ? `${b.host}:${b.port}` : '–'],
+        ['TCP-Verbindung', b ? (b.connected ? `verbunden seit ${dur(b.connectedSecs)}` : 'getrennt') : '–'],
+        ['Letzte Daten', b?.lastFrameAgoSecs != null ? `vor ${dur(b.lastFrameAgoSecs)}` : '–'],
+        ['Empfangene Frames', b ? `${b.frames} (${b.reconnects} Neuverbindungen)` : '–'],
+        ['Zustandsbericht', l.statusAgeSecs != null ? `vor ${dur(l.statusAgeSecs)}` : '–'],
+        !l.reportOk && l.reportError ? ['HTTP-Bericht', 'antwortet gerade nicht (kommt vor). Die Node bleibt über den Datenstrom erreichbar; die Werte hier stammen vom letzten Bericht.'] : null,
+        ['WLAN-Signal der Node', r?.wifi?.rssi != null ? `${r.wifi.rssi} dBm` : '–'],
+      ])),
+      card('Funk', 'signal', kv([
+        ['Region und Preset', `${REGION(st.me.region)} · ${PRESET[st.me.preset] || st.me.preset || '–'}`],
+        ['Sendeleistung', st.me.txPower ? `${st.me.txPower} dBm` : 'Standard des Geräts'],
+        ['Hop-Limit', st.me.hopLimit ?? '–'],
+        ['Frequenz', r?.radio?.frequency ? `${fmtN(r.radio.frequency, 3)} MHz` : '–'],
+        ['Kanal belegt', r?.airtime?.channel_utilization != null ? `${fmtN(r.airtime.channel_utilization)} %` : '–'],
+        ['Sendezeit (letzte Stunde)', air == null ? '–' : h('span', { class: 'meter' }, airCells(air), `${fmtN(air)} % von 10 %`)],
+        ['Gesendet aus dem Panel', `${st.limits.textsLastHour} von ${st.limits.maxTextsPerHour} pro Stunde`],
+      ])),
+      card('Gerät', 'device', kv([
+        ['Hardware', (st.me.hardware || '–').replaceAll('_', ' ')],
+        ['Firmware', st.me.firmware || '–'],
+        ['Rolle', roleText(st.me.role)],
+        ['Laufzeit seit Neustart', r?.airtime?.seconds_since_boot != null ? dur(r.airtime.seconds_since_boot) : '–'],
+        ['Neustarts', st.me.rebootCount ?? '–'],
+        ['Arbeitsspeicher frei', mem?.heap_free != null ? `${Math.round(mem.heap_free / 1024)} von ${Math.round(mem.heap_total / 1024)} KiB` : '–'],
+        ['Bekannte Nodes im Speicher', st.me.nodedb ?? '–'],
+        ['Position', st.me.lat != null ? `${fmtN(st.me.lat, 5)}, ${fmtN(st.me.lon, 5)}` : 'keine'],
+      ]), h('div', { class: 'actions' }, h('a', { class: 'btn small', href: `#/node/${st.me.num}` }, icon('chart', 'sm'), 'Messwerte und Verlauf'))),
+      card('Selbstabfrage der Umweltwerte', 'env',
+        ep ? kv([
+          ['Takt', ep.intervalSecs ? `alle ${dur(ep.intervalSecs)}` : 'aus'],
+          ['Abfragen', `${ep.sent ?? 0} gesendet, ${ep.answered ?? 0} beantwortet`],
+          ['Letzte Antwort', ep.lastAnswerAgoSecs != null ? `vor ${dur(ep.lastAnswerAgoSecs)}` : '–'],
+          ['Letzte Abfrage', ep.lastSentAgoSecs != null ? `vor ${dur(ep.lastSentAgoSecs)}` : '–'],
+          ['Zustand', ep.lastError ? h('span', { class: 'pill bad' }, ep.lastError) : h('span', { class: 'pill ok' }, 'in Ordnung')],
+        ]) : h('p', { class: 'muted' }, 'Keine Angaben vom Dienst.'),
+        h('p', { class: 'small muted', style: 'margin-top:10px' }, 'Das Panel fragt die Umweltwerte der eigenen Node regelmäßig lokal ab. Das geht nicht über Funk und kostet keine Sendezeit.'),
+        h('div', { class: 'actions' }, h('button', { class: 'btn small', onclick: async () => { try { await api('POST', '/api/panel/envpoll', {}); toast('Abfrage gesendet.'); setTimeout(() => renderStatus($('.page')).catch(() => {}), 2500); } catch (e) { toastErr(e); } } }, icon('refresh', 'sm'), 'Jetzt abfragen'))),
+      card('Kanäle', 'chat',
+        S.convs?.channels?.length ? h('ul', { class: 'plain' }, S.convs.channels.map((c) => h('li', {}, h('b', {}, c.name), h('span', { class: 'muted' }, ` · Kanal ${c.index}${c.primary ? ' · Hauptkanal' : ''}`)))) : h('p', { class: 'muted' }, 'Noch nicht geladen.')),
+      h('section', { class: 'card pad wide' }, h('h3', {}, icon('history', 'sm'), 'Letzte Ereignisse'),
+        st.events.length ? h('ul', { class: 'log' }, st.events.map((e) => h('li', {}, h('span', { class: 'muted' }, time(e.time)), h('span', {}, h('span', { class: 'pill mute' }, e.kind)), h('span', {}, e.text || '')))) : h('p', { class: 'muted' }, 'Keine Ereignisse.'))));
+}
+
+// =====================================================================================================================
+// Verbindung: gespeicherte Nodes (IP/Hostname), verbinden, trennen, im LAN suchen; Zugang (Abmelden, Passwort)
+async function loadConn() { S.conn = await api('GET', '/api/connections'); return S.conn; }
+let connTimer = null;
+async function renderConnect(page) {
+  await loadConn();
+  if (S.tab !== 'connect') return;
+  drawConnect(page);
+  clearInterval(connTimer);
+  connTimer = setInterval(async () => {
+    if (S.tab !== 'connect') { clearInterval(connTimer); connTimer = null; return; }
+    if (document.hidden || $('#dlg').open) return;
+    try { await loadConn(); } catch { return; }
+    // Neue (oder andere) Node verbunden: Seite neu laden, damit alle Bereiche ihre Daten holen
+    const num = S.conn.state.session?.num || null;
+    if (num && num !== S.sessionNum) { location.hash = '#/chat'; location.reload(); return; }
+    if (!num && S.sessionNum) { location.reload(); return; }
+    drawConnState();
+  }, 2000);
+}
+function connStateView() {
+  const st = S.conn.state;
+  if (!st.active) return h('div', { class: 'empty', style: 'padding:18px' }, h('b', {}, 'Keine Node verbunden'), 'Wähle unten eine gespeicherte Node oder füge eine neue hinzu.');
+  const l = st.link || {};
+  const ok = l.connected && st.session;
+  const pill = ok ? h('span', { class: 'pill ok' }, h('span', { class: 'dot on' }), 'verbunden')
+    : l.connected ? h('span', { class: 'pill' }, 'lade Daten der Node …')
+    : l.connecting ? h('span', { class: 'pill' }, 'verbinde …')
+    : h('span', { class: 'pill bad' }, h('span', { class: 'dot off' }), 'nicht verbunden');
+  const kv = (rows) => h('dl', { class: 'kv' }, rows.filter(Boolean).map(([k, v]) => [h('dt', {}, k), h('dd', {}, v)]));
+  return h('div', {},
+    h('div', { style: 'display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px' }, h('b', { style: 'font-size:16px' }, st.active.name), pill),
+    kv([
+      ['Adresse', `${st.active.host}:${st.active.port}`],
+      st.session ? ['Node', `${st.session.name} (${st.session.id})`] : null,
+      l.connected ? ['Verbunden seit', dur(l.connectedSecs || 0)] : null,
+      !l.connected && l.lastError ? ['Letzter Fehler', l.lastError] : null,
+      !l.connected && l.nextRetrySecs != null ? ['Nächster Versuch', `in ${dur(l.nextRetrySecs)}`] : null,
+      st.error ? ['Datenablage', st.error] : null,
+    ]),
+    h('div', { class: 'actions' },
+      h('button', { class: 'btn small', onclick: async () => { try { await api('POST', '/api/connections/reconnect', {}); toast('Verbinde neu …'); } catch (e) { toastErr(e); } } }, icon('refresh', 'sm'), 'Jetzt neu verbinden'),
+      h('button', { class: 'btn small', onclick: async () => {
+        if (!await confirmDialog({ title: 'Verbindung trennen?', intro: 'Das Panel gibt die TCP-Verbindung der Node frei. Danach kann sich z. B. die Handy-App per WLAN verbinden. Gespeicherte Daten bleiben erhalten.', okText: 'Trennen' })) return;
+        try { await api('POST', '/api/connections/disconnect', {}); location.reload(); } catch (e) { toastErr(e); }
+      } }, icon('close', 'sm'), 'Trennen')));
+}
+function drawConnState() { const el = $('#connstate'); if (el && S.conn) fill(el, connStateView()); }
+const switchOk = async () => !S.conn.state.active || await confirmDialog({ title: 'Zu dieser Node wechseln?', intro: `Die Verbindung zu „${S.conn.state.active.name}“ wird dafür getrennt. Ihre Daten bleiben gespeichert.`, okText: 'Wechseln' });
+function drawConnect(page) {
+  page = page || $('.page');
+  if (!page || S.tab !== 'connect') return;
+  const card = (title, ic, ...kids) => h('section', { class: 'card pad' }, h('h3', {}, icon(ic, 'sm'), title), kids);
+  const name = h('input', { type: 'text', maxlength: 60, placeholder: 'z. B. Base auf dem Dach', autocomplete: 'off' });
+  const host = h('input', { type: 'text', maxlength: 253, placeholder: 'z. B. 192.168.1.50 oder meshtastic.local', autocomplete: 'off', spellcheck: 'false', required: true });
+  const port = h('input', { type: 'number', min: 1, max: 65535, value: 4403, style: 'max-width:110px' });
+  const found = h('div', {});
+  const field = (label, el, help) => h('label', { style: 'display:block;margin:8px 0' }, h('span', { class: 'small muted', style: 'display:block;margin-bottom:4px' }, label), el, help ? h('span', { class: 'small muted', style: 'display:block;margin-top:3px' }, help) : null);
+  const addBtn = h('button', { class: 'btn primary', type: 'submit' }, icon('plus', 'sm'), 'Speichern und verbinden');
+  const search = h('button', { class: 'btn', type: 'button', onclick: async () => {
+    search.disabled = true; fill(found, h('p', { class: 'muted small' }, 'Suche im Netzwerk (ca. 3 s) …'));
+    try {
+      const r = await api('GET', '/api/discover?secs=3');
+      if (!r.nodes.length) fill(found, h('p', { class: 'muted small' }, r.ok ? 'Keine Node gefunden. Die Suche (mDNS) braucht Multicast im LAN, in Docker also network_mode: host. Trag die Adresse sonst von Hand ein (steht z. B. in der App unter Netzwerk oder im Router).' : `Suche nicht möglich: ${r.error}`));
+      else fill(found, h('ul', { class: 'plain' }, r.nodes.map((n) => h('li', { style: 'display:flex;gap:8px;align-items:center;justify-content:space-between;padding:4px 0' },
+        h('span', {}, h('b', {}, n.name), h('span', { class: 'muted' }, ` · ${n.address || n.hostname}:${n.port}`)),
+        h('button', { class: 'btn small', type: 'button', onclick: () => { name.value = n.name; host.value = n.address || n.hostname; port.value = n.port || 4403; host.focus(); } }, 'Übernehmen')))));
+    } catch (x) { fill(found, h('p', { class: 'muted small' }, x.message)); } finally { search.disabled = false; }
+  } }, icon('search', 'sm'), 'Im Netzwerk suchen');
+  const form = h('form', { onsubmit: async (e) => {
+    e.preventDefault();
+    if (!await switchOk()) return;
+    addBtn.disabled = true;
+    try { await api('POST', '/api/connections', { name: name.value, host: host.value, port: port.value, activate: true }); toast('Gespeichert. Verbinde …'); await loadConn(); drawConnect(); } catch (x) { toastErr(x); } finally { addBtn.disabled = false; }
+  } }, field('Name (frei wählbar)', name), field('IP-Adresse oder Hostname der Node', host, 'Die Node muss im WLAN oder per Ethernet erreichbar sein und die TCP-Schnittstelle (Port 4403) anbieten. Bei WLAN-Nodes ist das Standard.'), field('Port', port),
+  h('div', { class: 'actions' }, addBtn, search), found);
+
+  const row = (c) => h('li', { style: 'display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--line)' },
+    h('span', { style: 'flex:1;min-width:180px' }, h('b', {}, c.name), c.active ? h('span', { class: 'pill ok', style: 'margin-left:8px' }, 'aktiv') : null,
+      h('span', { class: 'small muted', style: 'display:block' }, `${c.host}:${c.port}${c.node_id ? ` · ${c.node_name || ''} ${c.node_id}` : ''}${c.last_seen ? ` · zuletzt ${dateTime(c.last_seen)}` : ''}`)),
+    c.active ? null : h('button', { class: 'btn small primary', onclick: async () => {
+      if (!await switchOk()) return;
+      try { await api('POST', `/api/connections/${c.id}/activate`, {}); toast('Verbinde …'); await loadConn(); drawConnect(); } catch (e) { toastErr(e); }
+    } }, icon('link', 'sm'), 'Verbinden'),
+    h('button', { class: 'btn small', onclick: () => editConnDialog(c) }, 'Bearbeiten'),
+    h('button', { class: 'btn small', onclick: async () => {
+      if (!await confirmDialog({ title: 'Eintrag löschen?', intro: `„${c.name}“ (${c.host}) wird aus der Liste entfernt${c.active ? ' und die Verbindung getrennt' : ''}. Gespeicherte Nachrichten und Messwerte der Node bleiben in der Datenbank.`, okText: 'Löschen', danger: true })) return;
+      try { await api('POST', `/api/connections/${c.id}/delete`, {}); if (c.active) location.reload(); else { await loadConn(); drawConnect(); } } catch (e) { toastErr(e); }
+    } }, 'Löschen'));
+
+  page.replaceChildren(
+    h('div', { class: 'pagehead' }, h('h2', {}, 'Verbindung'), h('span', { class: 'grow' }), themeSwitch()),
+    h('div', { class: 'sgrid' },
+      h('section', { class: 'card pad wide' }, h('h3', {}, icon('wifi', 'sm'), 'Aktuelle Verbindung'), h('div', { id: 'connstate' }, connStateView())),
+      card('Gespeicherte Nodes', 'nodes', S.conn.list.length ? h('ul', { class: 'plain' }, S.conn.list.map(row)) : h('p', { class: 'muted' }, 'Noch keine Node gespeichert.')),
+      card('Node hinzufügen', 'plus', form),
+      h('section', { class: 'card pad wide' }, h('h3', {}, icon('info', 'sm'), 'Gut zu wissen'),
+        h('ul', { class: 'plain small', style: 'display:grid;gap:6px' },
+          h('li', {}, 'Eine Node nimmt per TCP nur EINEN Client an. Verbindet sich die Meshtastic-App per WLAN, wird das Panel getrennt (und umgekehrt). Nutze die App parallel per Bluetooth oder USB.'),
+          h('li', {}, 'Jede Node hat ihre eigene Datenablage. Beim Wechsel bleiben Nachrichten und Verlauf der anderen Node gespeichert.'),
+          h('li', {}, 'Das Panel sendet nur, wenn du etwas auslöst. Beim Verbinden fordert es einmal die Konfiguration und die Node-Liste an.'))),
+      card('Zugang', 'logout',
+        h('div', { class: 'actions' },
+          h('button', { class: 'btn small', onclick: changePasswordDialog }, 'Passwort ändern'),
+          h('button', { class: 'btn small', onclick: async () => { try { await api('POST', '/api/auth/logout', {}); } catch { /* egal */ } location.href = '/login'; } }, icon('logout', 'sm'), 'Abmelden')))));
+}
+function formDialog({ title, intro, fields, okText }) {
+  return new Promise((resolve) => {
+    const dlg = $('#dlg');
+    const inputs = fields.map((f) => h('input', { type: f.type || 'text', value: f.value ?? '', maxlength: f.maxlength || 200, autocomplete: f.autocomplete || 'off', min: f.min, max: f.max }));
+    const done = (v) => { dlg.close(); resolve(v); };
+    const ok = h('button', { class: 'btn primary', onclick: () => done(Object.fromEntries(fields.map((f, i) => [f.key, inputs[i].value]))) }, okText || 'Speichern');
+    dlg.replaceChildren(h('div', { class: 'in' }, h('h2', {}, title), intro ? h('p', { class: 'muted', style: 'margin-top:6px' }, intro) : null,
+      fields.map((f, i) => h('label', { style: 'display:block;margin:10px 0' }, h('span', { class: 'small muted', style: 'display:block;margin-bottom:4px' }, f.label), inputs[i]))),
+    h('div', { class: 'foot' }, h('button', { class: 'btn', onclick: () => done(null) }, 'Abbrechen'), ok));
+    dlg.onclose = () => { if (!dlg.open) resolve(null); };
+    dlg.showModal();
+    inputs[0]?.focus();
+  });
+}
+async function editConnDialog(c) {
+  const v = await formDialog({ title: 'Verbindung bearbeiten', intro: c.active ? 'Diese Verbindung ist aktiv und wird nach dem Speichern neu aufgebaut.' : null,
+    fields: [{ key: 'name', label: 'Name', value: c.name, maxlength: 60 }, { key: 'host', label: 'IP-Adresse oder Hostname', value: c.host, maxlength: 253 }, { key: 'port', label: 'Port', value: c.port, type: 'number', min: 1, max: 65535 }] });
+  if (!v) return;
+  try { await api('POST', `/api/connections/${c.id}`, v); toast('Gespeichert.'); await loadConn(); drawConnect(); } catch (e) { toastErr(e); }
+}
+async function changePasswordDialog() {
+  const v = await formDialog({ title: 'Passwort ändern', intro: 'Danach sind alle anderen Geräte abgemeldet.', okText: 'Ändern',
+    fields: [{ key: 'old', label: 'Bisheriges Passwort', type: 'password', autocomplete: 'current-password' }, { key: 'password', label: 'Neues Passwort (mindestens 8 Zeichen)', type: 'password', autocomplete: 'new-password' }, { key: 'again', label: 'Neues Passwort wiederholen', type: 'password', autocomplete: 'new-password' }] });
+  if (!v) return;
+  if (v.password !== v.again) { toast('Die neuen Passwörter stimmen nicht überein.', true); return; }
+  try { await api('POST', '/api/auth/password', { old: v.old, password: v.password }); toast('Passwort geändert.'); } catch (e) { toastErr(e); }
+}
+
+async function loadState() {
+  S.state = await api('GET', '/api/panel/state');
+  renderHead();
+}
+
+// =====================================================================================================================
+// Einstellungen: alle Werte der Node. Die Formulare kommen vom Server (aus der Protobuf-Definition der Firmware), je Feld mit Risikostufe:
+// Stufe 1 normal, Stufe 2 kritisch (Haken), Stufe 3 gefährlich (ein Wort tippen). Geheimnisse (Passwörter, Schlüssel) werden nie angezeigt.
+async function loadCfg() { S.cfg = await api('GET', '/api/panel/config'); }
+
+async function renderSettings(page) {
+  if (!S.cfg) { fill(page, h('div', { class: 'skel' }, 'Lade Einstellungen …')); await loadCfg(); }
+  drawSettings(page);
+  api('GET', '/api/panel/audit?limit=20').then((a) => { S.audit = a; const t = $('#audit'); if (t) fillAudit(t); }).catch(() => {});
+}
+
+const dirtyCount = (key) => Object.keys(S.cedits[key] || {}).length;
+const rangeText = (f) => (f.type === 'int' && f.min != null && !(f.min === 0 && f.max === 4294967295) && f.max < 4294967295 ? `Erlaubt: ${f.min} bis ${f.max}${f.unit ? ' ' + f.unit : ''}.` : '');
+// Übersichtlichere Gruppen als die Server-Gruppen (Node/Funk/Kanäle/Module)
+const SGROUPS = [
+  ['dev', 'Gerät & Benutzer'], ['radio', 'Funk (LoRa) & Kanäle'], ['pos', 'Position & Energie'], ['net', 'Netzwerk & Bluetooth'], ['sec', 'Sicherheit'], ['mod', 'Module'], ['ro', 'Weitere Daten (nur Ansicht)'], ['maint', 'Wartung & Verlauf'],
+];
+function sgroupOf(key, srvGroup) {
+  if (key === 'owner' || key === 'config.device' || key === 'config.display') return 'dev';
+  if (key === 'config.lora' || key.startsWith('channel.')) return 'radio';
+  if (key === 'config.position' || key === 'config.power') return 'pos';
+  if (key === 'config.network' || key === 'config.bluetooth') return 'net';
+  if (key === 'config.security') return 'sec';
+  if (key.startsWith('module.')) return 'mod';
+  if (key.startsWith('ro:')) return 'ro';
+  if (key === '_audit' || key === '_maint') return 'maint';
+  return { Node: 'dev', Funk: 'radio', Kanäle: 'radio', Module: 'mod' }[srvGroup] || 'dev';
+}
+const restartOf = (key) => key.startsWith('config.') || key.startsWith('module.') || key === 'owner'; // gemessen: auch eine Namensänderung startet die Node neu
+const tierTag = (s) => (s.tier >= 3 ? h('span', { class: 'tag3' }, 'gefährlich') : s.tier === 2 ? h('span', { class: 'tag2' }, 'kritisch') : null);
+const secTitle = (s) => s.title.replace(/^Kanal (\d): /, 'Kanal $1 · ');
+
+function drawSettings(page) {
+  page = page || $('.page');
+  if (!page || S.tab !== 'settings') return;
+  const cfg = S.cfg;
+  const secs = cfg.sections;
+  const top = h('div', { class: 'pagehead' }, h('h2', {}, 'Einstellungen'),
+    cfg.loaded ? h('span', { class: 'pill ok' }, `Stand der Node vom ${new Date(cfg.loadedAt).toLocaleTimeString('de-DE')}`) : h('span', { class: 'pill warn' }, 'Einstellungen noch nicht von der Node geladen'),
+    S.cpending ? h('span', { class: 'pill info' }, h('span', { class: 'spin', style: 'width:11px;height:11px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;display:inline-block;animation:spin .8s linear infinite' }), `Warte auf Bestätigung der Node (${S.cpending}) …`) : null,
+    h('span', { class: 'grow' }),
+    h('button', { class: 'btn small', onclick: reload }, icon('refresh', 'sm'), 'Neu von der Node laden'));
+  if (!cfg.loaded) {
+    fill(page, top, h('div', { class: 'card pad' }, h('p', { class: 'muted', style: 'margin:0' }, 'Das Panel hat die Einstellungen der Node noch nicht. Drücke „Neu von der Node laden“. Das dauert ein paar Sekunden.')),
+      cfg.readonly?.length ? h('div', { class: 'card pad', style: 'margin-top:14px' }, h('h3', {}, 'Zuletzt gespeicherter Stand (nur Ansicht)'), cfg.readonly.map((ro) => h('details', {}, h('summary', { style: 'cursor:pointer;padding:6px 0' }, ro.title), readonlyFor(ro)))) : null);
+    return;
+  }
+  const valid = (k) => secs.some((s) => s.key === k) || cfg.readonly.some((r) => 'ro:' + r.key === k) || k === '_audit' || k === '_maint';
+  if (!valid(S.csec)) S.csec = secs[0].key;
+  // Einträge der Navigation
+  const entries = [
+    ...secs.map((s) => ({ key: s.key, title: secTitle(s), g: sgroupOf(s.key, s.group), sec: s })),
+    ...cfg.readonly.map((r) => ({ key: 'ro:' + r.key, title: r.title, g: 'ro' })),
+    { key: '_maint', title: 'Neustart und Neu laden', g: 'maint' }, { key: '_audit', title: 'Änderungsprotokoll', g: 'maint' },
+  ];
+  const href = (k) => '#/settings/' + encodeURIComponent(k);
+  const search = h('input', { type: 'search', placeholder: 'Alle Einstellungen durchsuchen', value: S.sq, 'aria-label': 'Einstellungen durchsuchen', id: 'ssearch' });
+  search.addEventListener('input', () => { S.sq = search.value; drawSettings(); const s = $('#ssearch'); if (s && !isMobile()) { s.focus(); s.setSelectionRange(S.sq.length, S.sq.length); } else if (s) { const m = $('#ssearch2'); if (m) { m.focus(); m.setSelectionRange(S.sq.length, S.sq.length); } } });
+  const snav = h('nav', { class: 'snav', 'aria-label': 'Abschnitte' }, h('label', { class: 'search' }, icon('search', 'sm'), search));
+  for (const [g, gt] of SGROUPS) {
+    const list = entries.filter((e) => e.g === g);
+    if (!list.length && g !== 'radio') continue;
+    snav.append(h('h4', {}, gt), ...list.map((e) => h('a', { href: href(e.key), 'aria-current': String(S.csec === e.key && !S.sq) },
+      h('span', {}, e.title), h('span', {}, dirtyCount(e.key) ? h('span', { class: 'dirty', title: 'ungesendete Änderungen' }, '● ') : null, e.sec ? tierTag(e.sec) : null))));
+    if (g === 'radio') snav.append(h('button', { class: 'addch', disabled: !cfg.channels.free.length, onclick: addChannelDialog, title: cfg.channels.free.length ? '' : 'Alle 8 Kanalplätze sind belegt' }, icon('plus', 'sm'), 'Kanal hinzufügen'));
+  }
+  // Handy: Auswahlliste statt langer Leiste
+  const msearch = h('input', { type: 'search', placeholder: 'Alle Einstellungen durchsuchen', value: S.sq, 'aria-label': 'Einstellungen durchsuchen', id: 'ssearch2' });
+  msearch.addEventListener('input', () => { S.sq = msearch.value; drawSettings(); const m = $('#ssearch2'); if (m) { m.focus(); m.setSelectionRange(S.sq.length, S.sq.length); } });
+  const msel = h('select', { 'aria-label': 'Abschnitt wählen', onchange: (e) => { S.sq = ''; nav('/settings/' + encodeURIComponent(e.target.value)); } },
+    SGROUPS.map(([g, gt]) => { const list = entries.filter((e) => e.g === g); return list.length ? h('optgroup', { label: gt }, list.map((e) => h('option', { value: e.key, selected: S.csec === e.key }, `${e.title}${dirtyCount(e.key) ? ' ●' : ''}${e.sec?.tier >= 3 ? ' (gefährlich)' : e.sec?.tier === 2 ? ' (kritisch)' : ''}`))) : null; }).filter(Boolean));
+  const mnav = h('div', { class: 'snavsel' }, h('label', { class: 'search', style: 'max-width:none' }, icon('search', 'sm'), msearch), msel,
+    h('button', { class: 'btn small', disabled: !cfg.channels.free.length, onclick: addChannelDialog }, icon('plus', 'sm'), 'Kanal hinzufügen'));
+  const body = h('div', { class: 'form' });
+  if (S.sq.trim()) body.append(...kidsOf(searchResults(S.sq.trim())));
+  else {
+    const sec = secs.find((s) => s.key === S.csec);
+    if (sec) body.append(...kidsOf(formFor(sec)));
+    else if (S.csec === '_audit') body.append(h('div', { class: 'fhead' }, h('h2', {}, 'Änderungsprotokoll')), h('p', { class: 'muted' }, 'Jede Änderung über dieses Panel mit altem und neuem Wert. Schlüssel und Passwörter stehen hier nie.'), h('div', { class: 'card pad', id: 'audit' }, h('div', { class: 'skel' }, 'Lade …')));
+    else if (S.csec === '_maint') body.append(...kidsOf(maintenance()));
+    else { const ro = cfg.readonly.find((r) => 'ro:' + r.key === S.csec); if (ro) body.append(h('div', { class: 'fhead' }, h('h2', {}, ro.title), h('span', { class: 'pill mute' }, 'nur Ansicht')), h('p', { class: 'muted' }, 'Nur zur Ansicht. Schlüssel und Passwörter sind ausgeblendet.'), h('div', { class: 'card pad' }, readonlyFor(ro))); }
+  }
+  fill(page, top, h('div', { class: 'settings' }, snav, h('div', {}, mnav, body)));
+  if (S.csec === '_audit') { const t = $('#audit'); if (t && S.audit) fillAudit(t); }
+  if (S.focusField) {
+    const k = S.focusField; S.focusField = null;
+    const row = document.querySelector(`.field[data-k="${CSS.escape(k)}"]`);
+    if (row) { const det = row.closest('details'); if (det) det.open = true; row.scrollIntoView({ block: 'center' }); row.classList.add('flash'); document.getElementById('f_' + k)?.focus({ preventScroll: true }); }
+  }
+}
+
+// Suche über alle Felder aller Abschnitte
+function searchResults(q) {
+  const t = q.toLowerCase();
+  const hits = [];
+  for (const s of S.cfg.sections) for (const f of s.fields) {
+    const hay = `${f.label} ${f.raw || ''} ${f.k} ${f.help || ''} ${s.title}`.toLowerCase();
+    if (hay.includes(t)) hits.push({ s, f });
+  }
+  const show = (f) => (f.type === 'secret' || f.type === 'secretint' || f.type === 'secretbytes' || f.type === 'keys' ? (f.value?.info || '') : f.type === 'ro' ? (f.value || '–') : valueLabel(f, f.value));
+  return [h('div', { class: 'fhead' }, h('h2', {}, 'Suche'), h('span', { class: 'muted' }, `${hits.length} Treffer für „${q}“`), h('button', { class: 'btn small ghost', onclick: () => { S.sq = ''; drawSettings(); } }, icon('close', 'sm'), 'Suche leeren')),
+    hits.length ? h('div', { class: 'sres' }, hits.slice(0, 80).map(({ s, f }) => h('a', { href: '#/settings/' + encodeURIComponent(s.key), onclick: () => { S.sq = ''; S.focusField = f.k; if (S.csec === s.key) setTimeout(drawSettings, 0); } },
+      h('span', {}, h('b', {}, f.label), f.tier >= 3 ? h('span', { class: 'tag3' }, 'gefährlich') : f.tier === 2 ? h('span', { class: 'tag2' }, 'kritisch') : null),
+      h('span', { class: 'p' }, `${secTitle(s)}${f.advanced ? ' · Weitere Felder' : ''}`),
+      h('span', { class: 'val' }, String(show(f) ?? ''))))) : h('div', { class: 'empty' }, h('b', {}, 'Nichts gefunden'), 'Versuch es mit einem anderen Begriff, z. B. „MQTT“, „Sende“ oder „Position“.')];
+}
+
+function fillAudit(t) {
+  const rows = S.audit || [];
+  const sum = (a) => {
+    if (a.action === 'config' || a.action === 'node-flag') return Object.keys(a.new || {}).map((k) => `${k}: ${a.old?.[k] ?? '–'} → ${a.new[k]}`).join('; ');
+    if (a.action === 'fixed-position') return a.new ? `${a.new.lat}, ${a.new.lon}` : 'entfernt';
+    if (a.action === 'channel-add') return (a.new || []).map((n) => `Platz ${n.index} „${n.name}“ (${n.schluessel})`).join('; ');
+    if (a.action === 'channel-remove') return `„${a.old?.name || ''}“ entfernt`;
+    if (a.action === 'channel-share') return `„${a.new?.name || ''}“: Link angezeigt`;
+    return a.action === 'reboot' ? 'Neustart ausgelöst' : '';
+  };
+  const stp = { sent: ['info', 'gesendet'], verified: ['ok', 'bestätigt'], mismatch: ['bad', 'Abweichung'], failed: ['bad', 'fehlgeschlagen'] };
+  fill(t, rows.length ? h('ul', { class: 'plain' }, rows.map((a) => h('li', { style: 'display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px' },
+    h('div', {}, h('b', {}, a.target || a.action), ' ', sum(a), a.detail ? h('div', { class: 'muted small' }, a.detail) : null, h('div', { class: 'small faint' }, new Date(a.time).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }))),
+    h('div', {}, h('span', { class: 'pill ' + (stp[a.status]?.[0] || 'mute') }, stp[a.status]?.[1] || a.status))))) : h('p', { class: 'muted', style: 'margin:0' }, 'Noch keine Änderungen.'));
+}
+
+function readonlyFor(ro) {
+  const rows = [];
+  (function walk(o, p) { for (const [k, v] of Object.entries(o)) { if (v && typeof v === 'object' && !Array.isArray(v)) walk(v, p + k + '.'); else rows.push([p + k, Array.isArray(v) ? v.join(', ') || '(leer)' : String(v)]); } })(ro.data || {}, '');
+  return rows.length ? h('table', { class: 'ro' }, h('tbody', {}, rows.map(([k, v]) => h('tr', {}, h('td', {}, k), h('td', {}, v))))) : h('p', { class: 'muted' }, 'Keine Werte.');
+}
+
+// Zufallsschlüssel im Browser (Base64)
+function randKey(bytes = 32) {
+  const a = new Uint8Array(bytes);
+  crypto.getRandomValues(a);
+  let s = '';
+  a.forEach((b) => { s += String.fromCharCode(b); });
+  return btoa(s);
+}
+
+function formFor(sec) {
+  const edits = S.cedits[sec.key] ||= {};
+  const restart = restartOf(sec.key);
+  const out = [h('div', { class: 'fhead' }, h('h2', {}, sec.title), tierTag(sec),
+    h('span', { class: 'pill ' + (restart ? 'warn' : 'mute') }, restart ? 'Speichern startet die Node neu' : 'ohne Neustart')),
+  sec.hint ? h('p', { class: 'muted', style: 'margin-top:2px' }, sec.hint) : null];
+  if (sec.tier >= 3) out.push(h('div', { class: 'note t3' }, icon('info', 'sm'), 'Gefährlicher Bereich: Falsche Werte können die Node dauerhaft vom Panel trennen (Rückweg dann nur per USB oder Bluetooth). Das Panel verlangt vor dem Senden ein Wort als Bestätigung.'));
+  else if (sec.tier === 2) out.push(h('div', { class: 'note t2' }, icon('info', 'sm'), 'Kritischer Bereich: Falsche Werte können die Node vom Netz trennen. Das Panel fragt vor dem Senden nach.'));
+  if (sec.key === 'owner') out.push(h('div', { class: 'note info' }, icon('info', 'sm'), h('span', {}, 'Neustart der Node und „Neu von der Node laden“ stehen unter ', h('a', { href: '#/settings/_maint' }, 'Wartung'), '.')));
+  const disabled = !S.cfg.loaded || !!S.cpending;
+
+  const row = (f) => {
+    const dirty = f.k in edits;
+    const cur = dirty ? edits[f.k] : f.value;
+    let ctl;
+    const mark = () => { refreshBar(sec); const r = ctl?.closest?.('.field'); if (r) r.classList.toggle('dirty', f.k in edits); };
+    const setVal = (v, same) => { if (same) delete edits[f.k]; else edits[f.k] = v; mark(); };
+    if (f.type === 'bool') ctl = h('span', { class: 'switch' }, h('input', { type: 'checkbox', role: 'switch', id: 'f_' + f.k, checked: !!cur, disabled, onchange: (e) => setVal(e.target.checked, e.target.checked === f.value) }));
+    else if (f.type === 'enum') ctl = h('select', { id: 'f_' + f.k, disabled, onchange: (e) => { const v = f.numeric ? Number(e.target.value) : e.target.value; setVal(v, String(v) === String(f.value)); } },
+      (f.options || []).map((o) => h('option', { value: o.v, selected: String(o.v) === String(cur) }, o.label)));
+    else if (f.type === 'int') ctl = h('input', { type: 'number', id: 'f_' + f.k, value: cur ?? '', min: f.min, max: f.max, step: 1, inputmode: 'numeric', disabled, oninput: (e) => { const v = e.target.value === '' ? '' : Number(e.target.value); setVal(v, v === f.value); } });
+    else if (f.type === 'float') ctl = h('input', { type: 'text', inputmode: 'decimal', id: 'f_' + f.k, value: cur ?? '', disabled, oninput: (e) => setVal(e.target.value, Number(String(e.target.value).replace(',', '.')) === Number(f.value)) });
+    else if (f.type === 'ipv4') ctl = h('input', { type: 'text', id: 'f_' + f.k, value: cur ?? '', placeholder: '192.168.1.50', inputmode: 'decimal', disabled, oninput: (e) => setVal(e.target.value.trim(), e.target.value.trim() === f.value) });
+    else if (f.type === 'json') ctl = h('input', { type: 'text', class: 'mono', id: 'f_' + f.k, value: cur ?? '', placeholder: '[1, 2]', disabled, oninput: (e) => setVal(e.target.value, e.target.value.replace(/\s/g, '') === String(f.value).replace(/\s/g, '')) });
+    else if (f.type === 'ro') ctl = h('code', { class: 'ro-val' }, f.value || '–');
+    else if (f.type === 'secret' || f.type === 'secretint' || f.type === 'secretbytes') {
+      const clearing = edits[f.k] === '';
+      const inp = h('input', { type: 'password', id: 'f_' + f.k, autocomplete: 'new-password', spellcheck: 'false', value: clearing ? '' : (cur && typeof cur === 'string' ? cur : ''),
+        placeholder: clearing ? 'wird gelöscht' : `${f.value?.info || 'nicht gesetzt'}. Leer lassen = unverändert`, disabled: disabled || clearing,
+        oninput: (e) => { if (e.target.value === '') delete edits[f.k]; else edits[f.k] = e.target.value.trim(); mark(); } });
+      const show = h('label', { class: 'small muted', style: 'display:flex;gap:4px;align-items:center' }, h('input', { type: 'checkbox', onchange: (e) => { inp.type = e.target.checked ? 'text' : 'password'; } }), 'anzeigen');
+      const btns = [];
+      if (f.type === 'secretbytes') {
+        const gen = (bytes) => () => { const v = randKey(bytes); inp.type = 'text'; inp.value = v; edits[f.k] = v; mark(); };
+        btns.push(h('button', { type: 'button', class: 'btn small', disabled, onclick: gen(32) }, 'Zufällig erzeugen'));
+        if (f.k === 'settings.psk') btns.push(h('button', { type: 'button', class: 'btn small', disabled, onclick: () => { inp.value = 'AQ=='; inp.type = 'text'; edits[f.k] = 'AQ=='; mark(); } }, 'Standardschlüssel'));
+      }
+      btns.push(h('button', { type: 'button', class: 'btn small', disabled, onclick: () => { if (edits[f.k] === '') delete edits[f.k]; else edits[f.k] = ''; drawSettings(); } }, clearing ? 'Löschen zurücknehmen' : 'Löschen'));
+      ctl = h('div', { class: 'secrow' }, inp, show, btns);
+    } else if (f.type === 'keys') {
+      const arr = edits[f.k] || [null, null, null];
+      const mk = (i) => h('input', { type: 'password', autocomplete: 'new-password', spellcheck: 'false', id: i === 0 ? 'f_' + f.k : null, placeholder: `Platz ${i + 1}: ${i < (f.value?.count || 0) ? 'gesetzt, leer lassen = behalten' : 'leer'}`, disabled, value: arr[i] && arr[i] !== '' ? arr[i] : '',
+        oninput: (e) => { const a = edits[f.k] ? [...edits[f.k]] : [null, null, null]; a[i] = e.target.value.trim() === '' ? null : e.target.value.trim(); if (a.every((x) => x === null)) delete edits[f.k]; else edits[f.k] = a; mark(); } });
+      ctl = h('div', { class: 'keylist' }, [0, 1, 2].map(mk),
+        h('div', { class: 'small muted' }, 'Je Platz ein öffentlicher Schlüssel (Base64, 32 Byte). „Alle entfernen“ löscht die Liste.'),
+        h('button', { type: 'button', class: 'btn small', disabled, onclick: () => { edits[f.k] = ['', '', '']; drawSettings(); } }, 'Alle entfernen'));
+    } else ctl = h('input', { type: 'text', id: 'f_' + f.k, value: cur ?? '', maxlength: f.maxBytes || 100, disabled, oninput: (e) => setVal(e.target.value, e.target.value === f.value) });
+    const rt = rangeText(f);
+    return h('div', { class: 'field' + (f.tier >= 3 ? ' t3' : f.tier === 2 ? ' t2' : '') + (dirty ? ' dirty' : ''), 'data-k': f.k },
+      h('label', { for: 'f_' + f.k }, f.label, f.tier >= 3 && sec.tier < 3 ? h('span', { class: 'tag3' }, 'gefährlich') : f.tier === 2 && sec.tier < 2 ? h('span', { class: 'tag2' }, 'kritisch') : null, f.advanced ? h('div', { class: 'raw' }, f.raw) : null),
+      h('div', { class: 'ctl' + (f.type === 'keys' || f.type === 'secret' || f.type === 'secretbytes' ? ' wide' : '') }, ctl, f.unit ? h('span', { class: 'unit' }, f.unit) : null),
+      f.help || rt ? h('div', { class: 'help' + (f.help && f.help.startsWith('ACHTUNG') ? ' warn' : '') }, f.help || '', f.help && rt ? ' ' : '', rt) : null);
+  };
+
+  if (!S.cfg.loaded) out.push(h('div', { class: 'note t2' }, 'Die Werte sind noch nicht von der Node geladen. Drücke oben „Neu von der Node laden“.'));
+  const main = sec.fields.filter((f) => !f.advanced), adv = sec.fields.filter((f) => f.advanced);
+  if (main.length) out.push(h('div', { class: 'card fcard' }, main.map(row)));
+  if (adv.length) out.push(h('details', { class: 'adv', open: !main.length || adv.some((f) => f.k in edits) }, h('summary', {}, `Weitere Felder (${adv.length})`), h('div', { class: 'card fcard' }, adv.map(row))));
+  out.push(...tools(sec));
+  out.push(h('div', { class: 'savebar', id: 'savebar' }));
+  setTimeout(() => refreshBar(sec), 0);
+  return out;
+}
+
+function refreshBar(sec) {
+  const bar = $('#savebar');
+  if (!bar) return;
+  const n = dirtyCount(sec.key);
+  bar.classList.toggle('dirty', !!n);
+  fill(bar,
+    h('span', { class: 'grow ' + (n ? '' : 'muted') }, n ? h('b', {}, `${n} ${n === 1 ? 'Änderung' : 'Änderungen'} nicht gesendet`) : 'Keine Änderungen', n && restartOf(sec.key) ? h('span', { class: 'small muted' }, ' · die Node startet danach neu') : null),
+    h('button', { class: 'btn', disabled: !n, onclick: () => { delete S.cedits[sec.key]; drawSettings(); } }, 'Verwerfen'),
+    h('button', { class: 'btn primary', disabled: !n || !S.cfg.loaded || !!S.cpending, onclick: () => save(sec) }, 'Speichern …'));
+  const a = document.querySelector(`.snav a[href="#/settings/${CSS.escape(encodeURIComponent(sec.key))}"]`) || [...document.querySelectorAll('.snav a')].find((x) => x.getAttribute('aria-current') === 'true');
+  if (a) { a.querySelector('.dirty')?.remove(); if (n) a.lastChild?.prepend(h('span', { class: 'dirty', title: 'ungesendete Änderungen' }, '● ')); }
+}
+
+function valueLabel(f, v) {
+  if (f.type === 'secret' || f.type === 'secretint' || f.type === 'secretbytes') return v === '' ? '(wird gelöscht)' : '(neuer Wert)';
+  if (f.type === 'keys') return Array.isArray(v) && v.every((x) => x === '') ? '(alle entfernt)' : '(Liste geändert)';
+  if (f.type === 'bool') return v ? 'an' : 'aus';
+  if (f.type === 'enum') return (f.options || []).find((o) => String(o.v) === String(v))?.label ?? v;
+  return f.unit ? `${v} ${f.unit}` : String(v === '' || v == null ? '(leer)' : v);
+}
+function oldLabel(f) {
+  const v = f.value;
+  if (f.type === 'secret' || f.type === 'secretint' || f.type === 'secretbytes' || f.type === 'keys') return v?.info || '';
+  return valueLabel(f, v);
+}
+
+async function save(sec) {
+  const edits = S.cedits[sec.key];
+  const changed = sec.fields.filter((f) => f.k in edits);
+  const tier = Math.max(1, ...changed.map((f) => f.tier));
+  const rows = changed.map((f) => [f.label, oldLabel(f), valueLabel(f, edits[f.k])]);
+  const warns = changed.filter((f) => f.help && f.help.startsWith('ACHTUNG')).map((f) => `${f.label}: ${f.help.replace(/^ACHTUNG:\s*/, '')}`);
+  const restart = restartOf(sec.key);
+  const ok = await confirmDialog({
+    title: tier >= 3 ? `${sec.title}: GEFÄHRLICHE Änderung senden?` : tier === 2 ? `${sec.title}: kritische Änderung senden?` : `${sec.title}: Änderung senden?`,
+    intro: restart ? 'Die Node übernimmt die Werte und startet danach neu. Das dauert etwa eine halbe Minute, in der sie nicht erreichbar ist.' : 'Die Node übernimmt die Werte sofort, ohne Neustart.',
+    rows, needCheck: tier === 2, typeWord: tier >= 3 ? 'ÄNDERN' : null, danger: tier >= 2, okText: tier >= 3 ? 'Gefährliche Änderung senden' : tier === 2 ? 'Trotzdem senden' : 'Senden',
+    warn: tier >= 3
+      ? ['Diese Änderung kann die Node dauerhaft vom Netz trennen. Wenn sie danach nicht mehr erreichbar ist, hilft nur noch ein Zugang per USB oder Bluetooth mit der Meshtastic-App.', ...warns].join('\n')
+      : tier === 2 ? 'Diese Einstellung beeinflusst den Funk oder die Erreichbarkeit. Mit falschen Werten hört die Node andere Nodes nicht mehr oder wird nicht mehr gehört.' : null,
+  });
+  if (!ok) return;
+  try {
+    await api('POST', '/api/panel/config', { target: sec.key, changes: edits, confirm: tier >= 3 ? 'danger' : tier === 2 ? true : undefined });
+    S.cpending = sec.title;
+    delete S.cedits[sec.key];
+    toast('Gesendet. Das Panel kontrolliert gleich, ob die Node die Werte übernommen hat.');
+    drawSettings();
+  } catch (e) { toastErr(e); }
+}
+
+async function reload() {
+  try { await api('POST', '/api/panel/resync', {}); toast('Die Node wird neu abgefragt. Das dauert ein paar Sekunden.'); } catch (e) { toastErr(e); }
+}
+
+// Wartung: Neu laden, Neustart, Hinweis auf feste Position
+function maintenance() {
+  return [h('div', { class: 'fhead' }, h('h2', {}, 'Wartung')),
+    h('div', { class: 'cols2' },
+      h('div', { class: 'card pad' }, h('h3', {}, icon('refresh', 'sm'), 'Neu von der Node laden'),
+        h('p', { class: 'muted', style: 'margin-top:8px' }, 'Fragt die komplette Konfiguration der Node über die bestehende Verbindung neu ab. Das ändert nichts an der Node und dauert ein paar Sekunden.'),
+        h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: reload }, icon('refresh', 'sm'), 'Neu von der Node laden'))),
+      h('div', { class: 'card pad' }, h('h3', {}, icon('power', 'sm'), 'Neustart'),
+        h('p', { class: 'muted', style: 'margin-top:8px' }, 'Startet die Node neu. Sie ist etwa eine halbe Minute nicht erreichbar, das Panel verbindet sich danach selbst neu. Herunterfahren ist hier mit Absicht nicht möglich, weil eine entfernt aufgestellte Node nicht aus der Ferne wieder angeht.'),
+        h('div', { class: 'actions' }, h('button', { class: 'btn danger', onclick: async () => {
+          if (!await confirmDialog({ title: 'Node neu starten?', intro: 'Alle Verbindungen brechen kurz ab. Nachrichten, die gerade gesendet werden, können verloren gehen.', okText: 'Neu starten', danger: true })) return;
+          try { await api('POST', '/api/panel/reboot', { confirm: true }); toast('Neustart ausgelöst.'); } catch (e) { toastErr(e); }
+        } }, 'Node neu starten'))),
+      h('div', { class: 'card pad' }, h('h3', {}, icon('pin', 'sm'), 'Feste Position'),
+        h('p', { class: 'muted', style: 'margin-top:8px' }, `Setzen und Entfernen der festen Position stehen im Abschnitt „Position senden“.${S.cfg.fixedPosition ? ' Aktuell ist eine feste Position gesetzt.' : ''}`),
+        h('div', { class: 'actions' }, h('a', { class: 'btn', href: '#/settings/config.position' }, 'Zu „Position senden“'))),
+      h('div', { class: 'card pad' }, h('h3', {}, icon('history', 'sm'), 'Änderungsprotokoll'),
+        h('p', { class: 'muted', style: 'margin-top:8px' }, 'Alle Änderungen über das Panel mit altem und neuem Wert und dem Ergebnis der Kontrolle.'),
+        h('div', { class: 'actions' }, h('a', { class: 'btn', href: '#/settings/_audit' }, 'Protokoll öffnen'))))];
+}
+
+// Kopieren auch ohne sicheren Kontext (das Panel läuft über http im LAN, dort gibt es navigator.clipboard nicht)
+function copyText(el) {
+  el.focus(); el.select();
+  try { if (document.execCommand('copy')) return toast('Kopiert.'); } catch { /* weiter */ }
+  toast('Bitte mit Strg+C kopieren, der Text ist markiert.', true);
+}
+
+// ---- Kanäle: anlegen, importieren, teilen, entfernen ---------------------------------------------------------------------
+function addChannelDialog() {
+  const dlg = $('#dlg');
+  const free = S.cfg.channels.free;
+  let mode = 'new', keyMode = 'random';
+  const name = h('input', { type: 'text', maxlength: 11, placeholder: 'z. B. Garten', 'aria-label': 'Kanalname' });
+  const custom = h('input', { type: 'text', class: 'mono', placeholder: 'Schlüssel als Base64 (16 oder 32 Byte)', spellcheck: 'false', style: 'display:none' });
+  const up = h('input', { type: 'checkbox', role: 'switch' }), down = h('input', { type: 'checkbox', role: 'switch' });
+  const prec = h('select', { 'aria-label': 'Genauigkeit der Position' }, S.cfg.channels.precisionOptions.map((o) => h('option', { value: o.v, selected: o.v === 0 }, o.label)));
+  const url = h('textarea', { rows: 3, class: 'mono', placeholder: 'https://meshtastic.org/e/#…', spellcheck: 'false', style: 'width:100%' });
+  const chk = h('input', { type: 'checkbox' });
+  const ok = h('button', { class: 'btn primary', disabled: true }, 'Kanal anlegen');
+  const keys = [['random', 'Zufälliger Schlüssel, AES-256 (empfohlen)'], ['aes128', 'Zufälliger Schlüssel, AES-128'], ['custom', 'Eigener Schlüssel (Base64)'],
+    ['default', 'Standardschlüssel (öffentlich bekannt, jeder kann mitlesen)'], ['none', 'Kein Schlüssel (unverschlüsselt, jeder kann mitlesen)']];
+  const keyBox = h('div', { class: 'radiolist' }, keys.map(([v, t]) => h('label', {}, h('input', { type: 'radio', name: 'km', value: v, checked: v === keyMode, onchange: () => { keyMode = v; custom.style.display = v === 'custom' ? '' : 'none'; } }), h('span', {}, t))));
+  const newPane = h('div', {}, h('label', { class: 'blk' }, 'Name (bis 11 Byte)', name), h('div', { class: 'blk' }, h('div', { class: 'lbl' }, 'Schlüssel'), keyBox, custom),
+    h('div', { class: 'blk two' }, h('label', { class: 'row' }, h('span', { class: 'switch' }, up), 'An MQTT senden'), h('label', { class: 'row' }, h('span', { class: 'switch' }, down), 'Von MQTT empfangen')),
+    h('label', { class: 'blk' }, 'Genauigkeit der Position', prec));
+  const urlPane = h('div', { style: 'display:none' }, h('p', { class: 'muted small' }, 'Füge einen Meshtastic-Kanal-Link ein. Alle Kanäle daraus kommen auf freie Plätze. Region und Preset aus dem Link werden nicht übernommen.'), url);
+  const tabs = h('div', { class: 'chtabs', role: 'tablist' },
+    h('button', { type: 'button', role: 'tab', 'aria-selected': 'true', onclick: (e) => sel('new', e) }, 'Neuer Kanal'),
+    h('button', { type: 'button', role: 'tab', 'aria-selected': 'false', onclick: (e) => sel('url', e) }, 'Aus Link importieren'));
+  const sel = (m, e) => { mode = m; [...tabs.children].forEach((b) => b.setAttribute('aria-selected', String(b === e.target))); newPane.style.display = m === 'new' ? '' : 'none'; urlPane.style.display = m === 'url' ? '' : 'none'; };
+  chk.addEventListener('change', () => { ok.disabled = !chk.checked; });
+  ok.addEventListener('click', async () => {
+    const body = mode === 'url' ? { url: url.value.trim(), confirm: true } : { name: name.value, keyMode, key: custom.value, uplink: up.checked, downlink: down.checked, precision: Number(prec.value), confirm: true };
+    ok.disabled = true;
+    try {
+      const r = await api('POST', '/api/panel/channel-add', body);
+      dlg.close();
+      S.cpending = r.count > 1 ? `${r.count} Kanäle anlegen` : 'Kanal anlegen';
+      S.shareAfter = mode === 'new' ? r.indices[0] : null;
+      toast('Gesendet. Das Panel kontrolliert gleich, ob die Node den Kanal angelegt hat.');
+      drawSettings();
+    } catch (e) { toastErr(e); ok.disabled = !chk.checked; }
+  });
+  fill(dlg, h('div', { class: 'in' }, h('h2', {}, 'Kanal hinzufügen'), h('p', { class: 'muted' }, `Der Kanal bekommt Platz ${free[0]}. Noch frei: ${free.length} von ${S.cfg.channels.max - 1} Nebenplätzen (Platz 0 ist der Hauptkanal).`), tabs, newPane, urlPane,
+    h('div', { class: 'warnbox' }, 'Ein neuer Kanal verändert, auf welchen Schlüsseln die Node mithört und weiterleitet. Der Kanal-Link enthält den Schlüssel im Klartext: Wer ihn hat, kann den Kanal mitlesen.'),
+    h('label', { style: 'display:flex;gap:8px;align-items:flex-start;margin:8px 0' }, chk, h('span', {}, 'Ich habe das gelesen und will den Kanal anlegen.'))),
+  h('div', { class: 'foot' }, h('button', { class: 'btn', onclick: () => dlg.close() }, 'Abbrechen'), ok));
+  dlg.onclose = null;
+  dlg.showModal();
+  name.focus();
+}
+
+async function shareChannel(index) {
+  if (!await confirmDialog({ title: 'Link zum Teilen anzeigen?', intro: 'Der Link enthält den Schlüssel dieses Kanals im Klartext.', warn: 'Gib ihn nur an Personen weiter, die den Kanal mitlesen dürfen. Das Panel merkt sich im Änderungsprotokoll, dass der Link angezeigt wurde (ohne den Schlüssel).', needCheck: true, checkText: 'Ich habe das gelesen und will den Link anzeigen.', okText: 'Link anzeigen' })) return;
+  try {
+    const r = await api('POST', '/api/panel/channel-share', { index, confirm: true });
+    const dlg = $('#dlg');
+    const box = h('textarea', { readonly: true, rows: 4, class: 'mono urlbox', 'aria-label': 'Kanal-Link' }, r.url);
+    fill(dlg, h('div', { class: 'in' }, h('h2', {}, `Kanal ${index}: ${r.name}`), h('p', { class: 'muted' }, `Schlüssel: ${r.keyInfo}. In der Meshtastic-App unter „Kanäle“ den Link öffnen oder scannen. Der Link enthält Name, Schlüssel und die Funk-Region, aber nicht deine MQTT- und Positionseinstellungen.`), box),
+      h('div', { class: 'foot' }, h('button', { class: 'btn', onclick: () => copyText(box) }, 'Kopieren'), h('button', { class: 'btn primary', onclick: () => dlg.close() }, 'Schließen')));
+    dlg.onclose = null;
+    dlg.showModal();
+    box.select();
+  } catch (e) { toastErr(e); }
+}
+
+function tools(sec) {
+  const key = sec.key;
+  const out = [];
+  if (key.startsWith('channel.')) {
+    const idx = Number(key.slice(8));
+    out.push(h('div', { class: 'card pad tools2' }, h('h3', {}, 'Teilen und entfernen'),
+      h('p', { class: 'muted' }, 'Mit dem Link können andere den Kanal in ihrer Meshtastic-App hinzufügen.'),
+      h('div', { class: 'actions' },
+        h('button', { class: 'btn', onclick: () => shareChannel(idx) }, 'Link zum Teilen anzeigen'),
+        idx > 0 ? h('button', { class: 'btn danger', onclick: async () => {
+          if (!await confirmDialog({ title: `Kanal ${idx} entfernen?`, intro: 'Der Kanal und sein Schlüssel verschwinden von der Node. Ohne Kopie des Schlüssels oder Links lässt sich der Kanal nicht wiederherstellen.', rows: [['Kanal', null, sec.title.replace(/^Kanal \d: /, '')]], typeWord: 'ENTFERNEN', danger: true, okText: 'Kanal entfernen' })) return;
+          try { await api('POST', '/api/panel/channel-remove', { index: idx, confirm: 'danger' }); S.cpending = 'Kanal entfernen'; S.csec = 'channel.0'; toast('Gesendet. Das Panel kontrolliert gleich, ob die Node den Kanal entfernt hat.'); nav('/settings/channel.0'); drawSettings(); } catch (e) { toastErr(e); }
+        } }, 'Kanal entfernen') : null)));
+  }
+  if (key === 'config.position') {
+    const me = S.state?.me || {};
+    const lat = h('input', { type: 'text', inputmode: 'decimal', placeholder: 'Breite, z. B. 48.13743', 'aria-label': 'Breitengrad', value: me.lat ?? '' });
+    const lon = h('input', { type: 'text', inputmode: 'decimal', placeholder: 'Länge, z. B. 11.57549', 'aria-label': 'Längengrad', value: me.lon ?? '' });
+    const alt = h('input', { type: 'text', inputmode: 'numeric', placeholder: 'Höhe in m', 'aria-label': 'Höhe in Metern' });
+    const num = (el) => Number(String(el.value).replace(',', '.'));
+    out.push(h('div', { class: 'card pad tools2' }, h('h3', {}, 'Feste Position'),
+      h('p', { class: 'muted' }, `Wer die Node ohne GPS betreibt, legt hier ihren Standort fest. Die Position geht ans Netz, so genau wie es die Kanaleinstellung „Genauigkeit der Position“ erlaubt.${S.cfg.fixedPosition ? ' Aktuell ist eine feste Position gesetzt.' : ''}`),
+      h('div', { class: 'grid3' }, lat, lon, alt),
+      h('div', { class: 'actions' },
+        h('button', { class: 'btn', disabled: !S.cfg.loaded, onclick: async () => {
+          const la = num(lat), lo = num(lon), al = alt.value === '' ? 0 : num(alt);
+          if (!(la >= -90 && la <= 90 && lo >= -180 && lo <= 180) || Number.isNaN(al)) return toast('Bitte gültige Koordinaten eingeben (Dezimalgrad, Punkt oder Komma).', true);
+          if (!await confirmDialog({ title: 'Feste Position setzen?', intro: 'Die Node sendet diesen Standort ab jetzt ins Netz.', rows: [['Breite', null, String(la)], ['Länge', null, String(lo)], ['Höhe', null, `${al} m`]], warn: 'Prüfe die Genauigkeit der Position bei den Kanälen: Bei 32 Bit sehen alle deinen Standort auf wenige Meter genau.', needCheck: true, okText: 'Position setzen' })) return;
+          try { await api('POST', '/api/panel/fixed-position', { lat: la, lon: lo, alt: al, confirm: true }); toast('Gesendet. Bitte unter „Neu von der Node laden“ prüfen.'); } catch (e) { toastErr(e); }
+        } }, 'Position setzen'),
+        S.cfg.fixedPosition ? h('button', { class: 'btn', onclick: async () => {
+          if (!await confirmDialog({ title: 'Feste Position entfernen?', intro: 'Die Node nutzt danach wieder ihr GPS, falls vorhanden. Ohne GPS sendet sie keine Position.', okText: 'Entfernen' })) return;
+          try { await api('POST', '/api/panel/fixed-position', { remove: true, confirm: true }); toast('Gesendet.'); } catch (e) { toastErr(e); }
+        } }, 'Feste Position entfernen') : null)));
+  }
+  return out;
+}
+
+// =====================================================================================================================
+// Live-Meldungen
+let es = null, nodesTimer = null, stateTimer = null, convTimer = null, fullTimer = null, mapTimer = null;
+const refreshFullSoon = (num, ms = 1200) => { if (S.tab !== 'node' || S.full?.num !== num) return; clearTimeout(fullTimer); fullTimer = setTimeout(() => loadNodeFull(num).catch(() => {}), ms); };
+function connectLive() {
+  if (es) es.close();
+  es = new EventSource('/api/panel/events');
+  es.onopen = () => { S.sse = true; renderHead(); };
+  es.onerror = () => { S.sse = false; renderHead(); };
+  // Die Verbindung wurde auf eine andere Node gewechselt oder getrennt: alles neu laden
+  es.addEventListener('session', () => { es.close(); setTimeout(() => location.reload(), 1500); });
+  es.addEventListener('message', (e) => {
+    const d = JSON.parse(e.data);
+    clearTimeout(convTimer);
+    convTimer = setTimeout(async () => { try { await loadConvs(); if (S.tab === 'chat') renderConvList(); renderHead(); } catch { /* egal */ } }, 300);
+    if (S.tab === 'chat' && d.conv === S.conv) refreshThread();
+  });
+  es.addEventListener('sent', (e) => {
+    const d = JSON.parse(e.data);
+    if (S.tab === 'chat' && d.conv === S.conv) {
+      const m = S.msgs.find((x) => x.packetId === d.packetId);
+      if (m) { m.status = d.status; m.detail = d.detail; const old = document.querySelector(`[data-key="${CSS.escape(m.key)}"]`); if (old) { const nb = bubble(m); old.replaceWith(nb); } }
+    }
+    if (S.tab === 'nodes' && S.nsel) setTimeout(() => openDetail(S.nsel, true), 500);
+    if (S.tab === 'node' && S.full) refreshFullSoon(S.full.num, 800);
+  });
+  es.addEventListener('node', () => {
+    clearTimeout(nodesTimer);
+    nodesTimer = setTimeout(async () => {
+      if (S.tab === 'nodes' && Date.now() - S.nodesAt > 4000) { await loadNodes(); drawNodes(); }
+      else if (S.tab === 'node' && S.full) { await loadNodes(); drawNodeFull(); }
+      else if (S.nodes) S.nodes = null;
+    }, 2500);
+  });
+  // Neue Messwerte einer Node (Datenart wie im Verlauf) und beantwortete Anfragen
+  es.addEventListener('telemetry', (e) => {
+    const d = JSON.parse(e.data);
+    const num = Number(d.num) >>> 0;
+    answered(num, d.kind);
+    if (S.tab === 'node' && S.full?.num === num) refreshFullSoon(num);
+    if (S.chart && S.chart.num === num && S.chart.kind === d.kind && !S.chart.loading) loadChart();
+    if (d.kind === 'position' && S.tab === 'map') { clearTimeout(mapTimer); mapTimer = setTimeout(() => loadMapData(false).catch(() => {}), 2000); }
+  });
+  es.addEventListener('request', (e) => {
+    const d = JSON.parse(e.data);
+    if (d.status && d.status !== 'answered') return;
+    const num = Number(d.to) >>> 0;
+    if (answered(num, REQ2KIND[d.kind] || d.kind)) refreshPendViews(num);
+    if (S.tab === 'node' && S.full?.num === num) refreshFullSoon(num);
+  });
+  es.addEventListener('status', () => { clearTimeout(stateTimer); stateTimer = setTimeout(() => { loadState().then(() => { if (S.tab === 'status') drawStatus(); }).catch(() => {}); }, 800); });
+  es.addEventListener('config', async (e) => {
+    const d = JSON.parse(e.data);
+    if (d.event === 'verified') { S.cpending = null; toast('Bestätigt: Die Node hat die Werte übernommen.'); if (S.shareAfter != null) { const i = S.shareAfter; S.shareAfter = null; setTimeout(async () => { try { S.cfg = await api('GET', '/api/panel/config'); } catch { /* egal */ } S.csec = `channel.${i}`; if (S.tab === 'settings') nav(`/settings/channel.${i}`); if (await confirmDialog({ title: 'Kanal angelegt', intro: 'Soll der Link zum Teilen jetzt angezeigt werden? Du kannst ihn später im Kanal unter „Teilen und entfernen“ jederzeit abrufen.', okText: 'Link anzeigen' })) shareChannel(i); }, 400); } }
+    else if (d.event === 'mismatch') { S.cpending = null; toast('Die Node meldet andere Werte als gesendet. Details im Änderungsprotokoll.', true); }
+    else if (d.event === 'failed') { S.cpending = null; toast(d.detail || 'Die Node hat die Änderung abgelehnt.', true); }
+    else if (d.event === 'unverified') { S.cpending = null; toast('Keine Rückmeldung der Node zur Kontrolle. Bitte „Neu von der Node laden“ drücken.', true); }
+    if (['verified', 'mismatch', 'failed', 'unverified', 'loaded'].includes(d.event)) {
+      try { S.cfg = await api('GET', '/api/panel/config'); S.audit = await api('GET', '/api/panel/audit?limit=15'); } catch { /* egal */ }
+      if (S.tab === 'settings') drawSettings();
+    }
+  });
+}
+
+async function refreshThread() {
+  try {
+    const m = await api('GET', `/api/panel/messages?conv=${encodeURIComponent(S.conv)}`);
+    const known = new Set(S.msgs.map((x) => x.key));
+    const fresh = m.messages.filter((x) => !known.has(x.key));
+    S.msgs = m.messages.length >= S.msgs.length ? m.messages : S.msgs;
+    const keepBottom = S.atBottom;
+    renderThread();
+    if (!keepBottom && fresh.length) { S.newBelow = true; const sc = $('#scroller'); sc.append(h('button', { class: 'btn primary small newpill', onclick: () => { sc.scrollTop = sc.scrollHeight; } }, 'Neue Nachricht')); }
+    markRead();
+  } catch { /* egal */ }
+}
+
+// =====================================================================================================================
+(async function start() {
+  $('#logo').append(icon('mesh'));
+  applyTheme();
+  renderNav();
+  // Wechsel zwischen Handy- und Desktop-Breite: Chat-Ansicht (Liste/Verlauf) anpassen
+  matchMedia('(max-width: 900px)').addEventListener('change', () => { if (S.tab === 'chat') { if (!isMobile()) S.view = 'thread'; render(); } });
+  try {
+    await loadConn();
+    S.sessionNum = S.conn.state.session?.num || null;
+    if (!S.sessionNum) { renderHead(); await route(); return; }
+    await loadState();
+    await loadConvs();
+    connectLive();
+    await route();
+  } catch (e) {
+    if (e.noSession) { S.sessionNum = null; renderHead(); await route(); return; }
+    $('#main').replaceChildren(h('div', { class: 'page' }, h('div', { class: 'empty' }, h('b', {}, 'Das Panel ist gerade nicht erreichbar'), h('p', { class: 'muted' }, e.message), h('button', { class: 'btn', onclick: () => location.reload() }, icon('refresh', 'sm'), 'Neu laden'))));
+  }
+  setInterval(() => { if (!document.hidden && S.sessionNum) loadState().then(() => { if (S.tab === 'status') drawStatus(); }).catch((e) => { if (e.noSession) location.reload(); }); }, 30000);
+})();
+</script>
+</body>
+</html>
