@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/stadler0/Mesh-Control/security/advisories/new
+    about: Please report security problems privately, not as a public issue.
+  - name: Meshtastic firmware or app problem
+    url: https://github.com/meshtastic/firmware/issues
+    about: Problems with the node itself (not with Mesh Control) belong to the Meshtastic project.

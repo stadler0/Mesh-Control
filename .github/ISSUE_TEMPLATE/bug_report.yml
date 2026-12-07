@@ -1,0 +1,59 @@
+name: Bug report
+description: Something does not work as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! **Security problems:** please do not report them here, see [SECURITY.md](https://github.com/stadler0/Mesh-Control/blob/main/SECURITY.md).
+        Please remove private data (passwords, keys, IP addresses you do not want to share) from logs and screenshots.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Go to …
+        2. Click …
+        3. See …
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Mesh Control version
+      placeholder: e.g. 0.1.0 (shown in /api/health)
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: Installation
+      options:
+        - Docker (image from ghcr.io)
+        - Docker (built locally)
+        - Without Docker (Node.js)
+    validations:
+      required: true
+  - type: input
+    id: node
+    attributes:
+      label: Node hardware and firmware
+      placeholder: e.g. Heltec V3, firmware 2.8.2
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and device
+      placeholder: e.g. Firefox 140 on Windows, Safari on iPhone
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Output of `docker compose logs app --tail 100` (please remove private data).
+      render: text
