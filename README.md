@@ -1,196 +1,183 @@
 # Mesh Control
 
-Weboberfläche für **Meshtastic®-Nodes mit WLAN oder Ethernet**. Der Server hält rund um die Uhr die Verbindung zur Node
-(TCP-Schnittstelle, Port 4403), speichert alles in einer Datenbank und bietet im Browser, auch auf dem Handy:
+Self-hosted web panel for **Meshtastic® nodes with WiFi or Ethernet**. The server keeps a permanent connection to your
+node (TCP interface, port 4403), stores everything in a database and gives you, in any browser including phones:
 
-- **Nachrichten**: Kanäle und Direktnachrichten lesen und schreiben, mit Zustellstatus und Ungelesen-Zähler
-- **Nodes**: Liste mit Suche und Filtern, Vollansicht je Node mit Messwerten und Verlauf bis 120 Tage
-  (Gerät, Umwelt, Luftqualität, Energie, Statistik, Signal, Nachbarn), Anfragen, Traceroute, Favorit/Ignorieren/Stumm
-- **Karte**: Positionen aller Nodes mit Spur (OpenStreetMap)
-- **Status**: Verbindung, Funk, Sendezeit, Funkverkehr der letzten Stunde, Ereignisse
-- **Einstellungen**: alle Werte der Node (Gerät, LoRa, Kanäle, Module, Netzwerk, Sicherheit …), mit Risikostufen,
-  Bestätigung bei gefährlichen Änderungen, Kontrolle nach dem Schreiben und Änderungsprotokoll. Kanäle anlegen,
-  per Link importieren, teilen und entfernen
-- **Verbindung**: beliebig viele Nodes speichern und per Klick wechseln; jede Node hat ihre eigene Datenablage
+- **Messages**: read and write on channels and direct messages, with delivery status and unread counters
+- **Nodes**: searchable list with filters, full view per node with readings and up to 120 days of history
+  (device, environment, air quality, power, statistics, signal, neighbours), requests, traceroute, favourite/ignore/mute
+- **Map**: positions of all nodes with tracks (OpenStreetMap)
+- **Status**: connection, radio, airtime, radio traffic of the last hour, events
+- **Settings**: every node setting (device, LoRa, channels, modules, network, security …) with risk levels, confirmation
+  for dangerous changes, verification after writing and a change log. Create channels, import them from a link, share
+  and remove them
+- **Connection**: save any number of nodes and switch with one click; each node has its own data store
 
-> Inoffizielles Projekt, nicht mit dem Meshtastic-Projekt verbunden. Meshtastic® ist eine eingetragene Marke von Meshtastic LLC.
+> Unofficial project, not affiliated with the Meshtastic project. Meshtastic® is a registered trademark of Meshtastic LLC.
 
-![Nachrichten](docs/screenshots/chat.png)
+![Messages](docs/screenshots/chat.png)
 
 <table>
   <tr>
-    <td width="33%"><a href="docs/screenshots/node.png"><img src="docs/screenshots/node.png" alt="Node-Vollansicht mit Messwerten"></a><br><sub>Node mit Messwerten und Verlauf</sub></td>
-    <td width="33%"><a href="docs/screenshots/map.png"><img src="docs/screenshots/map.png" alt="Karte"></a><br><sub>Karte mit Positionen und Spuren</sub></td>
-    <td width="33%"><a href="docs/screenshots/nodes.png"><img src="docs/screenshots/nodes.png" alt="Node-Liste"></a><br><sub>Node-Liste mit Signal, Akku, Entfernung</sub></td>
+    <td width="33%"><a href="docs/screenshots/node.png"><img src="docs/screenshots/node.png" alt="Node full view with readings"></a><br><sub>Node with readings and history</sub></td>
+    <td width="33%"><a href="docs/screenshots/map.png"><img src="docs/screenshots/map.png" alt="Map"></a><br><sub>Map with positions and tracks</sub></td>
+    <td width="33%"><a href="docs/screenshots/nodes.png"><img src="docs/screenshots/nodes.png" alt="Node list"></a><br><sub>Node list with signal, battery, distance</sub></td>
   </tr>
   <tr>
-    <td><a href="docs/screenshots/settings.png"><img src="docs/screenshots/settings.png" alt="Einstellungen"></a><br><sub>Alle Einstellungen mit Risikostufen</sub></td>
-    <td><a href="docs/screenshots/status.png"><img src="docs/screenshots/status.png" alt="Status"></a><br><sub>Status: Funkverkehr, Sendezeit, Gerät</sub></td>
-    <td><a href="docs/screenshots/connection.png"><img src="docs/screenshots/connection.png" alt="Verbindung"></a><br><sub>Mehrere Nodes speichern und wechseln</sub></td>
+    <td><a href="docs/screenshots/settings.png"><img src="docs/screenshots/settings.png" alt="Settings"></a><br><sub>All settings with risk levels</sub></td>
+    <td><a href="docs/screenshots/status.png"><img src="docs/screenshots/status.png" alt="Status"></a><br><sub>Status: radio traffic, airtime, device</sub></td>
+    <td><a href="docs/screenshots/connection.png"><img src="docs/screenshots/connection.png" alt="Connection"></a><br><sub>Save and switch between nodes</sub></td>
   </tr>
 </table>
 
-<sub>Screenshots mit Demo-Daten (erfundene Nodes), Oberfläche auf Englisch.</sub>
+<sub>Screenshots with demo data (fictional nodes).</sub>
 
-## Vergleich
+## Comparison
 
-Es gibt weitere selbst gehostete Weboberflächen für Meshtastic. Kurz, worin sie sich unterscheiden
-(Stand Dezember 2026, laut deren Dokumentation; Korrekturen gern per Issue):
+There are other self-hosted web interfaces for Meshtastic. In short, how they differ
+(as of December 2026, based on their documentation; corrections welcome as an issue):
 
 | | **Mesh Control** | [MeshMonitor](https://github.com/Yeraze/meshmonitor) | [MeshDash](https://meshdash.co.uk) |
 |---|:---:|:---:|:---:|
-| Verbindung per TCP (WLAN/Ethernet) | ✅ | ✅ | ✅ |
-| Verbindung per USB/Seriell, Bluetooth | ❌ | ✅ (über Bridge) | ✅ |
-| MQTT als Quelle | ❌ | ✅ | ✅ |
-| Mehrere Nodes speichern und wechseln | ✅ | ✅ | ✅ |
-| Mehrere Nodes gleichzeitig verbunden | ❌ | ✅ | ✅ |
-| Nachrichten (Kanäle und Direktnachrichten) | ✅ | ✅ | ✅ |
-| Karte mit Spuren | ✅ | ✅ | ✅ |
-| Verlauf der Messwerte | bis 120 Tage | bis 7 Tage | bis 30 Tage |
-| Messwerte von anderen Nodes anfragen (Telemetrie, Position, Node-Info …) | ✅ | ❓ | ❓ |
+| Connection via TCP (WiFi/Ethernet) | ✅ | ✅ | ✅ |
+| Connection via USB/serial, Bluetooth | ❌ | ✅ (via bridge) | ✅ |
+| MQTT as a source | ❌ | ✅ | ✅ |
+| Save and switch between multiple nodes | ✅ | ✅ | ✅ |
+| Multiple nodes connected at the same time | ❌ | ✅ | ✅ |
+| Messages (channels and direct messages) | ✅ | ✅ | ✅ |
+| Map with tracks | ✅ | ✅ | ✅ |
+| Telemetry history | up to 120 days | up to 7 days | up to 30 days |
+| Request data from other nodes (telemetry, position, node info …) | ✅ | ❓ | ❓ |
 | Traceroute | ✅ | ✅ | ✅ |
-| Einstellungen der Node bearbeiten | ✅ alle Felder | ✅ | ✅ |
-| Risikostufen und Bestätigung bei gefährlichen Einstellungen | ✅ | ❓ | ❓ |
-| Kontrolle nach dem Schreiben (liest die Node neu ein und vergleicht) | ✅ | ❓ | ❓ |
-| Kanäle anlegen, per Link importieren und teilen | ✅ | teilweise | ❓ |
-| Anmeldung | Passwort | Konten, SSO, MFA, Rollen | Passwort |
-| Handy-App gleichzeitig verbinden (TCP-Weiterleitung) | ❌ | ✅ | ❌ |
-| Für Handy-Bildschirme | ✅ | ✅ (PWA) | ❓ |
-| Sprachen | Englisch, Deutsch | mehrere | ❓ |
-| Docker-Image (amd64 und arm64) | ✅ | ✅ | ✅ |
-| Datenbank | PostgreSQL | SQLite, PostgreSQL, MySQL | SQLite |
-| Lizenz | PolyForm Noncommercial | BSD-3-Clause | GPL-3.0 |
+| Edit node settings | ✅ all fields | ✅ | ✅ |
+| Risk levels and confirmation for dangerous settings | ✅ | ❓ | ❓ |
+| Verification after writing (re-reads the node and compares) | ✅ | ❓ | ❓ |
+| Create channels, import from link, share | ✅ | partly | ❓ |
+| Sign-in | password | accounts, SSO, MFA, roles | password |
+| Phone app connected at the same time (TCP relay) | ❌ | ✅ | ❌ |
+| Mobile-friendly | ✅ | ✅ (PWA) | ❓ |
+| Languages | English, German | several | ❓ |
+| Docker image (amd64 and arm64) | ✅ | ✅ | ✅ |
+| Database | PostgreSQL | SQLite, PostgreSQL, MySQL | SQLite |
+| License | PolyForm Noncommercial | BSD-3-Clause | GPL-3.0 |
 
-✅ ja · ❌ nein · ❓ in der Dokumentation nicht gefunden
+✅ yes · ❌ no · ❓ not found in their documentation
 
-**Kurz gesagt:** Mesh Control ist auf eine Sache spezialisiert: **eine WLAN-Node vollständig und sicher aus dem
-Browser zu verwalten**, mit langem Verlauf, allen Einstellungen und einer Kontrolle jeder Änderung. Wer viele
-Verbindungsarten, MQTT, mehrere Benutzer oder Automatisierungen braucht, ist mit MeshMonitor oder MeshDash besser bedient.
+**In short:** Mesh Control focuses on one thing: **managing a WiFi node completely and safely from the browser**, with
+long history, every setting and a verification of each change. If you need many connection types, MQTT, multiple users
+or automation, MeshMonitor or MeshDash will suit you better.
 
-## Schnellstart (Docker)
+## Quick start (Docker)
 
 ```bash
 git clone https://github.com/stadler0/Mesh-Control.git
 cd Mesh-Control
-cp .env.example .env        # POSTGRES_PASSWORD eintragen
+cp .env.example .env        # set POSTGRES_PASSWORD
 docker compose up -d
 ```
 
-Docker lädt das fertige Image `ghcr.io/stadler0/mesh-control` (für amd64 und arm64, also auch Raspberry Pi 4/5).
-Update: `docker compose pull && docker compose up -d`. Selbst bauen statt laden: `docker compose up -d --build`.
+Docker pulls the ready-made image `ghcr.io/stadler0/mesh-control` (amd64 and arm64, so Raspberry Pi 4/5 works too).
+Update: `docker compose pull && docker compose up -d`. Build it yourself instead: `docker compose up -d --build`.
 
-Dann `http://<IP des Rechners>:8080` öffnen. Die Einrichtung führt durch drei Schritte: **Sprache** (Englisch oder
-Deutsch), **Passwort**, **Node verbinden** (IP-Adresse eintragen oder im Netzwerk suchen). Die IP steht in der
-Meshtastic-App (Einstellungen > Netzwerk) oder im Router. Sprache und Nodes lassen sich später unter **Verbindung** ändern.
+Then open `http://<host>:8080`. A setup dialog guides you through three steps: **language** (English or German),
+**password**, **connect node** (enter the IP address or search the network). The node's IP is shown in the Meshtastic
+app (Settings > Network) or in your router. Language and nodes can be changed later under **Connection**.
 
-Voraussetzung an der Node: WLAN (oder Ethernet) ist eingerichtet. Die TCP-Schnittstelle auf Port 4403 ist bei WLAN-Nodes
-mit der normalen Firmware immer an.
+Requirement on the node: WiFi (or Ethernet) is set up. The TCP interface on port 4403 is always on for WiFi nodes
+running the standard firmware.
 
-### Wichtig: nur ein TCP-Client je Node
+### Important: only one TCP client per node
 
-Die Firmware nimmt per TCP nur **eine** Verbindung an. Verbindet sich die Meshtastic-App per WLAN, wird Mesh Control
-getrennt (und umgekehrt). Nutze die App parallel per **Bluetooth oder USB**, oder trenne Mesh Control kurz unter
-**Verbindung > Trennen**.
+The firmware accepts only **one** TCP connection. If the Meshtastic app connects via WiFi, Mesh Control is disconnected
+(and vice versa). Use the app via **Bluetooth or USB** in parallel, or disconnect Mesh Control briefly under
+**Connection > Disconnect**.
 
-## Einstellungen (`.env`)
+## Configuration (`.env`)
 
-| Variable | Standard | Bedeutung |
+| Variable | Default | Meaning |
 |---|---|---|
-| `POSTGRES_PASSWORD` | – | Passwort der Datenbank (Pflicht) |
-| `PORT` | `8080` | Port der Oberfläche |
-| `MC_VERSION` | `latest` | Version des Images, z. B. `0.1.0` |
-| `ADMIN_PASSWORD` | – | Passwort der Oberfläche vorgeben (sonst beim ersten Aufruf festlegen) |
-| `NODE_HOST` | – | Node beim Start verbinden (sonst in der Oberfläche) |
-| `AUTH` | `true` | Anmeldung verlangen |
-| `LAN_ONLY` | `true` | nur Anfragen aus privaten Netzen annehmen |
-| `TRUST_PROXY` | `false` | hinter einem Reverse-Proxy: `X-Forwarded-For`/`-Proto` auswerten |
-| `ENV_POLL_SECS` | `0` | Umweltwerte der eigenen Node alle N Sekunden lokal abfragen (ohne Funk) |
+| `POSTGRES_PASSWORD` | – | Database password (required) |
+| `PORT` | `8080` | Port of the web UI |
+| `MC_VERSION` | `latest` | Image version, e.g. `0.1.0` |
+| `ADMIN_PASSWORD` | – | Preset the UI password (otherwise set it on first visit) |
+| `NODE_HOST` | – | Connect this node on start (otherwise add it in the UI) |
+| `AUTH` | `true` | Require sign-in |
+| `LAN_ONLY` | `true` | Accept requests from private networks only |
+| `TRUST_PROXY` | `false` | Behind a reverse proxy: use `X-Forwarded-For`/`-Proto` |
+| `ENV_POLL_SECS` | `0` | Query the own node's environment readings locally every N seconds (no radio) |
 
-**Automatische Suche im LAN** (mDNS, `_meshtastic._tcp`): klappt nur, wenn der Container das Netz des Rechners sieht
-(`network_mode: host`, Hinweise in `docker-compose.yml`). Ohne das trägt man die IP von Hand ein.
+**Network search** (mDNS, `_meshtastic._tcp`) only works if the container sees the host network
+(`network_mode: host`, see the notes in `docker-compose.yml`). Otherwise enter the IP by hand.
 
-## Sicherheit
+## Security
 
-- Wer angemeldet ist, kann die Node **vollständig** steuern, auch WLAN-, Sicherheits- und LoRa-Einstellungen. Falsche
-  Werte können die Node unerreichbar machen; der Rückweg geht dann nur per USB oder Bluetooth mit der App.
-  Gefährliche Felder verlangen deshalb ein getipptes Bestätigungswort.
-- Standard ist **Anmeldung an** und **nur LAN**. Für Zugriff von unterwegs besser VPN (z. B. WireGuard) als den Port
-  freizugeben. Hinter einem Reverse-Proxy mit HTTPS: `TRUST_PROXY=true` und, falls von außen erreichbar, `LAN_ONLY=false`.
-- Schlüssel und Passwörter der Node (Kanal-PSK, WLAN-Passwort, private Schlüssel) zeigt die Oberfläche nie an
-  und sie landen nie in der Datenbank.
-- Das Passwort der Oberfläche wird als scrypt-Hash gespeichert, Sitzungen nur als SHA-256-Hash des Cookies.
+- Anyone signed in can **fully** control the node, including WiFi, security and LoRa settings. Wrong values can make the
+  node unreachable; recovery then only works via USB or Bluetooth with the app. Dangerous fields therefore require a
+  typed confirmation word.
+- Defaults are **sign-in on** and **LAN only**. For remote access a VPN (e.g. WireGuard) is better than opening the port.
+  Behind a reverse proxy with HTTPS: `TRUST_PROXY=true` and, if reachable from outside, `LAN_ONLY=false`.
+- Node keys and passwords (channel PSK, WiFi password, private keys) are never shown in the UI and never stored in the
+  database.
+- The UI password is stored as a scrypt hash, sessions only as a SHA-256 hash of the cookie.
 
-## Ohne Docker
+Please report vulnerabilities privately, see [SECURITY.md](SECURITY.md).
 
-Node.js ≥ 20 und PostgreSQL ≥ 14 (Datenbank mit UTF-8):
+## Without Docker
+
+Node.js ≥ 20 and PostgreSQL ≥ 14 (database with UTF-8 encoding):
 
 ```bash
 cd app && npm install --omit=dev
-npm run protos     # lädt die Meshtastic-Protobufs und erzeugt mesh.json
+npm run protos     # downloads the Meshtastic protobufs and generates mesh.json
 DATABASE_URL=postgres://user:pass@localhost:5432/meshcontrol node server.js
 ```
 
-## Aufbau
+## Architecture
 
 ```
-Browser ──HTTP/SSE──> app (Node.js) ──TCP 4403──> Meshtastic-Node
+Browser ──HTTP/SSE──> app (Node.js) ──TCP 4403──> Meshtastic node
                         │
-                        └── PostgreSQL: Schema "public" (Verbindungen, Anmeldung)
-                                        Schema "node_<id>" je Node (Pakete, Nodes, Telemetrie, Positionen, Konfiguration)
+                        └── PostgreSQL: schema "public" (connections, sign-in)
+                                        schema "node_<id>" per node (packets, nodes, telemetry, positions, config)
 ```
 
-| Datei | Aufgabe |
+| File | Purpose |
 |---|---|
-| `app/server.js` | HTTP, Anmeldung, Routen |
-| `app/manager.js` | gespeicherte Verbindungen, Wechsel zwischen Nodes |
-| `app/connection.js` | TCP-Verbindung zur Node (Rahmung, Heartbeat, Neuverbinden) |
-| `app/session.js` | Datenablage je Node (eigenes Postgres-Schema) |
-| `app/store.js` | Speichern von Paketen, Nodes, Telemetrie, Konfiguration |
-| `app/core.js` | Dekodieren der Meshtastic-Protobufs, Pakete bauen |
-| `app/panel.js`, `app/panel-settings.js` | API des Panels, Einstellungen aus der Protobuf-Definition |
-| `app/web/panel.html` | Oberfläche (eine Datei, Vanilla-JS) |
-| `app/web/i18n.js`, `app/web/i18n-en.js` | Übersetzung (Quelltexte Deutsch, Englisch per Wörterbuch) |
-| `app/tools/fetch-protos.sh` | lädt die Meshtastic-Protobufs und erzeugt `app/mesh.json` (nicht im Repo) |
+| `app/server.js` | HTTP, sign-in, routes |
+| `app/manager.js` | saved connections, switching between nodes |
+| `app/connection.js` | TCP connection to the node (framing, heartbeat, reconnect) |
+| `app/session.js` | data store per node (own Postgres schema) |
+| `app/store.js` | storing packets, nodes, telemetry, configuration |
+| `app/core.js` | decoding Meshtastic protobufs, building packets |
+| `app/panel.js`, `app/panel-settings.js` | panel API, settings generated from the protobuf definition |
+| `app/web/panel.html` | web UI (single file, vanilla JS) |
+| `app/web/i18n.js`, `app/web/i18n-en.js` | translation (German source texts, English via dictionary) |
+| `app/tools/fetch-protos.sh` | downloads the Meshtastic protobufs and generates `app/mesh.json` (not in the repo) |
 
 ## Tests
 
-Gegen eine **leere Test-Datenbank** (nie die echte):
+Against an **empty test database** (never your real one):
 
 ```bash
 cd app && npm install && cd ..
 DATABASE_URL=postgres://user:pass@localhost:5432/meshcontrol_test bash test/run.sh
 ```
 
-Startet eine simulierte Node (`test/mock-node.js`) und den Server und prüft Einstellungen (117 Prüfungen) und
-Panel (214 Prüfungen: Senden, Anfragen, Einstellungen schreiben und kontrollieren, Kanäle, Karte, Verlauf, Zugriffsschutz).
+Starts a simulated node (`test/mock-node.js`) and the server and checks the settings (117 checks) and the panel
+(214 checks: sending, requests, writing and verifying settings, channels, map, history, access control).
+Contributions are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## Lizenz
+## License
 
-[PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0/), siehe `LICENSE`.
+[PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0/), see `LICENSE`.
 
-- **Erlaubt:** nutzen, verändern und weitergeben für nicht-kommerzielle Zwecke (privat, Hobby, Lernen, Forschung,
-  gemeinnützige Organisationen).
-- **Nicht erlaubt:** jede kommerzielle Nutzung, also damit Geld verdienen (z. B. als bezahlter Dienst, im Produkt
-  oder als Auftragsarbeit). Für eine kommerzielle Lizenz bitte über GitHub anfragen.
-- **Quellenangabe Pflicht:** Wer den Code oder Teile davon weitergibt (auch verändert), muss die Zeilen
-  `Required Notice:` aus `LICENSE` mitgeben, also Stadler0 und dieses Repo als Quelle nennen.
+- **Allowed:** use, modify and share for noncommercial purposes (personal, hobby, learning, research, charitable
+  organisations).
+- **Not allowed:** any commercial use, i.e. making money with it (for example as a paid service, in a product or as
+  contract work). For a commercial license, please ask via GitHub.
+- **Attribution required:** anyone passing on the code or parts of it (also modified) must include the
+  `Required Notice:` lines from `LICENSE`, i.e. credit Stadler0 and this repository.
 
-Die **Meshtastic-Protobufs** sind nicht Teil dieses Repos. Sie gehören dem Meshtastic-Projekt, stehen unter GPL-3.0
-und werden beim Bauen von https://github.com/meshtastic/protobufs geladen. Verwendete Bibliotheken: Leaflet (BSD-2),
+The **Meshtastic protobufs** are not part of this repository. They belong to the Meshtastic project, are licensed under
+GPL-3.0 and are downloaded from https://github.com/meshtastic/protobufs at build time. Libraries used: Leaflet (BSD-2),
 protobufjs (BSD-3), pg (MIT), multicast-dns (MIT).
-
----
-
-### English (short)
-
-Self-hosted web panel for Meshtastic nodes with WiFi/Ethernet. Keeps a permanent TCP connection (port 4403),
-stores everything in PostgreSQL and gives you chat, node list with telemetry history, map, status and **every**
-device setting in the browser. Switch between any number of saved nodes. `cp .env.example .env`, set
-`POSTGRES_PASSWORD`, `docker compose up -d`, open `http://<host>:8080`, set a password, add your node's IP.
-Note: the firmware accepts only one TCP client, so use the phone app via Bluetooth/USB in parallel.
-On first start a setup dialog asks for the language (English or German), a password and your node's address.
-Screenshots and a comparison with MeshMonitor and MeshDash are at the top of this page.
-
-**License:** PolyForm Noncommercial 1.0.0. Personal and other noncommercial use and modification are allowed;
-commercial use is not. Anyone passing the code on must keep the `Required Notice:` lines (credit to Stadler0 and
-this repository). Meshtastic protobufs (GPL-3.0) are not included; they are downloaded at build time.
