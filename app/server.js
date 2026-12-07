@@ -100,6 +100,12 @@ function checkPassword(pw, stored) {
   return crypto.timingSafeEqual(want, got);
 }
 const pwOk = (pw) => typeof pw === 'string' && pw.length >= 8 && pw.length <= 200;
+async function getLang() { return (await adminPool.query("SELECT value FROM app_settings WHERE key = 'lang'")).rows[0]?.value || 'en'; }
+async function setLang(v) {
+  const lang = v === 'de' ? 'de' : 'en';
+  await adminPool.query("INSERT INTO app_settings (key, value) VALUES ('lang', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", [lang]);
+  return lang;
+}
 async function hasPassword() { return !!(await adminPool.query('SELECT 1 FROM app_auth WHERE id = 1')).rows[0]; }
 
 function cookieOf(req, name) {
@@ -138,7 +144,7 @@ const noteFail = (ip) => { fails.set(ip, [...(fails.get(ip) || []), Date.now()])
 setInterval(() => { const now = Date.now(); for (const [ip, l] of fails) if (!l.some((t) => now - t < 15 * 60000)) fails.delete(ip); }, 600000).unref();
 
 async function authRoute(req, res, p) {
-  if (p === '/api/auth/status') return send(res, 200, { auth: AUTH, setup: AUTH && !(await hasPassword()), loggedIn: await loggedIn(req) });
+  if (p === '/api/auth/status') return send(res, 200, { auth: AUTH, setup: AUTH && !(await hasPassword()), loggedIn: await loggedIn(req), lang: await getLang() });
   if (req.method !== 'POST') return send(res, 405, { error: 'Nicht erlaubt' });
   const ip = clientIp(req);
   if (p === '/api/auth/logout') {
@@ -152,6 +158,7 @@ async function authRoute(req, res, p) {
     if (await hasPassword()) return send(res, 409, { error: 'Es ist bereits ein Passwort festgelegt.' });
     if (!pwOk(d.password)) return send(res, 400, { error: 'Das Passwort braucht mindestens 8 Zeichen.' });
     await adminPool.query('INSERT INTO app_auth (id, pw_hash) VALUES (1, $1) ON CONFLICT (id) DO NOTHING', [hashPassword(d.password)]);
+    if (d.lang) await setLang(d.lang);
     log(`Passwort festgelegt (von ${ip})`);
     return send(res, 200, { ok: true }, undefined, { 'Set-Cookie': await newSession(req) });
   }
@@ -220,6 +227,8 @@ async function route(req, res) {
   if (p === '/' || p === '') return redirect(res, '/panel');
   if (p === '/login' || p === '/login/') return send(res, 200, page('login.html'), 'text/html; charset=utf-8');
   if (p === '/favicon.ico') return send(res, 404, '', 'text/plain');
+  // Übersetzung (ohne Anmeldung, auch für die Login-Seite)
+  if (p === '/static/i18n.js' || p === '/static/i18n-en.js') return send(res, 200, page(p.slice(8)), 'text/javascript; charset=utf-8', { 'Cache-Control': 'no-cache' });
   if (p.startsWith('/api/auth/')) {
     if (req.method !== 'GET' && req.headers['x-panel-ui'] !== '1') return send(res, 403, { error: 'Anfrage nicht zulässig' });
     return authRoute(req, res, p);
@@ -238,6 +247,7 @@ async function route(req, res) {
   if (req.method !== 'GET' && req.headers['x-panel-ui'] !== '1') return send(res, 403, { error: 'Anfrage nicht zulässig' });
 
   if (p.startsWith('/api/connections') || p === '/api/discover') return connectionsRoute(req, res, p, url);
+  if (p === '/api/settings/lang' && req.method === 'POST') return send(res, 200, { lang: await setLang((await readJson(req, 1024)).lang) });
   if (p.startsWith('/api/panel/')) {
     const panel = manager.panel();
     if (!panel) {

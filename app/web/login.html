@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark light">
 <title>Anmelden · Mesh Control</title>
+<script src="/static/i18n.js"></script>
+<script src="/static/i18n-en.js"></script>
 <style>
   :root { --bg: #1b1c25; --card: #242633; --text: #e8e9ef; --muted: #9a9db0; --line: #353849; --accent: #67EA94; --accent-ink: #0f2a19; --bad: #ff7a7a; }
   @media (prefers-color-scheme: light) { :root { --bg: #eef0f4; --card: #fff; --text: #1b1c25; --muted: #5d6072; --line: #d9dce5; --accent: #1f9d55; --accent-ink: #fff; --bad: #c62828; } }
@@ -22,13 +24,22 @@
   button:disabled { opacity: .6; cursor: wait; }
   .err { color: var(--bad); min-height: 20px; margin-top: 10px; font-size: 14px; }
   .hint { font-size: 13px; color: var(--muted); margin-top: 14px; }
+  .langs { display: grid; gap: 10px; margin-top: 8px; }
+  .langs button { margin-top: 0; background: var(--bg); color: var(--text); border: 1px solid var(--line); }
+  .langs button.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  .step { font-size: 12.5px; color: var(--muted); }
 </style>
 </head>
 <body>
 <main class="card">
   <h1><span class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18L9.5 6 15 18M9 18l5.5-12L20 18"/></svg></span>Mesh Control</h1>
   <p id="intro">Anmelden</p>
+  <div id="lang" hidden>
+    <div class="step" id="step1"></div>
+    <div class="langs" translate="no"><button type="button" data-l="en">English</button><button type="button" data-l="de">Deutsch</button></div>
+  </div>
   <form id="f" autocomplete="on">
+    <div class="step" id="step2" hidden></div>
     <label for="pw">Passwort</label>
     <input id="pw" type="password" autocomplete="current-password" required minlength="8" maxlength="200">
     <div id="rep" hidden>
@@ -54,15 +65,34 @@ async function post(path, body) {
   const st = await fetch('/api/auth/status', { cache: 'no-store' }).then((r) => r.json()).catch(() => null);
   if (st && (st.loggedIn || !st.auth)) { location.replace('/panel'); return; }
   setup = !!st?.setup;
+  // Sprache: beim ersten Start Englisch (oder die schon gewählte), sonst die gespeicherte Einstellung
+  I18N.set(setup ? (localStorage.getItem('mc.lang') || 'en') : (st?.lang || 'en'));
+  I18N.observe();
   if (setup) {
-    $('#intro').textContent = 'Erster Start: Lege ein Passwort für diese Oberfläche fest (mindestens 8 Zeichen).';
-    $('#rep').hidden = false; $('#pw2').required = true;
-    $('#pw').autocomplete = 'new-password';
-    $('#go').textContent = 'Passwort festlegen';
-    $('#hint').textContent = 'Wer das Passwort kennt, kann die Node vollständig steuern, auch gefährliche Einstellungen ändern.';
+    // Ersteinrichtung: 1. Sprache, 2. Passwort (danach im Panel: Node verbinden)
+    $('#intro').textContent = 'Erster Start';
+    $('#lang').hidden = false; $('#f').hidden = true;
+    for (const b of document.querySelectorAll('.langs button')) {
+      b.classList.toggle('on', b.dataset.l === I18N.lang);
+      b.addEventListener('click', () => {
+        if (b.dataset.l !== I18N.lang) { I18N.set(b.dataset.l); location.reload(); return; }
+        showPassword();
+      });
+    }
+    return;
   }
   $('#pw').focus();
 })();
+function showPassword() {
+  $('#lang').hidden = true; $('#f').hidden = false;
+
+  $('#intro').textContent = 'Lege ein Passwort für diese Oberfläche fest (mindestens 8 Zeichen).';
+  $('#rep').hidden = false; $('#pw2').required = true;
+  $('#pw').autocomplete = 'new-password';
+  $('#go').textContent = 'Passwort festlegen';
+  $('#hint').textContent = 'Wer das Passwort kennt, kann die Node vollständig steuern, auch gefährliche Einstellungen ändern.';
+  $('#pw').focus();
+}
 $('#f').addEventListener('submit', async (e) => {
   e.preventDefault();
   $('#err').textContent = '';
@@ -70,10 +100,11 @@ $('#f').addEventListener('submit', async (e) => {
   if (setup && pw !== $('#pw2').value) { $('#err').textContent = 'Die Passwörter stimmen nicht überein.'; return; }
   $('#go').disabled = true;
   try {
-    await post(setup ? '/api/auth/setup' : '/api/auth/login', { password: pw });
+    await post(setup ? '/api/auth/setup' : '/api/auth/login', setup ? { password: pw, lang: I18N.lang } : { password: pw });
+    if (setup) sessionStorage.setItem('mc.wiz', '2');
     location.replace('/panel');
   } catch (x) {
-    $('#err').textContent = x.message;
+    $('#err').textContent = I18N.t(x.message);
     $('#go').disabled = false;
   }
 });

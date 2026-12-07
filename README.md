@@ -24,8 +24,9 @@ cp .env.example .env        # POSTGRES_PASSWORD eintragen
 docker compose up -d
 ```
 
-Dann `http://<IP des Rechners>:8080` öffnen, ein Passwort festlegen und unter **Verbindung** die IP-Adresse der Node
-eintragen. Die IP steht in der Meshtastic-App (Einstellungen > Netzwerk) oder im Router.
+Dann `http://<IP des Rechners>:8080` öffnen. Die Einrichtung führt durch drei Schritte: **Sprache** (Englisch oder
+Deutsch), **Passwort**, **Node verbinden** (IP-Adresse eintragen oder im Netzwerk suchen). Die IP steht in der
+Meshtastic-App (Einstellungen > Netzwerk) oder im Router. Sprache und Nodes lassen sich später unter **Verbindung** ändern.
 
 Voraussetzung an der Node: WLAN (oder Ethernet) ist eingerichtet. Die TCP-Schnittstelle auf Port 4403 ist bei WLAN-Nodes
 mit der normalen Firmware immer an.
@@ -92,6 +93,7 @@ Browser ──HTTP/SSE──> app (Node.js) ──TCP 4403──> Meshtastic-Nod
 | `app/core.js` | Dekodieren der Meshtastic-Protobufs, Pakete bauen |
 | `app/panel.js`, `app/panel-settings.js` | API des Panels, Einstellungen aus der Protobuf-Definition |
 | `app/web/panel.html` | Oberfläche (eine Datei, Vanilla-JS) |
+| `app/web/i18n.js`, `app/web/i18n-en.js` | Übersetzung (Quelltexte Deutsch, Englisch per Wörterbuch) |
 | `app/tools/fetch-protos.sh` | lädt die Meshtastic-Protobufs und erzeugt `app/mesh.json` (nicht im Repo) |
 
 ## Tests
@@ -130,7 +132,7 @@ stores everything in PostgreSQL and gives you chat, node list with telemetry his
 device setting in the browser. Switch between any number of saved nodes. `cp .env.example .env`, set
 `POSTGRES_PASSWORD`, `docker compose up -d`, open `http://<host>:8080`, set a password, add your node's IP.
 Note: the firmware accepts only one TCP client, so use the phone app via Bluetooth/USB in parallel.
-The UI is currently German; an English translation is planned.
+On first start a setup dialog asks for the language (English or German), a password and your node's address.
 
 **License:** PolyForm Noncommercial 1.0.0. Personal and other noncommercial use and modification are allowed;
 commercial use is not. Anyone passing the code on must keep the `Required Notice:` lines (credit to Stadler0 and

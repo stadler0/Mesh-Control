@@ -6,6 +6,8 @@
 <meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#1b1c25">
 <title>Panel</title>
+<script src="/static/i18n.js"></script>
+<script src="/static/i18n-en.js"></script>
 <style>
   /* ---------- Farben: Dunkel ist Standard, Akzent im Meshtastic-Grün ---------- */
   :root {
@@ -496,6 +498,7 @@
 <div id="toasts" role="status" aria-live="polite"></div>
 <dialog id="dlg"></dialog>
 <dialog id="chartdlg" class="big"></dialog>
+<dialog id="wiz"></dialog>
 
 <script>
 'use strict';
@@ -577,24 +580,26 @@ function icon(name, cls = '') {
 const PRESET = { LONG_FAST: 'LongFast', LONG_SLOW: 'LongSlow', VERY_LONG_SLOW: 'VeryLongSlow', MEDIUM_SLOW: 'MediumSlow', MEDIUM_FAST: 'MediumFast', SHORT_SLOW: 'ShortSlow', SHORT_FAST: 'ShortFast', LONG_MODERATE: 'LongModerate', SHORT_TURBO: 'ShortTurbo', LONG_TURBO: 'LongTurbo' };
 const REGION = (r) => (r ? r.replace('_', ' ') : '–');
 const BROADCAST = 4294967295;
-const fmtN = (x, d = 1) => (x == null || Number.isNaN(Number(x)) ? '–' : Number(x).toFixed(d).replace('.', ','));
+const LOC = () => I18N.locale();
+const DEC = () => (I18N.lang === 'de' ? ',' : '.');
+const fmtN = (x, d = 1) => (x == null || Number.isNaN(Number(x)) ? '–' : Number(x).toFixed(d).replace('.', DEC()));
 const toMs = (v) => (v == null ? 0 : typeof v === 'number' ? v : new Date(v).getTime());
-const time = (d) => new Date(d).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-const dayKey = (d) => new Date(d).toLocaleDateString('de-DE');
-const dateTime = (d) => new Date(d).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' });
+const time = (d) => new Date(d).toLocaleTimeString(LOC(), { hour: '2-digit', minute: '2-digit' });
+const dayKey = (d) => new Date(d).toLocaleDateString(LOC());
+const dateTime = (d) => new Date(d).toLocaleString(LOC(), { dateStyle: 'short', timeStyle: 'short' });
 function whenShort(d) {
   const t = new Date(d), n = new Date(), y = new Date(n);
   y.setDate(n.getDate() - 1);
   if (t.toDateString() === n.toDateString()) return time(d);
   if (t.toDateString() === y.toDateString()) return 'Gestern';
-  return t.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' });
+  return t.toLocaleDateString(LOC(), { day: '2-digit', month: '2-digit' });
 }
 function dayLabel(d) {
   const t = new Date(d), n = new Date();
   const y = new Date(n); y.setDate(n.getDate() - 1);
   if (t.toDateString() === n.toDateString()) return 'Heute';
   if (t.toDateString() === y.toDateString()) return 'Gestern';
-  return t.toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' });
+  return t.toLocaleDateString(LOC(), { weekday: 'short', day: 'numeric', month: 'short' });
 }
 function ago(d) {
   if (!d) return 'nie';
@@ -605,10 +610,10 @@ function ago(d) {
   return `vor ${Math.floor(s / 86400)} Tg.`;
 }
 // Relative Zeiten aktualisieren sich selbst (Element mit data-ago)
-const agoEl = (d, tag = 'span', cls) => h(tag, { 'data-ago': d ? toMs(d) : '', class: cls, title: d ? new Date(toMs(d)).toLocaleString('de-DE') : null }, ago(d));
+const agoEl = (d, tag = 'span', cls) => h(tag, { 'data-ago': d ? toMs(d) : '', class: cls, title: d ? new Date(toMs(d)).toLocaleString(LOC()) : null }, ago(d));
 setInterval(() => { for (const el of document.querySelectorAll('[data-ago]')) { const v = Number(el.dataset.ago); el.textContent = ago(v || null); } }, 30000);
 const dur = (s) => { s = Math.round(s); if (s < 60) return `${s} s`; if (s < 3600) return `${Math.floor(s / 60)} Min.`; if (s < 86400) return `${Math.floor(s / 3600)} Std. ${Math.floor((s % 3600) / 60)} Min.`; return `${Math.floor(s / 86400)} Tg. ${Math.floor((s % 86400) / 3600)} Std.`; };
-const dist = (m) => (m == null ? '–' : m < 1000 ? `${m} m` : m < 10000 ? `${(m / 1000).toFixed(2).replace('.', ',')} km` : `${Math.round(m / 1000)} km`);
+const dist = (m) => (m == null ? '–' : m < 1000 ? `${m} m` : m < 10000 ? `${(m / 1000).toFixed(2).replace('.', DEC())} km` : `${Math.round(m / 1000)} km`);
 const compass = (b) => ['N', 'NO', 'O', 'SO', 'S', 'SW', 'W', 'NW'][Math.round(b / 45) % 8];
 const hopsText = (n) => (n == null ? 'Weg unbekannt' : n === 0 ? 'direkt' : n === 1 ? '1 Hop' : `${n} Hops`);
 const nodeName = (n) => n.long_name || n.short_name || n.node_id || `!${(n.num >>> 0).toString(16).padStart(8, '0')}`;
@@ -918,7 +923,7 @@ function renderConvList() {
   },
   c.kind === 'channel' ? h('span', { class: 'avatar ch', 'aria-hidden': 'true' }, '#') : avatar(c.num, c.short),
   h('span', { class: 't' }, c.title), h('span', { class: 'when' }, c.last ? whenShort(c.last) : ''),
-  h('span', { class: 'pre' }, c.last ? `${c.fromMe ? 'Du: ' : ''}${c.text}` : (c.kind === 'channel' ? 'Noch keine Nachrichten' : '')),
+  h('span', { class: 'pre' }, c.last ? [c.fromMe ? 'Du: ' : null, h('span', { translate: 'no' }, c.text)] : (c.kind === 'channel' ? 'Noch keine Nachrichten' : '')),
   c.unread ? h('span', { class: 'badge' }, c.unread) : null);
   const ch = S.convs.conversations.filter((c) => c.kind === 'channel'), dm = S.convs.conversations.filter((c) => c.kind === 'dm');
   fill(el,
@@ -985,7 +990,7 @@ function bubble(m) {
   }
   return h('div', { class: 'msg ' + (out ? 'out' : 'in') + (failed ? ' fail' : ''), 'data-key': m.key },
     !out && S.conv.startsWith('ch:') ? h('div', { class: 'who' }, m.fromName) : null,
-    h('div', { class: 'text' }, m.text), h('div', { class: 'meta' }, meta));
+    h('div', { class: 'text', translate: 'no' }, m.text), h('div', { class: 'meta' }, meta));
 }
 
 function renderThread() {
@@ -1230,7 +1235,7 @@ async function openDetail(num, refresh) {
       node.self ? h('p', { class: 'muted', style: 'margin-top:4px' }, 'Das ist die Node, an der dieses Panel hängt. Ihre Einstellungen findest du unter „Einstellungen“. Alle Messwerte mit Verlauf zeigt die Vollansicht.') : null,
       !node.self ? flagToggles(num, node) : null,
       h('dl', { class: 'kv' },
-        h('dt', {}, 'Zuletzt gehört'), h('dd', {}, `${ago(n.last_heard)}${n.last_heard ? ` (${new Date(n.last_heard).toLocaleString('de-DE')})` : ''}`),
+        h('dt', {}, 'Zuletzt gehört'), h('dd', {}, `${ago(n.last_heard)}${n.last_heard ? ` (${new Date(n.last_heard).toLocaleString(LOC())})` : ''}`),
         h('dt', {}, 'Weg'), h('dd', {}, node.self ? 'diese Node' : n.via_mqtt ? 'über MQTT' : hopsText(n.hops_away)),
         h('dt', {}, 'Signal (letztes)'), h('dd', {}, n.last_snr == null ? '–' : `${fmtN(n.last_snr)} dB SNR${n.last_rssi != null ? ` · ${n.last_rssi} dBm` : ''}`),
         d?.signal?.n ? [h('dt', {}, 'Signal (3 Tage)'), h('dd', {}, `Ø ${fmtN(d.signal.snr)} dB SNR · Ø ${d.signal.rssi} dBm · ${d.signal.n} Pakete`)] : null,
@@ -1314,7 +1319,7 @@ function drawNodeFull() {
       !self ? h('button', { class: 'btn', onclick: () => traceroute(num) }, icon('route', 'sm'), 'Traceroute') : null,
       h('button', { class: 'btn icon', 'aria-label': 'Neu laden', title: 'Neu laden', onclick: () => loadNodeFull(num).catch(toastErr) }, icon('refresh', 'sm'))));
   const tiles = h('div', { class: 'tiles' },
-    tile('Zuletzt gehört', agoEl(n.last_heard), n.last_heard ? new Date(n.last_heard).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : null),
+    tile('Zuletzt gehört', agoEl(n.last_heard), n.last_heard ? new Date(n.last_heard).toLocaleString(LOC(), { dateStyle: 'short', timeStyle: 'short' }) : null),
     tile('Weg', self ? 'diese Node' : n.via_mqtt ? 'MQTT' : hopsText(n.hops_away)),
     !self ? tile('Signal', n.last_snr == null ? '–' : h('span', { class: 'sig' }, snrCells(n.last_snr), `${fmtN(n.last_snr)} dB`), n.last_rssi != null ? `RSSI ${n.last_rssi} dBm` : null) : null,
     tile('Akku', battText(n.battery, n.voltage)),
@@ -1555,7 +1560,7 @@ function timeTicks(from, to, width) {
 }
 const tickLabel = (t, step) => {
   const d = new Date(t);
-  if (step >= 86400e3 || (d.getHours() === 0 && d.getMinutes() === 0)) return d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' }) + '.';
+  if (step >= 86400e3 || (d.getHours() === 0 && d.getMinutes() === 0)) return d.toLocaleDateString(LOC(), { day: '2-digit', month: '2-digit' }) + '.';
   return time(t);
 };
 let chartUid = 0;
@@ -1641,7 +1646,7 @@ function chart(host, cfg) {
         rows.push(h('div', { class: 'r' }, h('span', { class: 'sw', style: `background:${s.color}` }), s.def.l, h('b', {}, fmtVal(s.def, p[s.key], s.key))));
       }
       cross.style.display = '';
-      const lbl = cfg.bucketMs ? `${dateTime(p.t)} (Mittel ${dur(cfg.bucketMs / 1000)})` : new Date(p.t).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'medium' });
+      const lbl = cfg.bucketMs ? `${dateTime(p.t)} (Mittel ${dur(cfg.bucketMs / 1000)})` : new Date(p.t).toLocaleString(LOC(), { dateStyle: 'short', timeStyle: 'medium' });
       fill(tip, h('div', { class: 'tt' }, lbl), rows);
       tip.hidden = false;
       const tw = tip.offsetWidth || 180;
@@ -1993,8 +1998,10 @@ function drawConnect(page) {
           h('li', {}, 'Eine Node nimmt per TCP nur EINEN Client an. Verbindet sich die Meshtastic-App per WLAN, wird das Panel getrennt (und umgekehrt). Nutze die App parallel per Bluetooth oder USB.'),
           h('li', {}, 'Jede Node hat ihre eigene Datenablage. Beim Wechsel bleiben Nachrichten und Verlauf der anderen Node gespeichert.'),
           h('li', {}, 'Das Panel sendet nur, wenn du etwas auslöst. Beim Verbinden fordert es einmal die Konfiguration und die Node-Liste an.'))),
-      card('Zugang', 'logout',
+      card('Oberfläche & Zugang', 'logout',
+        h('label', { style: 'display:flex;gap:10px;align-items:center;margin-bottom:10px' }, h('span', { class: 'small muted' }, 'Sprache'), langSelect()),
         h('div', { class: 'actions' },
+          h('button', { class: 'btn small', onclick: () => wizard(1) }, 'Einrichtung starten'),
           h('button', { class: 'btn small', onclick: changePasswordDialog }, 'Passwort ändern'),
           h('button', { class: 'btn small', onclick: async () => { try { await api('POST', '/api/auth/logout', {}); } catch { /* egal */ } location.href = '/login'; } }, icon('logout', 'sm'), 'Abmelden')))));
 }
@@ -2025,6 +2032,87 @@ async function changePasswordDialog() {
   if (v.password !== v.again) { toast('Die neuen Passwörter stimmen nicht überein.', true); return; }
   try { await api('POST', '/api/auth/password', { old: v.old, password: v.password }); toast('Passwort geändert.'); } catch (e) { toastErr(e); }
 }
+
+// =====================================================================================================================
+// Einrichtung (Popup): beim ersten Start und solange keine Node gespeichert ist. Schritt 1 Sprache, Schritt 2 Node, Schritt 3 Verbinden.
+async function saveLang(lang) {
+  I18N.set(lang);
+  try { await api('POST', '/api/settings/lang', { lang }); } catch { /* lokal reicht notfalls */ }
+}
+const LANGS = [['en', 'English'], ['de', 'Deutsch']];
+function langSelect() {
+  return h('select', { 'aria-label': 'Sprache', translate: 'no', onchange: async (e) => { await saveLang(e.target.value); location.reload(); } },
+    LANGS.map(([k, n]) => h('option', { value: k, selected: I18N.lang === k }, n)));
+}
+function wizard(step) {
+  const dlg = $('#wiz');
+  const total = 3;
+  const head = (n, title, intro) => [h('div', { class: 'small muted' }, `Schritt ${n} von ${total}`), h('h2', { style: 'margin-top:4px' }, title), intro ? h('p', { class: 'muted', style: 'margin-top:6px' }, intro) : null];
+  const skip = h('button', { class: 'btn', onclick: () => { sessionStorage.removeItem('mc.wiz'); dlg.close(); nav('/connect'); } }, 'Überspringen');
+  if (step === 1) {
+    const pick = (lang) => async () => {
+      sessionStorage.setItem('mc.wiz', '2');
+      if (lang !== I18N.lang) { await saveLang(lang); location.reload(); return; }
+      await saveLang(lang);
+      wizard(2);
+    };
+    dlg.replaceChildren(h('div', { class: 'in' }, head(1, 'Sprache', 'Wähle die Sprache der Oberfläche. Du kannst sie später unter „Verbindung“ ändern.'),
+      h('div', { style: 'display:grid;gap:10px;margin:16px 0 6px' }, LANGS.map(([k, n]) => h('button', { class: 'btn' + (I18N.lang === k ? ' primary' : ''), translate: 'no', style: 'justify-content:center;padding:12px', onclick: pick(k) }, n)))),
+    h('div', { class: 'foot' }, skip));
+  } else if (step === 2) {
+    const name = h('input', { type: 'text', maxlength: 60, placeholder: 'z. B. Base auf dem Dach', autocomplete: 'off' });
+    const host = h('input', { type: 'text', maxlength: 253, placeholder: 'z. B. 192.168.1.50 oder meshtastic.local', autocomplete: 'off', spellcheck: 'false' });
+    const port = h('input', { type: 'number', min: 1, max: 65535, value: 4403, style: 'max-width:110px' });
+    const found = h('div', {});
+    const field = (label, el) => h('label', { style: 'display:block;margin:8px 0' }, h('span', { class: 'small muted', style: 'display:block;margin-bottom:4px' }, label), el);
+    const search = h('button', { class: 'btn small', type: 'button', onclick: async () => {
+      search.disabled = true; fill(found, h('p', { class: 'muted small' }, 'Suche im Netzwerk (ca. 3 s) …'));
+      try {
+        const r = await api('GET', '/api/discover?secs=3');
+        if (!r.nodes.length) fill(found, h('p', { class: 'muted small' }, r.ok ? 'Keine Node gefunden. Die Suche (mDNS) braucht Multicast im LAN, in Docker also network_mode: host. Trag die Adresse sonst von Hand ein (steht z. B. in der App unter Netzwerk oder im Router).' : `Suche nicht möglich: ${r.error}`));
+        else fill(found, h('ul', { class: 'plain' }, r.nodes.map((n) => h('li', { style: 'display:flex;gap:8px;align-items:center;justify-content:space-between;padding:4px 0' },
+          h('span', { translate: 'no' }, h('b', {}, n.name), ` · ${n.address || n.hostname}:${n.port}`),
+          h('button', { class: 'btn small', type: 'button', onclick: () => { name.value = n.name; host.value = n.address || n.hostname; port.value = n.port || 4403; } }, 'Übernehmen')))));
+      } catch (x) { fill(found, h('p', { class: 'muted small' }, x.message)); } finally { search.disabled = false; }
+    } }, icon('search', 'sm'), 'Im Netzwerk suchen');
+    const go = h('button', { class: 'btn primary', onclick: async () => {
+      go.disabled = true;
+      try {
+        await api('POST', '/api/connections', { name: name.value, host: host.value, port: port.value, activate: true });
+        sessionStorage.setItem('mc.wiz', '3');
+        wizard(3);
+      } catch (x) { toastErr(x); go.disabled = false; }
+    } }, 'Verbinden');
+    dlg.replaceChildren(h('div', { class: 'in' }, head(2, 'Node verbinden', 'Gib die IP-Adresse deiner Meshtastic-Node ein. Sie muss im WLAN oder per Ethernet erreichbar sein (TCP-Port 4403, bei WLAN-Nodes Standard).'),
+      field('IP-Adresse oder Hostname der Node', host), field('Port', port), field('Name (frei wählbar)', name),
+      h('div', { class: 'actions' }, search), found,
+      h('div', { class: 'warnbox small', style: 'margin-top:10px' }, 'Eine Node nimmt per TCP nur EINEN Client an. Verbindet sich die Meshtastic-App per WLAN, wird das Panel getrennt (und umgekehrt). Nutze die App parallel per Bluetooth oder USB.')),
+    h('div', { class: 'foot' }, h('button', { class: 'btn', onclick: () => wizard(1) }, 'Zurück'), skip, go));
+    setTimeout(() => host.focus(), 50);
+  } else {
+    const box = h('div', {}, h('p', { class: 'muted' }, 'Verbinde …'));
+    dlg.replaceChildren(h('div', { class: 'in' }, head(3, 'Verbinden'), box),
+      h('div', { class: 'foot' }, h('button', { class: 'btn', onclick: async () => { clearInterval(wizTimer); try { await api('POST', '/api/connections/disconnect', {}); } catch { /* egal */ } wizard(2); } }, 'Zurück')));
+    clearInterval(wizTimer);
+    wizTimer = setInterval(async () => {
+      let c;
+      try { c = await loadConn(); } catch { return; }
+      const st = c.state, l = st.link || {};
+      if (st.session) {
+        clearInterval(wizTimer);
+        sessionStorage.removeItem('mc.wiz');
+        fill(box, h('p', {}, h('b', { translate: 'no' }, st.session.name), ' ', `(${st.session.id})`), h('p', { class: 'muted' }, 'Verbunden. Die Oberfläche lädt jetzt die Daten der Node.'));
+        setTimeout(() => { location.hash = '#/chat'; location.reload(); }, 1500);
+        return;
+      }
+      fill(box, h('p', {}, l.connected ? 'Lade Daten der Node …' : l.connecting ? 'Verbinde …' : 'Node nicht erreichbar'),
+        !l.connected && l.lastError ? h('p', { class: 'muted small' }, `Letzter Fehler: ${l.lastError}`) : null,
+        !l.connected && l.nextRetrySecs != null ? h('p', { class: 'muted small' }, `Nächster Versuch in ${dur(l.nextRetrySecs)}`) : null);
+    }, 1500);
+  }
+  if (!dlg.open) dlg.showModal();
+}
+let wizTimer = null;
 
 async function loadState() {
   S.state = await api('GET', '/api/panel/state');
@@ -2069,7 +2157,7 @@ function drawSettings(page) {
   const cfg = S.cfg;
   const secs = cfg.sections;
   const top = h('div', { class: 'pagehead' }, h('h2', {}, 'Einstellungen'),
-    cfg.loaded ? h('span', { class: 'pill ok' }, `Stand der Node vom ${new Date(cfg.loadedAt).toLocaleTimeString('de-DE')}`) : h('span', { class: 'pill warn' }, 'Einstellungen noch nicht von der Node geladen'),
+    cfg.loaded ? h('span', { class: 'pill ok' }, `Stand der Node vom ${new Date(cfg.loadedAt).toLocaleTimeString(LOC())}`) : h('span', { class: 'pill warn' }, 'Einstellungen noch nicht von der Node geladen'),
     S.cpending ? h('span', { class: 'pill info' }, h('span', { class: 'spin', style: 'width:11px;height:11px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;display:inline-block;animation:spin .8s linear infinite' }), `Warte auf Bestätigung der Node (${S.cpending}) …`) : null,
     h('span', { class: 'grow' }),
     h('button', { class: 'btn small', onclick: reload }, icon('refresh', 'sm'), 'Neu von der Node laden'));
@@ -2150,7 +2238,7 @@ function fillAudit(t) {
   };
   const stp = { sent: ['info', 'gesendet'], verified: ['ok', 'bestätigt'], mismatch: ['bad', 'Abweichung'], failed: ['bad', 'fehlgeschlagen'] };
   fill(t, rows.length ? h('ul', { class: 'plain' }, rows.map((a) => h('li', { style: 'display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px' },
-    h('div', {}, h('b', {}, a.target || a.action), ' ', sum(a), a.detail ? h('div', { class: 'muted small' }, a.detail) : null, h('div', { class: 'small faint' }, new Date(a.time).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }))),
+    h('div', {}, h('b', {}, a.target || a.action), ' ', sum(a), a.detail ? h('div', { class: 'muted small' }, a.detail) : null, h('div', { class: 'small faint' }, new Date(a.time).toLocaleString(LOC(), { dateStyle: 'short', timeStyle: 'short' }))),
     h('div', {}, h('span', { class: 'pill ' + (stp[a.status]?.[0] || 'mute') }, stp[a.status]?.[1] || a.status))))) : h('p', { class: 'muted', style: 'margin:0' }, 'Noch keine Änderungen.'));
 }
 
@@ -2492,6 +2580,9 @@ async function refreshThread() {
 
 // =====================================================================================================================
 (async function start() {
+  // Sprache: Einstellung des Servers gilt (beim ersten Start Englisch), danach übersetzt I18N die Seite laufend
+  try { const a = await fetch('/api/auth/status', { cache: 'no-store' }).then((r) => r.json()); if (a.lang) I18N.set(a.lang); } catch { /* lokal */ }
+  I18N.observe();
   $('#logo').append(icon('mesh'));
   applyTheme();
   renderNav();
@@ -2500,6 +2591,9 @@ async function refreshThread() {
   try {
     await loadConn();
     S.sessionNum = S.conn.state.session?.num || null;
+    // Einrichtung: keine Node gespeichert (erster Start) oder mitten in der Einrichtung (nach Sprachwechsel neu geladen)
+    const wz = Number(sessionStorage.getItem('mc.wiz') || 0);
+    if (wz || !S.conn.list.length) setTimeout(() => wizard(wz || 1), 300);
     if (!S.sessionNum) { renderHead(); await route(); return; }
     await loadState();
     await loadConvs();

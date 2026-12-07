@@ -34,7 +34,7 @@ jobs:
       - name: Abhängigkeiten
         run: cd app && npm ci --no-audit --no-fund
       - name: Syntax prüfen
-        run: for f in app/*.js app/tools/*.js test/*.js; do node --check "$f"; done
+        run: for f in app/*.js app/tools/*.js app/web/*.js test/*.js; do node --check "$f"; done
       - name: Meshtastic-Protobufs laden (mesh.json)
         run: cd app && sh tools/fetch-protos.sh
       - name: Tests (Einstellungen + Panel gegen simulierte Node)

@@ -26,3 +26,9 @@ CREATE TABLE IF NOT EXISTS app_sessions (
   last_used   TIMESTAMPTZ NOT NULL DEFAULT now(),
   client      TEXT
 );
+
+-- Einstellungen der Oberfläche (z. B. Sprache "lang": en | de)
+CREATE TABLE IF NOT EXISTS app_settings (
+  key    TEXT PRIMARY KEY,
+  value  TEXT NOT NULL
+);

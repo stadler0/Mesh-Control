@@ -108,7 +108,7 @@ function createPanel({ pool, core, log, scrub, mesh }) {
     for (let i = outbox.length - 1; i >= 0; i--) {
       if (now - outbox[i].at > QUEUE_TTL_MS) {
         const [x] = outbox.splice(i, 1);
-        markStatus(x.id, 'failed', 'Bridge hat den Auftrag nicht rechtzeitig abgeholt').catch(() => {});
+        markStatus(x.id, 'failed', 'Der Auftrag wurde nicht rechtzeitig an die Node übergeben').catch(() => {});
       }
     }
     const items = outbox.splice(0, 10).map(({ id, b64, gapMs, label }) => ({ id, b64, gapMs, label }));
@@ -376,7 +376,8 @@ function createPanel({ pool, core, log, scrub, mesh }) {
     const cnt = await pool.query("SELECT count(*)::int AS n FROM panel_out WHERE kind = 'text' AND time > now() - interval '1 hour'");
     if (cnt.rows[0].n >= MAX_TEXTS_PER_HOUR) throw httpErr(429, `Stundenlimit erreicht: höchstens ${MAX_TEXTS_PER_HOUR} Nachrichten pro Stunde aus dem Panel.`);
     const air = await airUtil();
-    if (air != null && air >= AIR_STOP) throw httpErr(429, `Die Sendezeit der letzten Stunde ist fast aufgebraucht (${air.toFixed(1).replace('.', ',')} % von 10 %). Bitte später senden.`);
+    // Die 10-%-Grenze gilt in EU-Regionen (gesetzliche Sendezeit); andere Regionen begrenzt die Firmware selbst
+    if (air != null && air >= AIR_STOP && String(core.config.lora?.region || 'EU_868').startsWith('EU')) throw httpErr(429, `Die Sendezeit der letzten Stunde ist fast aufgebraucht (${air.toFixed(1).replace('.', ',')} % von 10 %). Bitte später senden.`);
 
     lastTextAt = Date.now();
     const pkt = core.encodePacket({ to, channel: ch, portnum: 1, payload: new TextEncoder().encode(text), wantAck: true });
