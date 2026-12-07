@@ -1,0 +1,53 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: meshcontrol_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U test -d meshcontrol_test"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Abhängigkeiten
+        run: cd app && npm ci --no-audit --no-fund
+      - name: Syntax prüfen
+        run: for f in app/*.js app/tools/*.js test/*.js; do node --check "$f"; done
+      - name: Meshtastic-Protobufs laden (mesh.json)
+        run: cd app && sh tools/fetch-protos.sh
+      - name: Tests (Einstellungen + Panel gegen simulierte Node)
+        env:
+          DATABASE_URL: postgres://test:test@127.0.0.1:5432/meshcontrol_test
+        run: bash test/run.sh
+      - name: Logs bei Fehler
+        if: failure()
+        run: tail -n 80 /tmp/mesh-control-test/server.log /tmp/mesh-control-test/mock.log || true
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Image bauen
+        run: docker build -t mesh-control:ci app
