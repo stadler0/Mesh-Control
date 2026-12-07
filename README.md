@@ -24,6 +24,9 @@ cp .env.example .env        # POSTGRES_PASSWORD eintragen
 docker compose up -d
 ```
 
+Docker lädt das fertige Image `ghcr.io/stadler0/mesh-control` (für amd64 und arm64, also auch Raspberry Pi 4/5).
+Update: `docker compose pull && docker compose up -d`. Selbst bauen statt laden: `docker compose up -d --build`.
+
 Dann `http://<IP des Rechners>:8080` öffnen. Die Einrichtung führt durch drei Schritte: **Sprache** (Englisch oder
 Deutsch), **Passwort**, **Node verbinden** (IP-Adresse eintragen oder im Netzwerk suchen). Die IP steht in der
 Meshtastic-App (Einstellungen > Netzwerk) oder im Router. Sprache und Nodes lassen sich später unter **Verbindung** ändern.
@@ -43,6 +46,7 @@ getrennt (und umgekehrt). Nutze die App parallel per **Bluetooth oder USB**, ode
 |---|---|---|
 | `POSTGRES_PASSWORD` | – | Passwort der Datenbank (Pflicht) |
 | `PORT` | `8080` | Port der Oberfläche |
+| `MC_VERSION` | `latest` | Version des Images, z. B. `0.1.0` |
 | `ADMIN_PASSWORD` | – | Passwort der Oberfläche vorgeben (sonst beim ersten Aufruf festlegen) |
 | `NODE_HOST` | – | Node beim Start verbinden (sonst in der Oberfläche) |
 | `AUTH` | `true` | Anmeldung verlangen |

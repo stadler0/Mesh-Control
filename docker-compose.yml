@@ -1,5 +1,6 @@
 # Mesh Control: Weboberfläche für Meshtastic-Nodes mit WLAN/Ethernet
 # Start:  cp .env.example .env  (Passwort für die Datenbank eintragen), dann  docker compose up -d
+# Update: docker compose pull && docker compose up -d
 # Danach im Browser: http://<IP dieses Rechners>:8080  -> Passwort festlegen -> Node verbinden
 services:
   db:
@@ -18,6 +19,8 @@ services:
       retries: 20
 
   app:
+    # Fertiges Image von GitHub (amd64 und arm64). Ohne Internet oder zum Selbstbauen: docker compose up -d --build
+    image: ghcr.io/stadler0/mesh-control:${MC_VERSION:-latest}
     build: ./app
     restart: unless-stopped
     environment:
