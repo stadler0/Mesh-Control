@@ -15,6 +15,58 @@ Weboberfläche für **Meshtastic®-Nodes mit WLAN oder Ethernet**. Der Server h�
 
 > Inoffizielles Projekt, nicht mit dem Meshtastic-Projekt verbunden. Meshtastic® ist eine eingetragene Marke von Meshtastic LLC.
 
+![Nachrichten](docs/screenshots/chat.png)
+
+<table>
+  <tr>
+    <td width="33%"><a href="docs/screenshots/node.png"><img src="docs/screenshots/node.png" alt="Node-Vollansicht mit Messwerten"></a><br><sub>Node mit Messwerten und Verlauf</sub></td>
+    <td width="33%"><a href="docs/screenshots/map.png"><img src="docs/screenshots/map.png" alt="Karte"></a><br><sub>Karte mit Positionen und Spuren</sub></td>
+    <td width="33%"><a href="docs/screenshots/nodes.png"><img src="docs/screenshots/nodes.png" alt="Node-Liste"></a><br><sub>Node-Liste mit Signal, Akku, Entfernung</sub></td>
+  </tr>
+  <tr>
+    <td><a href="docs/screenshots/settings.png"><img src="docs/screenshots/settings.png" alt="Einstellungen"></a><br><sub>Alle Einstellungen mit Risikostufen</sub></td>
+    <td><a href="docs/screenshots/status.png"><img src="docs/screenshots/status.png" alt="Status"></a><br><sub>Status: Funkverkehr, Sendezeit, Gerät</sub></td>
+    <td><a href="docs/screenshots/connection.png"><img src="docs/screenshots/connection.png" alt="Verbindung"></a><br><sub>Mehrere Nodes speichern und wechseln</sub></td>
+  </tr>
+</table>
+
+<sub>Screenshots mit Demo-Daten (erfundene Nodes), Oberfläche auf Englisch.</sub>
+
+## Vergleich
+
+Es gibt weitere selbst gehostete Weboberflächen für Meshtastic. Kurz, worin sie sich unterscheiden
+(Stand Dezember 2026, laut deren Dokumentation; Korrekturen gern per Issue):
+
+| | **Mesh Control** | [MeshMonitor](https://github.com/Yeraze/meshmonitor) | [MeshDash](https://meshdash.co.uk) |
+|---|:---:|:---:|:---:|
+| Verbindung per TCP (WLAN/Ethernet) | ✅ | ✅ | ✅ |
+| Verbindung per USB/Seriell, Bluetooth | ❌ | ✅ (über Bridge) | ✅ |
+| MQTT als Quelle | ❌ | ✅ | ✅ |
+| Mehrere Nodes speichern und wechseln | ✅ | ✅ | ✅ |
+| Mehrere Nodes gleichzeitig verbunden | ❌ | ✅ | ✅ |
+| Nachrichten (Kanäle und Direktnachrichten) | ✅ | ✅ | ✅ |
+| Karte mit Spuren | ✅ | ✅ | ✅ |
+| Verlauf der Messwerte | bis 120 Tage | bis 7 Tage | bis 30 Tage |
+| Messwerte von anderen Nodes anfragen (Telemetrie, Position, Node-Info …) | ✅ | ❓ | ❓ |
+| Traceroute | ✅ | ✅ | ✅ |
+| Einstellungen der Node bearbeiten | ✅ alle Felder | ✅ | ✅ |
+| Risikostufen und Bestätigung bei gefährlichen Einstellungen | ✅ | ❓ | ❓ |
+| Kontrolle nach dem Schreiben (liest die Node neu ein und vergleicht) | ✅ | ❓ | ❓ |
+| Kanäle anlegen, per Link importieren und teilen | ✅ | teilweise | ❓ |
+| Anmeldung | Passwort | Konten, SSO, MFA, Rollen | Passwort |
+| Handy-App gleichzeitig verbinden (TCP-Weiterleitung) | ❌ | ✅ | ❌ |
+| Für Handy-Bildschirme | ✅ | ✅ (PWA) | ❓ |
+| Sprachen | Englisch, Deutsch | mehrere | ❓ |
+| Docker-Image (amd64 und arm64) | ✅ | ✅ | ✅ |
+| Datenbank | PostgreSQL | SQLite, PostgreSQL, MySQL | SQLite |
+| Lizenz | PolyForm Noncommercial | BSD-3-Clause | GPL-3.0 |
+
+✅ ja · ❌ nein · ❓ in der Dokumentation nicht gefunden
+
+**Kurz gesagt:** Mesh Control ist auf eine Sache spezialisiert: **eine WLAN-Node vollständig und sicher aus dem
+Browser zu verwalten**, mit langem Verlauf, allen Einstellungen und einer Kontrolle jeder Änderung. Wer viele
+Verbindungsarten, MQTT, mehrere Benutzer oder Automatisierungen braucht, ist mit MeshMonitor oder MeshDash besser bedient.
+
 ## Schnellstart (Docker)
 
 ```bash
@@ -137,6 +189,7 @@ device setting in the browser. Switch between any number of saved nodes. `cp .en
 `POSTGRES_PASSWORD`, `docker compose up -d`, open `http://<host>:8080`, set a password, add your node's IP.
 Note: the firmware accepts only one TCP client, so use the phone app via Bluetooth/USB in parallel.
 On first start a setup dialog asks for the language (English or German), a password and your node's address.
+Screenshots and a comparison with MeshMonitor and MeshDash are at the top of this page.
 
 **License:** PolyForm Noncommercial 1.0.0. Personal and other noncommercial use and modification are allowed;
 commercial use is not. Anyone passing the code on must keep the `Required Notice:` lines (credit to Stadler0 and

@@ -349,4 +349,7 @@ I18N.load({
   '(öffentlicher Standardkanal)': '(public default channel)',
   'Kanal': 'Channel', 'Letzter': 'Last', 'unbekannt': 'unknown', '· lädt …': '· loading …', 'Änderung': 'change', 'Änderungen': 'changes',
   '{0} lokal abgefragt (ohne Funk).': '{0} requested locally (no radio).',
+  'WLAN-Passwort': 'WiFi password', '12-Stunden-Uhr': '12-hour clock', 'MQTT-Pakete ignorieren': 'Ignore MQTT packets', 'JSON-Ausgabe': 'JSON output',
+  'TLS verwenden': 'Use TLS', 'GPS RX-Pin (GPIO)': 'GPS RX pin (GPIO)', 'GPS TX-Pin (GPIO)': 'GPS TX pin (GPIO)', 'GPS Enable-Pin (GPIO)': 'GPS enable pin (GPIO)',
+  '{0} Pakete': '{0} packets', '{0} Nodes': '{0} nodes', 'lokal': 'local', 'angefragt …': 'requested …', '{0} km {1}': '{0} km {1}',
 });

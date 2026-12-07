@@ -43,7 +43,7 @@ const state = {
   },
   channels: [
     { index: 0, role: 'PRIMARY', settings: { psk: 'AQ==', name: '', uplinkEnabled: false, downlinkEnabled: false, moduleSettings: { positionPrecision: 13 } } },
-    { index: 1, role: 'SECONDARY', settings: { psk: 'R0VIRUlNLUtBTkFMLVBTSw==', name: 'Privat', moduleSettings: { positionPrecision: 0 } } },
+    { index: 1, role: 'SECONDARY', settings: { psk: 'R0VIRUlNLUtBTkFMLVBTSw==', name: process.env.MOCK_DEMO ? 'Friends' : 'Privat', moduleSettings: { positionPrecision: 0 } } },
   ],
   favorites: new Set(), ignored: new Set(), muted: new Set(), reboots: 0,
 };
@@ -91,7 +91,7 @@ net.createServer((s) => {
     out({ myInfo: { myNodeNum: ME, rebootCount: state.reboots } });
     out({ metadata: { firmwareVersion: '2.8.2.mock', hwModel: 'SEEED_XIAO_S3', hasWifi: true, hasBluetooth: true } });
     out({ nodeInfo: { num: ME, user: { ...state.owner }, isFavorite: false } });
-    out({ nodeInfo: { num: SENDER, user: { id: '!b2d05e2a', longName: 'Mock Tester', shortName: 'MT' }, hopsAway: 0, isFavorite: state.favorites.has(SENDER), isIgnored: state.ignored.has(SENDER), isMuted: state.muted.has(SENDER) } });
+    out({ nodeInfo: { num: SENDER, user: { id: '!b2d05e2a', longName: process.env.MOCK_DEMO ? 'River Walker' : 'Mock Tester', shortName: process.env.MOCK_DEMO ? 'RIVR' : 'MT' }, hopsAway: 0, isFavorite: state.favorites.has(SENDER), isIgnored: state.ignored.has(SENDER), isMuted: state.muted.has(SENDER) } });
     for (const [k, v] of Object.entries(state.config)) out({ config: { [k]: v } });
     for (const [k, v] of Object.entries(state.moduleConfig)) out({ moduleConfig: { [k]: v } });
     for (const c of state.channels) out({ channel: c });
@@ -116,7 +116,7 @@ net.createServer((s) => {
       if (m.payloadVariant === 'wantConfigId') {
         say('want_config_id empfangen, sende Konfiguration');
         sendConfig(m.wantConfigId);
-        setTimeout(() => { say('sende Test-PM an uns'); textIn(900001 + Math.floor(Math.random() * 1e6), 'Hallo vom Mock', ME); }, 3000);
+        setTimeout(() => { say('sende Test-PM an uns'); textIn(900001 + Math.floor(Math.random() * 1e6), process.env.MOCK_DEMO ? 'Hi! Is the base station reachable?' : 'Hallo vom Mock', ME); }, 3000);
       } else if (m.payloadVariant === 'packet') {
         const o = ToRadio.toObject(m, { longs: Number, enums: String, bytes: String, defaults: true });
         const p = o.packet;

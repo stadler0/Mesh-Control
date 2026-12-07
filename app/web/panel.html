@@ -614,7 +614,7 @@ const agoEl = (d, tag = 'span', cls) => h(tag, { 'data-ago': d ? toMs(d) : '', c
 setInterval(() => { for (const el of document.querySelectorAll('[data-ago]')) { const v = Number(el.dataset.ago); el.textContent = ago(v || null); } }, 30000);
 const dur = (s) => { s = Math.round(s); if (s < 60) return `${s} s`; if (s < 3600) return `${Math.floor(s / 60)} Min.`; if (s < 86400) return `${Math.floor(s / 3600)} Std. ${Math.floor((s % 3600) / 60)} Min.`; return `${Math.floor(s / 86400)} Tg. ${Math.floor((s % 86400) / 3600)} Std.`; };
 const dist = (m) => (m == null ? '–' : m < 1000 ? `${m} m` : m < 10000 ? `${(m / 1000).toFixed(2).replace('.', DEC())} km` : `${Math.round(m / 1000)} km`);
-const compass = (b) => ['N', 'NO', 'O', 'SO', 'S', 'SW', 'W', 'NW'][Math.round(b / 45) % 8];
+const compass = (b) => (I18N.lang === 'de' ? ['N', 'NO', 'O', 'SO', 'S', 'SW', 'W', 'NW'] : ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'])[Math.round(b / 45) % 8];
 const hopsText = (n) => (n == null ? 'Weg unbekannt' : n === 0 ? 'direkt' : n === 1 ? '1 Hop' : `${n} Hops`);
 const nodeName = (n) => n.long_name || n.short_name || n.node_id || `!${(n.num >>> 0).toString(16).padStart(8, '0')}`;
 const nodeIdOf = (num) => `!${(Number(num) >>> 0).toString(16).padStart(8, '0')}`;
