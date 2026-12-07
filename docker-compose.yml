@@ -1,7 +1,7 @@
-# Mesh Control: Weboberfläche für Meshtastic-Nodes mit WLAN/Ethernet
-# Start:  cp .env.example .env  (Passwort für die Datenbank eintragen), dann  docker compose up -d
+# Mesh Control: web panel for Meshtastic nodes with WiFi/Ethernet
+# Start:  cp .env.example .env  (set the database password), then  docker compose up -d
 # Update: docker compose pull && docker compose up -d
-# Danach im Browser: http://<IP dieses Rechners>:8080  -> Passwort festlegen -> Node verbinden
+# Then open http://<this machine's IP>:8080 in a browser -> set a password -> connect your node
 services:
   db:
     image: postgres:17-alpine
@@ -9,7 +9,7 @@ services:
     environment:
       POSTGRES_DB: meshcontrol
       POSTGRES_USER: meshcontrol
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD in .env setzen}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -19,7 +19,7 @@ services:
       retries: 20
 
   app:
-    # Fertiges Image von GitHub (amd64 und arm64). Ohne Internet oder zum Selbstbauen: docker compose up -d --build
+    # Ready-made image from GitHub (amd64 and arm64). To build it yourself: docker compose up -d --build
     image: ghcr.io/stadler0/mesh-control:${MC_VERSION:-latest}
     build: ./app
     restart: unless-stopped
@@ -31,7 +31,7 @@ services:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       NODE_HOST: ${NODE_HOST:-}
       ENV_POLL_SECS: ${ENV_POLL_SECS:-0}
-      TZ: ${TZ:-Europe/Berlin}
+      TZ: ${TZ:-UTC}
     ports:
       - "${PORT:-8080}:8080"
     depends_on:
@@ -40,9 +40,8 @@ services:
     logging:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
-    # Für die automatische Suche im LAN (mDNS) braucht der Container das Netz des Rechners. Dann "ports" weglassen,
-    # die Seite ist direkt auf Port 8080 erreichbar, und DATABASE_URL auf 127.0.0.1 statt "db" zeigen lassen
-    # (dafür beim Dienst db  ports: ["127.0.0.1:5432:5432"]  ergänzen).
+    # The network search (mDNS) needs the host network. Then remove "ports" (the UI is reachable on port 8080 directly),
+    # point DATABASE_URL to 127.0.0.1 instead of "db" and add  ports: ["127.0.0.1:5432:5432"]  to the db service.
     # network_mode: host
 
 volumes:

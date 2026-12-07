@@ -99,6 +99,7 @@ The firmware accepts only **one** TCP connection. If the Meshtastic app connects
 | `POSTGRES_PASSWORD` | – | Database password (required) |
 | `PORT` | `8080` | Port of the web UI |
 | `MC_VERSION` | `latest` | Image version, e.g. `0.1.0` |
+| `TZ` | `UTC` | Time zone of the server, e.g. `Europe/Berlin` |
 | `ADMIN_PASSWORD` | – | Preset the UI password (otherwise set it on first visit) |
 | `NODE_HOST` | – | Connect this node on start (otherwise add it in the UI) |
 | `AUTH` | `true` | Require sign-in |
