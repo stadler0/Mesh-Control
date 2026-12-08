@@ -36,6 +36,11 @@ node (TCP interface, port 4403), stores everything in a database and gives you, 
     <td><a href="docs/screenshots/status.png"><img src="docs/screenshots/status.png" alt="Status"></a><br><sub>Status: radio traffic, airtime, device</sub></td>
     <td><a href="docs/screenshots/connection.png"><img src="docs/screenshots/connection.png" alt="Connection"></a><br><sub>Save and switch between nodes</sub></td>
   </tr>
+  <tr>
+    <td><a href="docs/screenshots/analytics.png"><img src="docs/screenshots/analytics.png" alt="Analytics"></a><br><sub>Analytics: telemetry of the whole mesh</sub></td>
+    <td><a href="docs/screenshots/traceroutes.png"><img src="docs/screenshots/traceroutes.png" alt="Traceroutes on the map"></a><br><sub>Past traceroutes on the map (colour = SNR)</sub></td>
+    <td><a href="docs/screenshots/coverage.png"><img src="docs/screenshots/coverage.png" alt="Coverage map"></a><br><sub>Coverage map: where your node hears others</sub></td>
+  </tr>
 </table>
 
 <sub>Screenshots with demo data (fictional nodes).</sub>
@@ -54,10 +59,10 @@ There are other self-hosted web interfaces for Meshtastic. In short, how they di
 | Multiple nodes connected at the same time | ❌ | ✅ | ✅ |
 | Messages (channels and direct messages) | ✅ | ✅ | ✅ |
 | Map with tracks | ✅ | ✅ | ✅ |
-| Past traceroutes on the map | ✅ | ✅ | ❓ |
-| Coverage map (where your node hears others) | ✅ hexagons | ❓ | ❓ |
-| Network-wide telemetry dashboard | ✅ | ✅ | ✅ |
-| Full-text search in messages | ✅ | ❓ | ❓ |
+| Past traceroutes on the map | ✅ | ✅ | ✅ |
+| Coverage map (where your node hears others) | ✅ hexagons | ✅ grid | ❓ |
+| Network-wide telemetry dashboard | ✅ | partly (favourites) | partly (network averages) |
+| Full-text search in messages | ✅ | ✅ | ❓ |
 | Telemetry history | up to 120 days | up to 7 days | up to 30 days |
 | Request data from other nodes (telemetry, position, node info …) | ✅ | ❓ | ❓ |
 | Traceroute | ✅ | ✅ | ✅ |
@@ -150,7 +155,7 @@ docker compose start app
 |---|---|---|
 | `POSTGRES_PASSWORD` | – | Database password (required) |
 | `PORT` | `8080` | Port of the web UI |
-| `MC_VERSION` | `latest` | Image version, e.g. `0.1.0` |
+| `MC_VERSION` | `latest` | Image version, e.g. `0.3.0` |
 | `TZ` | `UTC` | Time zone of the server, e.g. `Europe/Berlin` |
 | `ADMIN_PASSWORD` | – | Preset the UI password (otherwise set it on first visit) |
 | `NODE_HOST` | – | Connect this node on start (otherwise add it in the UI) |
@@ -181,7 +186,8 @@ Please report vulnerabilities privately, see [SECURITY.md](SECURITY.md).
 
 ## Without Docker
 
-Node.js ≥ 20 and PostgreSQL ≥ 14 (database with UTF-8 encoding):
+Node.js ≥ 20 and PostgreSQL ≥ 14 (database with UTF-8 encoding). For backups from the UI, `pg_dump` must be installed
+in at least the version of the database server (or set `PG_DUMP` to its path) and `BACKUP_DIR` must be writable:
 
 ```bash
 cd app && npm install --omit=dev
