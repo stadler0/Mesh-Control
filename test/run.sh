@@ -6,7 +6,7 @@ set -u
 cd "$(dirname "$0")/.."
 : "${DATABASE_URL:?DATABASE_URL fehlt (Test-Datenbank)}"
 export NODE_PATH="$PWD/app/node_modules"
-PORT=${TEST_PORT:-18080}; MPORT=${TEST_MOCK_PORT:-14403}; MHTTP=${TEST_MOCK_HTTP:-18081}
+PORT=${TEST_PORT:-18080}; MPORT=${TEST_MOCK_PORT:-14403}; MHTTP=${TEST_MOCK_HTTP:-18081}; RPORT=${TEST_RELAY_PORT:-14500}
 PW="test-$(date +%s)-pw"
 LOG=${TMPDIR:-/tmp}/mesh-control-test; mkdir -p "$LOG"
 
@@ -14,7 +14,7 @@ LOG=${TMPDIR:-/tmp}/mesh-control-test; mkdir -p "$LOG"
 node test/settings-test.js || exit 1
 
 MOCK_PORT=$MPORT MOCK_HTTP_PORT=$MHTTP MOCK_REBOOT=0 node test/mock-node.js > "$LOG/mock.log" 2>&1 & MOCK=$!
-(cd app && PORT=$PORT ADMIN_PASSWORD=$PW PANEL_RESYNC_MS=6000 PANEL_RESYNC_GAP_MS=3000 ENV_POLL_SECS=30 NODE_HTTP_PORT=$MHTTP node server.js > "$LOG/server.log" 2>&1) & SRV=$!
+(cd app && PORT=$PORT ADMIN_PASSWORD=$PW PANEL_RESYNC_MS=6000 PANEL_RESYNC_GAP_MS=3000 ENV_POLL_SECS=30 NODE_HTTP_PORT=$MHTTP RELAY_PORT=$RPORT UPDATE_CHECK=false node server.js > "$LOG/server.log" 2>&1) & SRV=$!
 trap 'kill $MOCK $SRV 2>/dev/null' EXIT
 for _ in $(seq 1 40); do curl -sf "http://127.0.0.1:$PORT/api/health" >/dev/null && break; sleep 0.5; done
 
@@ -25,5 +25,9 @@ curl -sf -b "$CJ" -H 'X-Panel-UI: 1' -H 'Content-Type: application/json' -d "{\"
 
 PANEL_URL="http://127.0.0.1:$PORT" MOCK_URL="http://127.0.0.1:$MHTTP" PANEL_PASSWORD=$PW node test/panel-test.js
 RC=$?
+if [ $RC -eq 0 ]; then
+  PANEL_URL="http://127.0.0.1:$PORT" MOCK_URL="http://127.0.0.1:$MHTTP" PANEL_PASSWORD=$PW RELAY_PORT=$RPORT node test/features-test.js
+  RC=$?
+fi
 [ $RC -ne 0 ] && { echo "--- Server-Log (Ende) ---"; tail -40 "$LOG/server.log"; }
 exit $RC

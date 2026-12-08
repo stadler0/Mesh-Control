@@ -30,7 +30,7 @@ function encodeBatch(batch) {
   return buf;
 }
 
-async function createSession({ adminPool, dbUrl, num, root, log }) {
+async function createSession({ adminPool, dbUrl, num, root, log, onTexts }) {
   const { MeshCore } = globalThis.Mesh;
   const schema = schemaName(num);
   await adminPool.query(`CREATE SCHEMA IF NOT EXISTS ${schema}`); // Name nur aus Hex-Ziffern gebaut
@@ -40,7 +40,8 @@ async function createSession({ adminPool, dbUrl, num, root, log }) {
 
   const core = new MeshCore(root);
   let panel = null;
-  const store = createStore({ pool, core, log, afterIngest: (x) => panel?.afterIngest(x) });
+  let self = null;
+  const store = createStore({ pool, core, log, afterIngest: (x) => { panel?.afterIngest(x); if (onTexts && x.texts?.length && self) { try { onTexts(x.texts, self); } catch (e) { log('Benachrichtigung:', e.message); } } } });
   panel = createPanel({ pool, core, log, scrub: store.scrub, mesh: globalThis.Mesh });
   await store.init();
   await panel.init();
@@ -67,7 +68,7 @@ async function createSession({ adminPool, dbUrl, num, root, log }) {
   }
   const flushTimer = setInterval(() => flush().catch((e) => log('Speichern:', e.message)), 1000);
 
-  return {
+  self = {
     num, schema, pool, core, panel,
     addFrame(bytes) {
       if (closed) return;
@@ -96,6 +97,7 @@ async function createSession({ adminPool, dbUrl, num, root, log }) {
       await pool.end().catch(() => {});
     },
   };
+  return self;
 }
 
 module.exports = { createSession, schemaName };

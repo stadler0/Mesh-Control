@@ -5,6 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#1b1c25">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Mesh Control">
 <title>Panel</title>
 <script src="/static/i18n.js"></script>
 <script src="/static/i18n-en.js"></script>
@@ -883,7 +889,7 @@ function renderHead() {
     h('div', { class: 'cap' }, h('span', {}, `Funkverkehr 60 Min.: ${total} Pakete`), h('span', {}, 'jetzt')));
   const air = l.report?.airtime?.utilization_tx ?? l.airUtilTx;
   fill($('#hair'), airCells(air), h('div', { class: 'cap' }, h('span', {}, 'Sendezeit'), h('span', {}, air == null ? '–' : `${fmtN(air)} % von 10 %`)));
-  fill($('#sidefoot'), h('div', { class: 'air' }, airCells(air), h('div', { class: 'cap' }, h('span', {}, 'Sendezeit'), h('span', {}, air == null ? '–' : `${fmtN(air)} % von 10 %`))), themeSwitch());
+  fill($('#sidefoot'), updatePill(), h('div', { class: 'air' }, airCells(air), h('div', { class: 'cap' }, h('span', {}, 'Sendezeit'), h('span', {}, air == null ? '–' : `${fmtN(air)} % von 10 %`))), themeSwitch());
   // Warnleiste
   const b = $('#banner');
   fill(b);
@@ -1902,7 +1908,7 @@ function drawStatus(page) {
 async function loadConn() { S.conn = await api('GET', '/api/connections'); return S.conn; }
 let connTimer = null;
 async function renderConnect(page) {
-  await loadConn();
+  await Promise.all([loadConn(), loadAbout()]);
   if (S.tab !== 'connect') return;
   drawConnect(page);
   clearInterval(connTimer);
@@ -1995,7 +2001,7 @@ function drawConnect(page) {
       card('Node hinzufügen', 'plus', form),
       h('section', { class: 'card pad wide' }, h('h3', {}, icon('info', 'sm'), 'Gut zu wissen'),
         h('ul', { class: 'plain small', style: 'display:grid;gap:6px' },
-          h('li', {}, 'Eine Node nimmt per TCP nur EINEN Client an. Verbindet sich die Meshtastic-App per WLAN, wird das Panel getrennt (und umgekehrt). Nutze die App parallel per Bluetooth oder USB.'),
+          h('li', {}, 'Eine Node nimmt per TCP nur EINEN Client an. Verbinde die Meshtastic-App deshalb mit Mesh Control statt mit der Node (siehe „Handy-App gleichzeitig nutzen“) oder per Bluetooth/USB.'),
           h('li', {}, 'Jede Node hat ihre eigene Datenablage. Beim Wechsel bleiben Nachrichten und Verlauf der anderen Node gespeichert.'),
           h('li', {}, 'Das Panel sendet nur, wenn du etwas auslöst. Beim Verbinden fordert es einmal die Konfiguration und die Node-Liste an.'))),
       card('Oberfläche & Zugang', 'logout',
@@ -2004,7 +2010,11 @@ function drawConnect(page) {
           h('button', { class: 'btn small', onclick: () => wizard(1) }, 'Einrichtung starten'),
           h('button', { class: 'btn small', onclick: changePasswordDialog }, 'Passwort ändern'),
           h('button', { class: 'btn small', onclick: async () => { try { await api('POST', '/api/auth/logout', {}); } catch { /* egal */ } location.href = '/login'; } }, icon('logout', 'sm'), 'Abmelden')))));
+  const grid = page.querySelector('.sgrid');
+  grid.append(relayCard(), aboutCard());
+  notifyCard().then((c) => { if (S.tab === 'connect' && grid.isConnected) grid.append(c); }).catch(() => {});
 }
+
 function formDialog({ title, intro, fields, okText }) {
   return new Promise((resolve) => {
     const dlg = $('#dlg');
@@ -2086,7 +2096,7 @@ function wizard(step) {
     dlg.replaceChildren(h('div', { class: 'in' }, head(2, 'Node verbinden', 'Gib die IP-Adresse deiner Meshtastic-Node ein. Sie muss im WLAN oder per Ethernet erreichbar sein (TCP-Port 4403, bei WLAN-Nodes Standard).'),
       field('IP-Adresse oder Hostname der Node', host), field('Port', port), field('Name (frei wählbar)', name),
       h('div', { class: 'actions' }, search), found,
-      h('div', { class: 'warnbox small', style: 'margin-top:10px' }, 'Eine Node nimmt per TCP nur EINEN Client an. Verbindet sich die Meshtastic-App per WLAN, wird das Panel getrennt (und umgekehrt). Nutze die App parallel per Bluetooth oder USB.')),
+      h('div', { class: 'warnbox small', style: 'margin-top:10px' }, 'Eine Node nimmt per TCP nur EINEN Client an. Verbinde die Meshtastic-App deshalb mit Mesh Control statt mit der Node (siehe „Handy-App gleichzeitig nutzen“) oder per Bluetooth/USB.')),
     h('div', { class: 'foot' }, h('button', { class: 'btn', onclick: () => wizard(1) }, 'Zurück'), skip, go));
     setTimeout(() => host.focus(), 50);
   } else {
@@ -2113,6 +2123,125 @@ function wizard(step) {
   if (!dlg.open) dlg.showModal();
 }
 let wizTimer = null;
+
+// =====================================================================================================================
+// v0.2: QR-Code, Export, Benachrichtigungen, Weiterleitung für die Handy-App, Versions-Hinweis
+const scriptsLoaded = new Map();
+function loadScript(src) {
+  if (!scriptsLoaded.has(src)) scriptsLoaded.set(src, new Promise((resolve, reject) => { const s = document.createElement('script'); s.src = src; s.onload = resolve; s.onerror = () => reject(new Error('Script nicht geladen')); document.head.append(s); }));
+  return scriptsLoaded.get(src);
+}
+// QR-Code als SVG aus DOM-Knoten (keine fremden Daten im Markup)
+async function qrSvg(text, size = 220) {
+  await loadScript('/panel/vendor/qrcode.js');
+  const qr = window.qrcode(0, 'M');
+  qr.addData(text);
+  qr.make();
+  const n = qr.getModuleCount(), m = 2, total = n + 2 * m;
+  const svg = sv('svg', { viewBox: `0 0 ${total} ${total}`, width: size, height: size, role: 'img', 'aria-label': 'QR-Code', 'shape-rendering': 'crispEdges', style: 'background:#fff;border-radius:8px;display:block' });
+  let d = '';
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) d += `M${c + m} ${r + m}h1v1h-1z`;
+  svg.append(sv('path', { d, fill: '#000' }));
+  return svg;
+}
+
+// Export (Datei-Download über einen Link; die Anmeldung steckt im Cookie)
+function exportCard() {
+  const what = h('select', { 'aria-label': 'Daten' }, [['messages', 'Nachrichten'], ['telemetry', 'Messwerte'], ['positions', 'Positionen'], ['nodes', 'Node-Liste']].map(([v, t]) => h('option', { value: v }, t)));
+  const days = h('select', { 'aria-label': 'Zeitraum' }, [['7', '7 Tage'], ['30', '30 Tage'], ['120', '120 Tage'], ['0', 'Alles']].map(([v, t]) => h('option', { value: v }, t)));
+  const dl = (format) => () => { const a = h('a', { href: `/api/panel/export?what=${what.value}&format=${format}&days=${days.value}`, download: '' }); document.body.append(a); a.click(); a.remove(); };
+  return h('div', { class: 'card pad' }, h('h3', {}, icon('history', 'sm'), 'Daten exportieren'),
+    h('p', { class: 'muted', style: 'margin-top:8px' }, 'Lädt die gespeicherten Daten dieser Node als Datei herunter, zum Beispiel für eine Tabellenkalkulation.'),
+    h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;margin:10px 0' }, what, days),
+    h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: dl('csv') }, 'CSV herunterladen'), h('button', { class: 'btn', onclick: dl('json') }, 'JSON herunterladen')));
+}
+
+// Version und Update-Hinweis
+async function loadAbout() { try { S.about = await api('GET', '/api/about'); } catch { S.about = null; } return S.about; }
+function updatePill() {
+  const u = S.about?.update;
+  if (!u?.updateAvailable) return null;
+  return h('a', { class: 'pill warn', href: u.url, target: '_blank', rel: 'noopener', style: 'display:inline-block;margin-bottom:8px;text-decoration:none' }, `Neue Version ${u.latest} verfügbar`);
+}
+function aboutCard() {
+  const a = S.about, u = a?.update;
+  const kv = (rows) => h('dl', { class: 'kv' }, rows.filter(Boolean).map(([k, v]) => [h('dt', {}, k), h('dd', {}, v)]));
+  return h('section', { class: 'card pad' }, h('h3', {}, icon('info', 'sm'), 'Version'),
+    kv([
+      ['Installiert', a ? a.version : '–'],
+      ['Neueste Version', !u?.enabled ? 'Prüfung abgeschaltet (UPDATE_CHECK=false)' : u.latest ? (u.updateAvailable ? h('a', { href: u.url, target: '_blank', rel: 'noopener' }, `${u.latest} (Update verfügbar)`) : `${u.latest} (aktuell)`) : (u.error ? `nicht abrufbar: ${u.error}` : 'noch nicht geprüft')],
+    ]),
+    h('div', { class: 'actions' },
+      u?.enabled ? h('button', { class: 'btn small', onclick: async () => { try { await api('POST', '/api/about/check', {}); await loadAbout(); drawConnect(); renderHead(); } catch (e) { toastErr(e); } } }, icon('refresh', 'sm'), 'Jetzt prüfen') : null,
+      h('a', { class: 'btn small', href: 'https://github.com/stadler0/Mesh-Control/releases', target: '_blank', rel: 'noopener' }, 'Alle Versionen')),
+    h('p', { class: 'small muted', style: 'margin-top:8px' }, 'Update: docker compose pull && docker compose up -d'));
+}
+
+// Weiterleitung für die Meshtastic-App
+function relayCard() {
+  const r = S.about?.relay;
+  const host = location.hostname;
+  return h('section', { class: 'card pad' }, h('h3', {}, icon('wifi', 'sm'), 'Handy-App gleichzeitig nutzen'),
+    r?.port ? [
+      h('p', { class: 'muted', style: 'margin-top:8px' }, 'Verbinde die Meshtastic-App per WLAN nicht mit der Node, sondern mit Mesh Control. Beide arbeiten dann gleichzeitig.'),
+      h('dl', { class: 'kv' }, h('dt', {}, 'In der App eintragen'), h('dd', {}, h('b', { translate: 'no' }, `${host}${r.port === 4403 ? '' : ':' + r.port}`)),
+        h('dt', {}, 'Verbundene Apps'), h('dd', {}, String(r.clients.length))),
+      h('p', { class: 'small muted' }, 'Nur aus dem lokalen Netz und ohne Passwort, wie bei der Node selbst. Abschalten mit RELAY_PORT=0.'),
+    ] : h('p', { class: 'muted', style: 'margin-top:8px' }, 'Die Weiterleitung ist abgeschaltet (RELAY_PORT=0).'));
+}
+
+// Benachrichtigungen: ntfy und Push im Browser
+async function notifyCard() {
+  let n;
+  try { n = await api('GET', '/api/notify'); } catch (e) { return h('section', { class: 'card pad' }, h('h3', {}, 'Benachrichtigungen'), h('p', { class: 'muted' }, e.message)); }
+  const dm = h('input', { type: 'checkbox', checked: n.dm }), ch = h('input', { type: 'checkbox', checked: n.channels });
+  const nOn = h('input', { type: 'checkbox', checked: n.ntfy.enabled });
+  const nUrl = h('input', { type: 'text', value: n.ntfy.url, placeholder: 'https://ntfy.sh', spellcheck: 'false' });
+  const nTopic = h('input', { type: 'text', value: n.ntfy.topic, placeholder: 'z. B. meshcontrol-ab12cd', spellcheck: 'false' });
+  const nTok = h('input', { type: 'password', placeholder: n.ntfy.tokenSet ? 'gesetzt (leer lassen = unverändert)' : 'optional', autocomplete: 'off' });
+  const row = (el, label) => h('label', { style: 'display:flex;gap:8px;align-items:center;margin:6px 0' }, el, h('span', {}, label));
+  const field = (label, el) => h('label', { style: 'display:block;margin:8px 0' }, h('span', { class: 'small muted', style: 'display:block;margin-bottom:4px' }, label), el);
+  const save = async () => {
+    try { await api('POST', '/api/notify', { dm: dm.checked, channels: ch.checked, ntfy: { enabled: nOn.checked, url: nUrl.value, topic: nTopic.value, token: nTok.value } }); toast('Gespeichert.'); nTok.value = ''; } catch (e) { toastErr(e); }
+  };
+  const test = async () => {
+    try {
+      await save();
+      const r = await api('POST', '/api/notify/test', {});
+      toast(`Test gesendet. ntfy: ${r.ntfy === 'ok' ? 'ok' : r.ntfy === 'off' ? 'aus' : r.ntfy} · Push: ${r.push} Gerät(e)`, r.ntfy !== 'ok' && r.ntfy !== 'off' ? true : false);
+    } catch (e) { toastErr(e); }
+  };
+  const pushBox = h('div', {});
+  const drawPush = async () => {
+    if (!('serviceWorker' in navigator) || !('PushManager' in window) || !window.isSecureContext) {
+      fill(pushBox, h('p', { class: 'small muted' }, 'Push im Browser braucht HTTPS (z. B. über einen Reverse-Proxy). Über http im LAN funktioniert nur ntfy.'));
+      return;
+    }
+    const reg = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+    const sub = await reg.pushManager.getSubscription();
+    fill(pushBox, h('div', { class: 'actions' }, sub
+      ? h('button', { class: 'btn small', onclick: async () => { try { await api('POST', '/api/notify/unsubscribe', { endpoint: sub.endpoint }); await sub.unsubscribe(); toast('Push auf diesem Gerät ausgeschaltet.'); drawPush(); } catch (e) { toastErr(e); } } }, 'Push auf diesem Gerät ausschalten')
+      : h('button', { class: 'btn small primary', onclick: async () => {
+        try {
+          if (await Notification.requestPermission() !== 'granted') { toast('Benachrichtigungen wurden im Browser nicht erlaubt.', true); return; }
+          const key = Uint8Array.from(atob(n.push.publicKey.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((n.push.publicKey.length + 3) % 4)), (c) => c.charCodeAt(0));
+          const s = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+          await api('POST', '/api/notify/subscribe', s.toJSON());
+          toast('Push auf diesem Gerät eingeschaltet.'); drawPush();
+        } catch (e) { toastErr(e); }
+      } }, 'Push auf diesem Gerät einschalten')),
+    h('p', { class: 'small muted' }, `Geräte mit Push: ${n.push.subscriptions}`));
+  };
+  drawPush().catch((e) => fill(pushBox, h('p', { class: 'small muted' }, 'Push ist in diesem Browser nicht verfügbar: ', h('span', { translate: 'no' }, e.message))));
+  return h('section', { class: 'card pad' }, h('h3', {}, icon('chat', 'sm'), 'Benachrichtigungen'),
+    h('p', { class: 'muted', style: 'margin-top:8px' }, 'Meldet neue Nachrichten, auch wenn die Seite geschlossen ist.'),
+    row(dm, 'Direktnachrichten an mich'), row(ch, 'Nachrichten auf Kanälen'),
+    h('h4', { style: 'margin:12px 0 4px' }, 'ntfy'),
+    row(nOn, 'An ntfy senden'), field('Server', nUrl), field('Thema', nTopic), field('Zugangstoken oder Benutzer:Passwort', nTok),
+    h('p', { class: 'small muted' }, 'Die ntfy-App abonniert dasselbe Thema. Auf ntfy.sh kann jeder ein Thema mitlesen, der seinen Namen kennt: wähle einen schwer zu erratenden Namen oder einen eigenen Server.'),
+    h('div', { class: 'actions' }, h('button', { class: 'btn small primary', onclick: save }, 'Speichern'), h('button', { class: 'btn small', onclick: test }, 'Test senden')),
+    h('h4', { style: 'margin:12px 0 4px' }, 'Push im Browser'), pushBox);
+}
 
 async function loadState() {
   S.state = await api('GET', '/api/panel/state');
@@ -2172,7 +2301,7 @@ function drawSettings(page) {
   const entries = [
     ...secs.map((s) => ({ key: s.key, title: secTitle(s), g: sgroupOf(s.key, s.group), sec: s })),
     ...cfg.readonly.map((r) => ({ key: 'ro:' + r.key, title: r.title, g: 'ro' })),
-    { key: '_maint', title: 'Neustart und Neu laden', g: 'maint' }, { key: '_audit', title: 'Änderungsprotokoll', g: 'maint' },
+    { key: '_maint', title: 'Neustart, Neu laden, Export', g: 'maint' }, { key: '_audit', title: 'Änderungsprotokoll', g: 'maint' },
   ];
   const href = (k) => '#/settings/' + encodeURIComponent(k);
   const search = h('input', { type: 'search', placeholder: 'Alle Einstellungen durchsuchen', value: S.sq, 'aria-label': 'Einstellungen durchsuchen', id: 'ssearch' });
@@ -2394,7 +2523,8 @@ function maintenance() {
         h('div', { class: 'actions' }, h('a', { class: 'btn', href: '#/settings/config.position' }, 'Zu „Position senden“'))),
       h('div', { class: 'card pad' }, h('h3', {}, icon('history', 'sm'), 'Änderungsprotokoll'),
         h('p', { class: 'muted', style: 'margin-top:8px' }, 'Alle Änderungen über das Panel mit altem und neuem Wert und dem Ergebnis der Kontrolle.'),
-        h('div', { class: 'actions' }, h('a', { class: 'btn', href: '#/settings/_audit' }, 'Protokoll öffnen'))))];
+        h('div', { class: 'actions' }, h('a', { class: 'btn', href: '#/settings/_audit' }, 'Protokoll öffnen'))),
+      exportCard())];
 }
 
 // Kopieren auch ohne sicheren Kontext (das Panel läuft über http im LAN, dort gibt es navigator.clipboard nicht)
@@ -2455,7 +2585,8 @@ async function shareChannel(index) {
     const r = await api('POST', '/api/panel/channel-share', { index, confirm: true });
     const dlg = $('#dlg');
     const box = h('textarea', { readonly: true, rows: 4, class: 'mono urlbox', 'aria-label': 'Kanal-Link' }, r.url);
-    fill(dlg, h('div', { class: 'in' }, h('h2', {}, `Kanal ${index}: ${r.name}`), h('p', { class: 'muted' }, `Schlüssel: ${r.keyInfo}. In der Meshtastic-App unter „Kanäle“ den Link öffnen oder scannen. Der Link enthält Name, Schlüssel und die Funk-Region, aber nicht deine MQTT- und Positionseinstellungen.`), box),
+    const qrEl = await qrSvg(r.url).catch(() => null);
+    fill(dlg, h('div', { class: 'in' }, h('h2', {}, `Kanal ${index}: ${r.name}`), h('p', { class: 'muted' }, `Schlüssel: ${r.keyInfo}. In der Meshtastic-App unter „Kanäle“ den Link öffnen oder scannen. Der Link enthält Name, Schlüssel und die Funk-Region, aber nicht deine MQTT- und Positionseinstellungen.`), qrEl ? h('div', { style: 'display:flex;justify-content:center;margin:12px 0' }, qrEl) : null, box),
       h('div', { class: 'foot' }, h('button', { class: 'btn', onclick: () => copyText(box) }, 'Kopieren'), h('button', { class: 'btn primary', onclick: () => dlg.close() }, 'Schließen')));
     dlg.onclose = null;
     dlg.showModal();
@@ -2583,6 +2714,9 @@ async function refreshThread() {
   // Sprache: Einstellung des Servers gilt (beim ersten Start Englisch), danach übersetzt I18N die Seite laufend
   try { const a = await fetch('/api/auth/status', { cache: 'no-store' }).then((r) => r.json()); if (a.lang) I18N.set(a.lang); } catch { /* lokal */ }
   I18N.observe();
+  // Installierbar als App (PWA); Service Worker nur in sicheren Kontexten (HTTPS oder localhost)
+  if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
+  loadAbout().then(() => renderHead()).catch(() => {});
   $('#logo').append(icon('mesh'));
   applyTheme();
   renderNav();

@@ -15,6 +15,9 @@ const pb = require('protobufjs/light');
 require('./core.js');
 const { createManager } = require('./manager.js');
 const { discover } = require('./discover.js');
+const { createRelay } = require('./relay.js');
+const { createNotifier } = require('./notify.js');
+const { createUpdateCheck } = require('./updates.js');
 
 types.setTypeParser(20, (v) => Number(v)); // BIGINT -> Zahl (Node-Nummern sind 32 Bit)
 
@@ -26,6 +29,8 @@ const AUTH = flag('AUTH', true);             // Anmeldung verlangen (nur abschal
 const LAN_ONLY = flag('LAN_ONLY', true);     // nur Anfragen aus privaten Adressbereichen
 const TRUST_PROXY = flag('TRUST_PROXY', false); // hinter einem Reverse-Proxy: X-Forwarded-For/-Proto auswerten
 const SESSION_DAYS = 30;
+const RELAY_PORT = Number(process.env.RELAY_PORT ?? 4403); // Weiterleitung für die Meshtastic-App (0 = aus)
+const PUBLIC_URL = (process.env.PUBLIC_URL || '').replace(/\/+$/, ''); // z. B. https://mesh.example.org (Links in Benachrichtigungen)
 
 if (!DB_URL) { console.error('DATABASE_URL fehlt'); process.exit(1); }
 
@@ -33,7 +38,14 @@ const log = (...a) => console.log(new Date().toISOString(), ...a);
 const adminPool = new Pool({ connectionString: DB_URL, max: 3 });
 adminPool.on('error', (e) => log('Datenbank:', e.message));
 const root = pb.Root.fromJSON(require('./mesh.json'));
-const manager = createManager({ adminPool, dbUrl: DB_URL, root, log });
+const notifier = createNotifier({ adminPool, log, publicUrl: PUBLIC_URL });
+const updates = createUpdateCheck({ current: VERSION, enabled: flag('UPDATE_CHECK', true), log });
+let relay = null;
+const manager = createManager({ adminPool, dbUrl: DB_URL, root, log, hooks: {
+  frame: (bytes) => relay?.broadcast(bytes),
+  linkDown: () => relay?.dropAll(),
+  texts: (list, session) => notifier.onTexts(list, session),
+} });
 
 // ---------------------------------------------------------------------------
 // Antworten
@@ -64,6 +76,17 @@ const page = (name) => fs.readFileSync(path.join(WEB, name)); // bei jedem Aufru
 const VENDOR = {
   '/panel/vendor/leaflet.js': { file: 'leaflet/dist/leaflet.js', type: 'text/javascript; charset=utf-8' },
   '/panel/vendor/leaflet.css': { file: 'leaflet/dist/leaflet.css', type: 'text/css; charset=utf-8' },
+  '/panel/vendor/qrcode.js': { file: 'qrcode-generator', type: 'text/javascript; charset=utf-8' },
+};
+// Als App installierbar (PWA): ohne Anmeldung abrufbar, enthalten keine Daten
+const PUBLIC_FILES = {
+  '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json; charset=utf-8'],
+  '/sw.js': ['sw.js', 'text/javascript; charset=utf-8'],
+  '/icons/icon-192.png': ['icons/icon-192.png', 'image/png'],
+  '/icons/icon-512.png': ['icons/icon-512.png', 'image/png'],
+  '/icons/icon-maskable-512.png': ['icons/icon-maskable-512.png', 'image/png'],
+  '/icons/apple-touch-icon.png': ['icons/apple-touch-icon.png', 'image/png'],
+  '/icons/icon.svg': ['icons/icon.svg', 'image/svg+xml'],
 };
 
 // ---------------------------------------------------------------------------
@@ -226,7 +249,11 @@ async function route(req, res) {
 
   if (p === '/' || p === '') return redirect(res, '/panel');
   if (p === '/login' || p === '/login/') return send(res, 200, page('login.html'), 'text/html; charset=utf-8');
-  if (p === '/favicon.ico') return send(res, 404, '', 'text/plain');
+  if (p === '/favicon.ico') return send(res, 200, page('icons/icon.svg'), 'image/svg+xml', { 'Cache-Control': 'max-age=86400' });
+  if (PUBLIC_FILES[p]) {
+    const [f, type] = PUBLIC_FILES[p];
+    return send(res, 200, fs.readFileSync(path.join(WEB, f)), type, { 'Cache-Control': p === '/sw.js' ? 'no-cache' : 'max-age=86400', ...(p === '/sw.js' ? { 'Service-Worker-Allowed': '/' } : {}) });
+  }
   // Übersetzung (ohne Anmeldung, auch für die Login-Seite)
   if (p === '/static/i18n.js' || p === '/static/i18n-en.js') return send(res, 200, page(p.slice(8)), 'text/javascript; charset=utf-8', { 'Cache-Control': 'no-cache' });
   if (p.startsWith('/api/auth/')) {
@@ -248,6 +275,17 @@ async function route(req, res) {
 
   if (p.startsWith('/api/connections') || p === '/api/discover') return connectionsRoute(req, res, p, url);
   if (p === '/api/settings/lang' && req.method === 'POST') return send(res, 200, { lang: await setLang((await readJson(req, 1024)).lang) });
+  // Benachrichtigungen
+  if (p === '/api/notify' && req.method === 'GET') return send(res, 200, await notifier.view());
+  if (p === '/api/notify' && req.method === 'POST') return send(res, 200, await notifier.save(await readJson(req, 8192)));
+  if (p === '/api/notify/subscribe' && req.method === 'POST') return send(res, 200, await notifier.subscribe(await readJson(req, 8192), clientIp(req)));
+  if (p === '/api/notify/unsubscribe' && req.method === 'POST') return send(res, 200, await notifier.unsubscribe((await readJson(req, 8192)).endpoint));
+  if (p === '/api/notify/test' && req.method === 'POST') return send(res, 200, await notifier.test(await getLang()));
+  // Version, Update-Hinweis, Weiterleitung
+  if (p === '/api/about' && req.method === 'GET') {
+    return send(res, 200, { version: VERSION, update: updates.state(), relay: relay ? relay.state() : { port: 0, clients: [] } });
+  }
+  if (p === '/api/about/check' && req.method === 'POST') { await updates.check(); return send(res, 200, { update: updates.state() }); }
   if (p.startsWith('/api/panel/')) {
     const panel = manager.panel();
     if (!panel) {
@@ -275,6 +313,11 @@ async function start() {
     }
   }
   await manager.init();
+  await notifier.init();
+  if (RELAY_PORT > 0) {
+    relay = createRelay({ port: RELAY_PORT, root, log, getLink: () => manager.link(),
+      isAllowed: (ip) => !LAN_ONLY || PRIVATE.test(ip) });
+  }
   if (AUTH && process.env.ADMIN_PASSWORD && !(await hasPassword())) {
     if (!pwOk(process.env.ADMIN_PASSWORD)) throw new Error('ADMIN_PASSWORD braucht mindestens 8 Zeichen');
     await adminPool.query('INSERT INTO app_auth (id, pw_hash) VALUES (1, $1) ON CONFLICT (id) DO NOTHING', [hashPassword(process.env.ADMIN_PASSWORD)]);
@@ -288,6 +331,7 @@ async function start() {
 async function shutdown(sig) {
   log(`${sig} empfangen, beende`);
   server.close();
+  await relay?.close().catch(() => {});
   await manager.shutdown().catch(() => {});
   await adminPool.end().catch(() => {});
   process.exit(0);

@@ -31,9 +31,13 @@ services:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       NODE_HOST: ${NODE_HOST:-}
       ENV_POLL_SECS: ${ENV_POLL_SECS:-0}
+      RELAY_PORT: ${RELAY_PORT:-4403}   # port inside the container; keep 4403 unless you also change the mapping below
+      PUBLIC_URL: ${PUBLIC_URL:-}
+      UPDATE_CHECK: ${UPDATE_CHECK:-true}
       TZ: ${TZ:-UTC}
     ports:
       - "${PORT:-8080}:8080"
+      - "4403:4403"   # relay for the Meshtastic phone app (RELAY_PORT=0 turns it off)
     depends_on:
       db:
         condition: service_healthy

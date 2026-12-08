@@ -76,6 +76,13 @@ class NodeLink extends EventEmitter {
 
   requestConfig() { return this.write({ wantConfigId: nonce() }); }
 
+  // Fertig kodiertes ToRadio-Paket unverändert senden (Weiterleitung für die Handy-App, relay.js)
+  writeRaw(bytes) {
+    if (!this.sock || this.sock.destroyed || !this.st.connected || bytes.length > 512) return false;
+    this.sock.write(Buffer.concat([Buffer.from([0x94, 0xc3, bytes.length >> 8, bytes.length & 255]), bytes]));
+    return true;
+  }
+
   // Fertig kodierte ToRadio-Pakete nacheinander senden (Reihenfolge bleibt, Abstand je Paket). onResult(id, status, detail).
   sendQueued(items, onResult) {
     for (const m of items) {

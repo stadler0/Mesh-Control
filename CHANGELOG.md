@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.2.0 (2026-12-08)
+
+### Features
+- **Phone app at the same time:** TCP relay on port 4403. The Meshtastic app connects to Mesh Control instead of the node,
+  both work at the same time (`RELAY_PORT`, `0` = off; local network only by default)
+- **Notifications** for new direct messages and (optionally) channel messages via [ntfy](https://ntfy.sh) and browser push
+- **Installable as an app** (PWA) with app icons; browser push and install need HTTPS
+- **QR code** when sharing a channel, scannable with the Meshtastic app
+- **Export** of messages, readings, positions and the node list as CSV or JSON (Settings › Maintenance)
+- **Update notice** in the UI when a newer version is released on GitHub (`UPDATE_CHECK=false` to disable)
+
+### Configuration
+- New: `RELAY_PORT`, `PUBLIC_URL`, `UPDATE_CHECK`. `docker-compose.yml` additionally publishes port 4403.
+
 ## v0.1.0 (2026-12-07) · Pre-release
 
 Erste öffentliche Version. / First public release.

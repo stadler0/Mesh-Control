@@ -946,6 +946,74 @@ function createPanel({ pool, core, log, scrub, mesh }) {
     return rows;
   }
 
+  // ---- Export (CSV/JSON) --------------------------------------------------------------------------------------------------
+  // Nachrichten, Messwerte (eine Zeile je Wert), Positionen oder Node-Liste; Zeitraum in Tagen (0 = alles). Höchstens 500 000 Zeilen.
+  const EXPORTS = {
+    messages: {
+      cols: ['time', 'direction', 'from_id', 'from_name', 'to_id', 'channel', 'text', 'snr', 'rssi', 'hops', 'status'],
+      async rows(since) {
+        const inc = await pool.query(`SELECT rx_time AS time, from_num, to_num, channel, payload->>'text' AS text, snr, rssi, hops FROM packets
+          WHERE port = 'TEXT_MESSAGE_APP' AND NOT replay AND NOT is_local AND rx_time >= $1 ORDER BY rx_time LIMIT 500000`, [since]);
+        const out = await pool.query(`SELECT time, to_num, channel, text, status FROM panel_out WHERE kind = 'text' AND time >= $1 ORDER BY time LIMIT 500000`, [since]);
+        const me = myNum();
+        const list = [
+          ...inc.rows.map((r) => ({ time: r.time, direction: 'in', from_id: nodeId(Number(r.from_num)), from_name: nameOf(Number(r.from_num)), to_id: Number(r.to_num) === BROADCAST ? 'broadcast' : nodeId(Number(r.to_num)),
+            channel: r.channel, text: r.text, snr: r.snr, rssi: r.rssi, hops: r.hops, status: null })),
+          ...out.rows.map((r) => ({ time: r.time, direction: 'out', from_id: me ? nodeId(me) : null, from_name: me ? nameOf(me) : null, to_id: Number(r.to_num) === BROADCAST ? 'broadcast' : nodeId(Number(r.to_num)),
+            channel: r.channel, text: r.text, snr: null, rssi: null, hops: null, status: r.status })),
+        ];
+        return list.sort((x, y) => new Date(x.time) - new Date(y.time));
+      },
+    },
+    telemetry: {
+      cols: ['time', 'node_id', 'node_name', 'kind', 'field', 'value'],
+      async rows(since) {
+        const { rows } = await pool.query(`SELECT t.time, t.num, t.kind, e.key AS field, e.value::text AS value FROM telemetry t, jsonb_each(t.data) e
+          WHERE t.time >= $1 AND jsonb_typeof(e.value) IN ('number', 'boolean') ORDER BY t.time LIMIT 500000`, [since]);
+        return rows.map((r) => ({ time: r.time, node_id: nodeId(Number(r.num)), node_name: nameOf(Number(r.num)), kind: r.kind, field: r.field, value: Number.isNaN(Number(r.value)) ? r.value : Number(r.value) }));
+      },
+    },
+    positions: {
+      cols: ['time', 'node_id', 'node_name', 'lat', 'lon', 'alt', 'precision', 'source'],
+      async rows(since) {
+        const { rows } = await pool.query('SELECT time, num, lat, lon, alt, precision, source FROM positions WHERE time >= $1 ORDER BY time LIMIT 500000', [since]);
+        return rows.map((r) => ({ time: r.time, node_id: nodeId(Number(r.num)), node_name: nameOf(Number(r.num)), lat: r.lat, lon: r.lon, alt: r.alt, precision: r.precision, source: r.source }));
+      },
+    },
+    nodes: {
+      cols: ['node_id', 'num', 'long_name', 'short_name', 'hw_model', 'role', 'firmware', 'first_seen', 'last_heard', 'hops_away', 'last_snr', 'last_rssi',
+        'lat', 'lon', 'alt', 'battery', 'voltage', 'packet_count'],
+      async rows() {
+        const { rows } = await pool.query(`SELECT node_id, num, long_name, short_name, hw_model, role, firmware, first_seen, last_heard, hops_away, last_snr, last_rssi,
+          lat, lon, alt, battery, voltage, packet_count FROM nodes ORDER BY last_heard DESC NULLS LAST`);
+        return rows.map((r) => ({ ...r, num: Number(r.num) }));
+      },
+    },
+  };
+  const csvCell = (v) => {
+    if (v == null) return '';
+    const str = v instanceof Date ? v.toISOString() : String(v);
+    // Formeln in Tabellenprogrammen nicht auslösen (CSV-Injection), Anführungszeichen verdoppeln
+    const safe = /^[=+\-@\t\r]/.test(str) && !/^-?\d/.test(str) ? `'${str}` : str;
+    return /[",\r\n;]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+  };
+  async function exportData(req, res, url) {
+    const what = url.searchParams.get('what');
+    const format = url.searchParams.get('format') === 'json' ? 'json' : 'csv';
+    const days = clamp(Number(url.searchParams.get('days')) || 0, 0, 3650);
+    const def = EXPORTS[what];
+    if (!def) throw httpErr(400, 'Unbekannte Exportart');
+    const since = days ? new Date(Date.now() - days * 86400000) : new Date(0);
+    const rows = await def.rows(since);
+    const stamp = new Date().toISOString().slice(0, 10);
+    const file = `mesh-control-${what}-${myNum() ? nodeId(myNum()).slice(1) : 'node'}-${stamp}.${format}`;
+    const body = format === 'json'
+      ? JSON.stringify({ exported: new Date().toISOString(), node: myNum() ? nodeId(myNum()) : null, what, days: days || null, rows }, null, 1)
+      : '\ufeff' + [def.cols.join(','), ...rows.map((r) => def.cols.map((c) => csvCell(r[c])).join(','))].join('\r\n') + '\r\n';
+    res.setHeader('Content-Disposition', `attachment; filename="${file}"`);
+    return json(res, 200, body, format === 'json' ? 'application/json; charset=utf-8' : 'text/csv; charset=utf-8');
+  }
+
   // ---- Router -----------------------------------------------------------------------------------------------------------
   async function route(req, res, p, url) {
     if (p === '/panel' || p === '/panel/') return json(res, 200, fs.readFileSync(path.join(__dirname, 'web', 'panel.html')), 'text/html; charset=utf-8');
@@ -992,6 +1060,7 @@ function createPanel({ pool, core, log, scrub, mesh }) {
       if (p === '/api/panel/positions' && req.method === 'GET') return json(res, 200, await mapPositions(url.searchParams.get('range')));
       if (p === '/api/panel/track' && req.method === 'GET') return json(res, 200, await mapTrack(url.searchParams.get('num'), url.searchParams.get('range')));
       if (p === '/api/panel/audit' && req.method === 'GET') return json(res, 200, await auditList(url.searchParams.get('limit')));
+      if (p === '/api/panel/export' && req.method === 'GET') return await exportData(req, res, url);
       if (p === '/api/panel/envpoll' && req.method === 'GET') return json(res, 200, envPollView());
       if (p === '/api/panel/envpoll' && req.method === 'POST') {
         if (Date.now() - envPoll.lastSentAt < 10000) throw httpErr(429, 'Die letzte Abfrage ist erst wenige Sekunden her.');

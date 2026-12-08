@@ -12,6 +12,9 @@ node (TCP interface, port 4403), stores everything in a database and gives you, 
   for dangerous changes, verification after writing and a change log. Create channels, import them from a link, share
   and remove them
 - **Connection**: save any number of nodes and switch with one click; each node has its own data store
+- **Phone app at the same time**: the Meshtastic app connects to Mesh Control instead of the node (TCP relay)
+- **Notifications** for new messages via [ntfy](https://ntfy.sh) and browser push
+- **Installable as an app** (PWA), **CSV/JSON export** of messages, readings, positions and nodes, QR codes for channels
 
 > Unofficial project, not affiliated with the Meshtastic project. Meshtastic® is a registered trademark of Meshtastic LLC.
 
@@ -54,8 +57,10 @@ There are other self-hosted web interfaces for Meshtastic. In short, how they di
 | Verification after writing (re-reads the node and compares) | ✅ | ❓ | ❓ |
 | Create channels, import from link, share | ✅ | partly | ❓ |
 | Sign-in | password | accounts, SSO, MFA, roles | password |
-| Phone app connected at the same time (TCP relay) | ❌ | ✅ | ❌ |
-| Mobile-friendly | ✅ | ✅ (PWA) | ❓ |
+| Phone app connected at the same time (TCP relay) | ✅ | ✅ | ❌ |
+| Notifications for new messages | ✅ ntfy, push | ✅ push, Apprise | ❓ |
+| Mobile-friendly, installable (PWA) | ✅ | ✅ | ❓ |
+| Data export (CSV/JSON) | ✅ | ❓ | ❓ |
 | Languages | English, German | several | ❓ |
 | Docker image (amd64 and arm64) | ✅ | ✅ | ✅ |
 | Database | PostgreSQL | SQLite, PostgreSQL, MySQL | SQLite |
@@ -86,11 +91,22 @@ app (Settings > Network) or in your router. Language and nodes can be changed la
 Requirement on the node: WiFi (or Ethernet) is set up. The TCP interface on port 4403 is always on for WiFi nodes
 running the standard firmware.
 
-### Important: only one TCP client per node
+### Using the Meshtastic phone app at the same time
 
-The firmware accepts only **one** TCP connection. If the Meshtastic app connects via WiFi, Mesh Control is disconnected
-(and vice versa). Use the app via **Bluetooth or USB** in parallel, or disconnect Mesh Control briefly under
-**Connection > Disconnect**.
+The firmware accepts only **one** TCP connection, and that is Mesh Control. So in the Meshtastic app, connect via WiFi to
+**the machine running Mesh Control** (port 4403) instead of the node: Mesh Control relays everything in both directions and
+both work at the same time. Alternatively use the app via Bluetooth or USB.
+
+The relay has no password, just like the node's own TCP interface; with `LAN_ONLY=true` it only accepts private
+networks. Disable it with `RELAY_PORT=0`.
+
+### Notifications and app install
+
+- **ntfy** works everywhere: enter server and topic under **Connection > Notifications** and subscribe to the same topic in
+  the [ntfy app](https://ntfy.sh). On the public ntfy.sh server anyone who knows the topic name can read it, so pick a
+  hard-to-guess name or run your own server.
+- **Browser push** and **installing as an app** require HTTPS (a browser rule, except for `localhost`). Put Mesh Control
+  behind a reverse proxy with a certificate, set `TRUST_PROXY=true` and `PUBLIC_URL=https://…`.
 
 ## Configuration (`.env`)
 
@@ -106,6 +122,9 @@ The firmware accepts only **one** TCP connection. If the Meshtastic app connects
 | `LAN_ONLY` | `true` | Accept requests from private networks only |
 | `TRUST_PROXY` | `false` | Behind a reverse proxy: use `X-Forwarded-For`/`-Proto` |
 | `ENV_POLL_SECS` | `0` | Query the own node's environment readings locally every N seconds (no radio) |
+| `RELAY_PORT` | `4403` | Relay for the Meshtastic phone app (`0` = off) |
+| `PUBLIC_URL` | – | Public address, e.g. `https://mesh.example.org` (links in notifications) |
+| `UPDATE_CHECK` | `true` | Check GitHub for new versions every 12 hours (sends no data about your installation) |
 
 **Network search** (mDNS, `_meshtastic._tcp`) only works if the container sees the host network
 (`network_mode: host`, see the notes in `docker-compose.yml`). Otherwise enter the IP by hand.
@@ -153,6 +172,9 @@ Browser ──HTTP/SSE──> app (Node.js) ──TCP 4403──> Meshtastic nod
 | `app/panel.js`, `app/panel-settings.js` | panel API, settings generated from the protobuf definition |
 | `app/web/panel.html` | web UI (single file, vanilla JS) |
 | `app/web/i18n.js`, `app/web/i18n-en.js` | translation (German source texts, English via dictionary) |
+| `app/relay.js` | TCP relay for the Meshtastic phone app |
+| `app/notify.js`, `app/web/sw.js` | notifications (ntfy, web push), service worker |
+| `app/updates.js` | check for new versions on GitHub |
 | `app/tools/fetch-protos.sh` | downloads the Meshtastic protobufs and generates `app/mesh.json` (not in the repo) |
 
 ## Tests
@@ -164,8 +186,9 @@ cd app && npm install && cd ..
 DATABASE_URL=postgres://user:pass@localhost:5432/meshcontrol_test bash test/run.sh
 ```
 
-Starts a simulated node (`test/mock-node.js`) and the server and checks the settings (117 checks) and the panel
-(214 checks: sending, requests, writing and verifying settings, channels, map, history, access control).
+Starts a simulated node (`test/mock-node.js`) and the server and checks the settings (117 checks), the panel
+(214 checks: sending, requests, writing and verifying settings, channels, map, history, access control) and the newer
+features (relay, export, notifications, app files).
 Contributions are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
@@ -181,4 +204,4 @@ Contributions are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 The **Meshtastic protobufs** are not part of this repository. They belong to the Meshtastic project, are licensed under
 GPL-3.0 and are downloaded from https://github.com/meshtastic/protobufs at build time. Libraries used: Leaflet (BSD-2),
-protobufjs (BSD-3), pg (MIT), multicast-dns (MIT).
+protobufjs (BSD-3), pg (MIT), multicast-dns (MIT), web-push (MPL-2.0), qrcode-generator (MIT).

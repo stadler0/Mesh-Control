@@ -9,7 +9,8 @@ const { createSession } = require('./session.js');
 
 const nodeId = (num) => `!${(num >>> 0).toString(16).padStart(8, '0')}`;
 
-function createManager({ adminPool, dbUrl, root, log }) {
+function createManager({ adminPool, dbUrl, root, log, hooks = {} }) {
+  // hooks: frame(bytes) für die Weiterleitung, linkDown(), texts(list, session) für Benachrichtigungen
   let link = null;
   let active = null;        // Zeile aus app_connections
   let session = null;
@@ -69,6 +70,7 @@ function createManager({ adminPool, dbUrl, root, log }) {
     const l = link, s = session;
     if (s && active) await adminPool.query('UPDATE app_connections SET node_name = $2, last_seen = now() WHERE id = $1', [active.id, s.core.nodeName(s.num)]).catch(() => {});
     link = null; session = null; early = []; sessionError = null;
+    if (l) hooks.linkDown?.();
     if (l) await l.stop();
     if (s) await s.close(reason);
   }
@@ -106,6 +108,7 @@ function createManager({ adminPool, dbUrl, root, log }) {
     });
     l.on('frame', (bytes) => {
       if (link !== l) return;
+      hooks.frame?.(bytes);
       if (session && !opening) session.addFrame(bytes);
       else if (early.length < 5000) early.push(bytes);
     });
@@ -118,6 +121,7 @@ function createManager({ adminPool, dbUrl, root, log }) {
     l.on('disconnected', ({ seconds, error }) => {
       if (link !== l) return;
       session?.panel.linkState(false);
+      hooks.linkDown?.();
       session?.event('disconnect', `Verbindung getrennt nach ${seconds} s${error ? ': ' + error : ''}`, { seconds, error });
     });
     l.on('status', (data) => {
@@ -135,7 +139,7 @@ function createManager({ adminPool, dbUrl, root, log }) {
     opening = (async () => {
       if (session) { const old = session; session = null; await old.close('switch'); }
       log(`Node ${nodeId(num)}: öffne Datenablage`);
-      const s = await createSession({ adminPool, dbUrl, num, root, log: (...a) => log(`[${nodeId(num)}]`, ...a) });
+      const s = await createSession({ adminPool, dbUrl, num, root, log: (...a) => log(`[${nodeId(num)}]`, ...a), onTexts: (list, sess) => hooks.texts?.(list, sess) });
       const l = link;
       if (!l) { await s.close('disconnect'); return; }
       s.panel.attachLink({
@@ -177,6 +181,8 @@ function createManager({ adminPool, dbUrl, root, log }) {
     init, list, add, update, remove, activate, disconnect, state, shutdown,
     panel: () => (session && !opening ? session.panel : null),
     reconnect: () => { if (link) link.reconnectNow(); return state(); },
+    link: () => link,
+    session: () => (session && !opening ? session : null),
   };
 }
 
