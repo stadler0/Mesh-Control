@@ -3,10 +3,14 @@
 Self-hosted web panel for **Meshtastic® nodes with WiFi or Ethernet**. The server keeps a permanent connection to your
 node (TCP interface, port 4403), stores everything in a database and gives you, in any browser including phones:
 
-- **Messages**: read and write on channels and direct messages, with delivery status and unread counters
+- **Messages**: read and write on channels and direct messages, with delivery status, unread counters and full-text
+  search across all messages
 - **Nodes**: searchable list with filters, full view per node with readings and up to 120 days of history
   (device, environment, air quality, power, statistics, signal, neighbours), requests, traceroute, favourite/ignore/mute
-- **Map**: positions of all nodes with tracks (OpenStreetMap)
+- **Map**: positions of all nodes with tracks, past traceroutes as lines between the nodes (SNR per hop) and a
+  **coverage map** (hexagons showing where your node heard others and how well), on OpenStreetMap
+- **Analytics**: network-wide telemetry dashboard: packets (direct, relayed, MQTT), SNR/RSSI, hop distribution, packet
+  types, channel utilisation and airtime, noise floor, packet counters of your node, most active nodes
 - **Status**: connection, radio, airtime, radio traffic of the last hour, events
 - **Settings**: every node setting (device, LoRa, channels, modules, network, security …) with risk levels, confirmation
   for dangerous changes, verification after writing and a change log. Create channels, import them from a link, share
@@ -15,6 +19,7 @@ node (TCP interface, port 4403), stores everything in a database and gives you, 
 - **Phone app at the same time**: the Meshtastic app connects to Mesh Control instead of the node (TCP relay)
 - **Notifications** for new messages via [ntfy](https://ntfy.sh) and browser push
 - **Installable as an app** (PWA), **CSV/JSON export** of messages, readings, positions and nodes, QR codes for channels
+- **Database backup** from the UI: on demand or on a schedule (daily/weekly) with retention, download as a file
 
 > Unofficial project, not affiliated with the Meshtastic project. Meshtastic® is a registered trademark of Meshtastic LLC.
 
@@ -49,6 +54,10 @@ There are other self-hosted web interfaces for Meshtastic. In short, how they di
 | Multiple nodes connected at the same time | ❌ | ✅ | ✅ |
 | Messages (channels and direct messages) | ✅ | ✅ | ✅ |
 | Map with tracks | ✅ | ✅ | ✅ |
+| Past traceroutes on the map | ✅ | ✅ | ❓ |
+| Coverage map (where your node hears others) | ✅ hexagons | ❓ | ❓ |
+| Network-wide telemetry dashboard | ✅ | ✅ | ✅ |
+| Full-text search in messages | ✅ | ❓ | ❓ |
 | Telemetry history | up to 120 days | up to 7 days | up to 30 days |
 | Request data from other nodes (telemetry, position, node info …) | ✅ | ❓ | ❓ |
 | Traceroute | ✅ | ✅ | ✅ |
@@ -61,6 +70,7 @@ There are other self-hosted web interfaces for Meshtastic. In short, how they di
 | Notifications for new messages | ✅ ntfy, push | ✅ push, Apprise | ❓ |
 | Mobile-friendly, installable (PWA) | ✅ | ✅ | ❓ |
 | Data export (CSV/JSON) | ✅ | ❓ | ❓ |
+| Database backup from the UI (scheduled) | ✅ | ✅ | ❓ |
 | Languages | English, German | several | ❓ |
 | Docker image (amd64 and arm64) | ✅ | ✅ | ✅ |
 | Database | PostgreSQL | SQLite, PostgreSQL, MySQL | SQLite |
@@ -108,6 +118,32 @@ networks. Disable it with `RELAY_PORT=0`.
 - **Browser push** and **installing as an app** require HTTPS (a browser rule, except for `localhost`). Put Mesh Control
   behind a reverse proxy with a certificate, set `TRUST_PROXY=true` and `PUBLIC_URL=https://…`.
 
+### Coverage map
+
+**Map > Coverage** draws a hexagon grid over the places where other nodes were when your node heard their position
+packets, coloured by the number of measurements or by average SNR/RSSI. Location and signal come from the same packet,
+so mobile nodes (trackers, cars, hikers) are shown correctly. By default only packets heard **directly** (0 hops) count,
+because for relayed packets the SNR describes the last relay, not the sender. MQTT and NodeDB entries never count,
+positions coarser than the cell size and positions with an implausible timestamp are left out. Cells with fewer than 3
+measurements are drawn pale. Optionally, nodes that never move can contribute all their other packets as well. Tip: drive
+or walk around with a tracker that sends its position often.
+
+### Database backup and restore
+
+**Settings > Maintenance > Database backup** creates a backup of the whole database with `pg_dump` (included in the
+image), on demand or automatically every day or week at a set hour, keeping the last N automatic backups. Backups are
+stored in the Docker volume `backups` (`/data/backups` in the container) and can be downloaded from the UI. A backup
+contains your messages and the password hash, so store it safely.
+
+Restoring replaces all current data and is therefore only possible on the server, in the folder with `docker-compose.yml`:
+
+```bash
+docker compose cp app:/data/backups/mesh-control-auto-20261208-030000.dump ./restore.dump   # or use a downloaded file
+docker compose stop app
+docker compose exec -T db pg_restore -U meshcontrol -d meshcontrol --clean --if-exists --no-owner < restore.dump
+docker compose start app
+```
+
 ## Configuration (`.env`)
 
 | Variable | Default | Meaning |
@@ -125,6 +161,7 @@ networks. Disable it with `RELAY_PORT=0`.
 | `RELAY_PORT` | `4403` | Relay for the Meshtastic phone app (`0` = off) |
 | `PUBLIC_URL` | – | Public address, e.g. `https://mesh.example.org` (links in notifications) |
 | `UPDATE_CHECK` | `true` | Check GitHub for new versions every 12 hours (sends no data about your installation) |
+| `BACKUP_DIR` | `/data/backups` | Folder for database backups; only needed without Docker (in Docker it is the volume `backups`) |
 
 **Network search** (mDNS, `_meshtastic._tcp`) only works if the container sees the host network
 (`network_mode: host`, see the notes in `docker-compose.yml`). Otherwise enter the IP by hand.
@@ -175,6 +212,8 @@ Browser ──HTTP/SSE──> app (Node.js) ──TCP 4403──> Meshtastic nod
 | `app/relay.js` | TCP relay for the Meshtastic phone app |
 | `app/notify.js`, `app/web/sw.js` | notifications (ntfy, web push), service worker |
 | `app/updates.js` | check for new versions on GitHub |
+| `app/insights.js` | analytics dashboard, traceroutes and coverage for the map, message search |
+| `app/backup.js` | database backups with pg_dump, schedule and retention |
 | `app/tools/fetch-protos.sh` | downloads the Meshtastic protobufs and generates `app/mesh.json` (not in the repo) |
 
 ## Tests
@@ -188,7 +227,7 @@ DATABASE_URL=postgres://user:pass@localhost:5432/meshcontrol_test bash test/run.
 
 Starts a simulated node (`test/mock-node.js`) and the server and checks the settings (117 checks), the panel
 (214 checks: sending, requests, writing and verifying settings, channels, map, history, access control) and the newer
-features (relay, export, notifications, app files).
+features (relay, export, notifications, app files, analytics, traceroutes, coverage, search, backups).
 Contributions are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License

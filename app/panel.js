@@ -24,6 +24,7 @@ const byteLen = (s) => Buffer.byteLength(String(s), 'utf8');
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
 const { createSettings } = require('./panel-settings.js');
+const { createInsights } = require('./insights.js');
 
 // ---------------------------------------------------------------------------------------------------------------------
 
@@ -264,6 +265,7 @@ function createPanel({ pool, core, log, scrub, mesh }) {
   }
   const nameOf = (num) => core.nodeName(num >>> 0);
   const shortOf = (num) => core.shortName(num >>> 0);
+  const insights = createInsights({ pool, myNum, nameOf: (n) => nameOf(n), shortOf: (n) => shortOf(n) });
 
   async function conversations() {
     const me = myNum();
@@ -305,26 +307,29 @@ function createPanel({ pool, core, log, scrub, mesh }) {
     return { conversations: out, unreadTotal: out.reduce((s, c) => s + c.unread, 0), channels: activeChannels() };
   }
 
-  async function messages(conv, before, limitIn) {
+  // before: ältere als dieser Zeitpunkt (neueste zuerst gesucht). after: neuere als dieser Zeitpunkt (Sprung aus der Suche, älteste zuerst gesucht)
+  async function messages(conv, before, limitIn, after) {
     const me = myNum();
     const m = /^(ch|dm):(\d+)$/.exec(conv || '');
     if (!m) throw httpErr(400, 'Unbekanntes Gespräch');
     const id = Number(m[2]);
     const lim = clamp(Number(limitIn) || 100, 1, 300);
-    const beforeTs = before ? new Date(before) : new Date(Date.now() + 3600000);
-    if (Number.isNaN(beforeTs.getTime())) throw httpErr(400, 'Ungültiger Zeitpunkt');
+    const newer = !!after;
+    const ts = newer ? new Date(after) : before ? new Date(before) : new Date(Date.now() + 3600000);
+    if (Number.isNaN(ts.getTime())) throw httpErr(400, 'Ungültiger Zeitpunkt');
+    const cmp = newer ? '>' : '<', ord = newer ? 'ASC' : 'DESC';
     let inc, out;
     if (m[1] === 'ch') {
       inc = await pool.query(`SELECT id, from_num, to_num, channel, packet_id, rx_time AS time, payload->>'text' AS text, snr, rssi, hops, via_mqtt, is_local
-        FROM packets WHERE port = 'TEXT_MESSAGE_APP' AND NOT replay AND to_num = $1 AND channel = $2 AND rx_time < $3 ORDER BY rx_time DESC LIMIT $4`, [BROADCAST, id, beforeTs, lim]);
-      out = await pool.query(`SELECT id, time, text, packet_id, status, detail FROM panel_out WHERE kind = 'text' AND to_num = $1 AND channel = $2 AND time < $3 ORDER BY time DESC LIMIT $4`,
-        [BROADCAST, id, beforeTs, lim]);
+        FROM packets WHERE port = 'TEXT_MESSAGE_APP' AND NOT replay AND to_num = $1 AND channel = $2 AND rx_time ${cmp} $3 ORDER BY rx_time ${ord} LIMIT $4`, [BROADCAST, id, ts, lim]);
+      out = await pool.query(`SELECT id, time, text, packet_id, status, detail FROM panel_out WHERE kind = 'text' AND to_num = $1 AND channel = $2 AND time ${cmp} $3 ORDER BY time ${ord} LIMIT $4`,
+        [BROADCAST, id, ts, lim]);
     } else {
       inc = await pool.query(`SELECT id, from_num, to_num, channel, packet_id, rx_time AS time, payload->>'text' AS text, snr, rssi, hops, via_mqtt, is_local
-        FROM packets WHERE port = 'TEXT_MESSAGE_APP' AND NOT replay AND ((from_num = $1 AND to_num = $2) OR (is_local AND to_num = $1)) AND rx_time < $3
-        ORDER BY rx_time DESC LIMIT $4`, [id, me, beforeTs, lim]);
-      out = await pool.query(`SELECT id, time, text, packet_id, status, detail FROM panel_out WHERE kind = 'text' AND to_num = $1 AND time < $2 ORDER BY time DESC LIMIT $3`,
-        [id, beforeTs, lim]);
+        FROM packets WHERE port = 'TEXT_MESSAGE_APP' AND NOT replay AND ((from_num = $1 AND to_num = $2) OR (is_local AND to_num = $1)) AND rx_time ${cmp} $3
+        ORDER BY rx_time ${ord} LIMIT $4`, [id, me, ts, lim]);
+      out = await pool.query(`SELECT id, time, text, packet_id, status, detail FROM panel_out WHERE kind = 'text' AND to_num = $1 AND time ${cmp} $2 ORDER BY time ${ord} LIMIT $3`,
+        [id, ts, lim]);
     }
 
     const mine = new Set(out.rows.map((r) => Number(r.packet_id)).filter(Boolean));
@@ -338,8 +343,10 @@ function createPanel({ pool, core, log, scrub, mesh }) {
     }
     for (const r of out.rows) list.push({ key: `o${r.id}`, dir: 'out', source: 'panel', time: r.time, text: r.text, status: r.status, detail: r.detail, packetId: Number(r.packet_id) });
     list.sort((a, b) => new Date(a.time) - new Date(b.time));
+    const full = inc.rows.length >= lim || out.rows.length >= lim;
+    if (newer) return { conv, messages: list.slice(0, lim), hasNewer: list.length > lim || full };
     const cut = list.length > lim ? list.length - lim : 0;
-    return { conv, messages: list.slice(cut), hasMore: cut > 0 || inc.rows.length >= lim || out.rows.length >= lim };
+    return { conv, messages: list.slice(cut), hasMore: cut > 0 || full };
   }
 
   async function markRead(conv) {
@@ -1037,7 +1044,7 @@ function createPanel({ pool, core, log, scrub, mesh }) {
       }
       if (p === '/api/panel/state' && req.method === 'GET') return json(res, 200, await getState());
       if (p === '/api/panel/conversations' && req.method === 'GET') return json(res, 200, await conversations());
-      if (p === '/api/panel/messages' && req.method === 'GET') return json(res, 200, await messages(url.searchParams.get('conv'), url.searchParams.get('before'), url.searchParams.get('limit')));
+      if (p === '/api/panel/messages' && req.method === 'GET') return json(res, 200, await messages(url.searchParams.get('conv'), url.searchParams.get('before'), url.searchParams.get('limit'), url.searchParams.get('after')));
       if (p === '/api/panel/read' && req.method === 'POST') return json(res, 200, await markRead((await readJson(req)).conv));
       if (p === '/api/panel/send' && req.method === 'POST') return json(res, 200, await sendText(await readJson(req), client));
       if (p === '/api/panel/nodes' && req.method === 'GET') return json(res, 200, await nodes());
@@ -1061,6 +1068,13 @@ function createPanel({ pool, core, log, scrub, mesh }) {
       if (p === '/api/panel/track' && req.method === 'GET') return json(res, 200, await mapTrack(url.searchParams.get('num'), url.searchParams.get('range')));
       if (p === '/api/panel/audit' && req.method === 'GET') return json(res, 200, await auditList(url.searchParams.get('limit')));
       if (p === '/api/panel/export' && req.method === 'GET') return await exportData(req, res, url);
+      if (p === '/api/panel/dashboard' && req.method === 'GET') return json(res, 200, await insights.dashboard(url.searchParams.get('range')));
+      if (p === '/api/panel/traceroutes' && req.method === 'GET') return json(res, 200, await insights.traceroutes(url.searchParams.get('range'), url.searchParams.get('target')));
+      if (p === '/api/panel/coverage' && req.method === 'GET') {
+        const g = (k) => url.searchParams.get(k);
+        return json(res, 200, await insights.coverage({ range: g('range'), hops: g('hops'), maxPrecision: g('maxPrecision'), fixed: g('fixed') }));
+      }
+      if (p === '/api/panel/search' && req.method === 'GET') return json(res, 200, await insights.search(url.searchParams.get('q'), url.searchParams.get('limit')));
       if (p === '/api/panel/envpoll' && req.method === 'GET') return json(res, 200, envPollView());
       if (p === '/api/panel/envpoll' && req.method === 'POST') {
         if (Date.now() - envPoll.lastSentAt < 10000) throw httpErr(429, 'Die letzte Abfrage ist erst wenige Sekunden her.');

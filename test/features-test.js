@@ -1,4 +1,5 @@
-// Tests der Funktionen aus v0.2: Weiterleitung für die Handy-App, Export, Benachrichtigungen (ntfy), PWA-Dateien, Versionsabfrage.
+// Tests der Funktionen aus v0.2 (Weiterleitung für die Handy-App, Export, Benachrichtigungen, PWA-Dateien, Versionsabfrage)
+// und v0.3 (Auswertung, Traceroutes, Abdeckung, Suche, Datenbank-Backup).
 // Läuft nach panel-test.js gegen denselben Server und dieselbe Mock-Node (siehe test/run.sh).
 'use strict';
 const net = require('net');
@@ -110,6 +111,121 @@ async function until(fn, ms = 15000) { const end = Date.now() + ms; for (;;) { c
   r = await call('GET', '/api/about');
   check('Versionsabfrage nennt die installierte Version', r.json?.version === require('../app/package.json').version, JSON.stringify(r.json));
   check('Update-Prüfung im Test abgeschaltet', r.json?.update?.enabled === false);
+
+  console.log('\n[5] Auswertung, Traceroutes, Abdeckung, Suche (v0.3)');
+  // Testdaten direkt in das Schema der verbundenen Node schreiben
+  const { Pool } = require('pg');
+  const db = new Pool({ connectionString: process.env.DATABASE_URL, max: 2 });
+  const sch = (await db.query("SELECT nspname FROM pg_namespace WHERE nspname LIKE 'node\\_%' ORDER BY nspname")).rows.map((x) => x.nspname);
+  const st0 = (await call('GET', '/api/panel/state')).json;
+  const me = st0?.me?.num;
+  const schema = `node_${(me >>> 0).toString(16).padStart(8, '0')}`;
+  check('Schema der Node gefunden', sch.includes(schema), sch.join(','));
+  const q = async (sql, a) => { const c = await db.connect(); try { await c.query(`SET search_path TO ${schema}, public`); return await c.query(sql, a); } finally { c.release(); } };
+  const A = 0x7e57a001, B = 0x7e57a002, C2 = 0x7e57a003;
+  const now = Date.now();
+  // Positionspakete: A direkt (genau), A ungenau (precisionBits 13 = ca. 2,9 km), B über 2 Hops, A über MQTT, A mit falscher Uhr
+  const pos = (id, from, mins, lat, lon, extra = {}) => q(`INSERT INTO packets (from_num, packet_id, to_num, channel, port, rx_time, snr, rssi, hops, via_mqtt, payload)
+    VALUES ($1,$2,4294967295,0,'POSITION_APP',$3,$4,$5,$6,$7,$8) ON CONFLICT DO NOTHING`,
+  [from, id, new Date(now - mins * 60e3), extra.snr ?? 6.5, extra.rssi ?? -90, extra.hops ?? 0, !!extra.mqtt,
+    JSON.stringify({ latitudeI: Math.round(lat * 1e7), longitudeI: Math.round(lon * 1e7), precisionBits: extra.bits ?? 32, time: extra.ptime ?? Math.round((now - mins * 60e3) / 1000) })]);
+  await pos(9100001, A, 30, 47.6601, 9.1801);
+  await pos(9100002, A, 25, 47.6602, 9.1802, { snr: -3 });
+  await pos(9100003, A, 20, 47.6603, 9.1803, { snr: 2 });
+  await pos(9100004, A, 15, 47.70, 9.20, { bits: 13 });
+  await pos(9100005, B, 10, 47.68, 9.25, { hops: 2, snr: -12 });
+  await pos(9100006, A, 9, 47.66, 9.18, { mqtt: true });
+  await pos(9100007, A, 8, 47.6604, 9.1804, { ptime: Math.round(now / 1000) - 86400 });
+  // weitere direkt gehörte Pakete von A (für "feste Nodes")
+  for (let i = 0; i < 3; i++) await q(`INSERT INTO packets (from_num, packet_id, to_num, channel, port, rx_time, snr, rssi, hops, payload) VALUES ($1,$2,4294967295,0,'TELEMETRY_APP',$3,4,-95,0,'{}') ON CONFLICT DO NOTHING`, [A, 9100100 + i, new Date(now - (5 + i) * 60e3)]);
+  // Textnachricht für die Suche
+  await q(`INSERT INTO packets (from_num, packet_id, to_num, channel, port, rx_time, snr, hops, payload) VALUES ($1,9100200,4294967295,0,'TEXT_MESSAGE_APP',$2,5,0,$3) ON CONFLICT DO NOTHING`,
+    [A, new Date(now - 60e3), JSON.stringify({ text: 'Treffpunkt am Leuchtturm um 8' })]);
+  // Traceroute: eigene Node -> B -> C2 und zurück
+  await q(`INSERT INTO nodes (num, long_name, short_name, lat, lon) VALUES ($1,'Test A','TA',47.6601,9.1801),($2,'Test B','TB',47.68,9.25),($3,'Test C','TC',47.70,9.30)
+    ON CONFLICT (num) DO UPDATE SET lat = EXCLUDED.lat, lon = EXCLUDED.lon`, [A, B, C2]);
+  await q(`INSERT INTO traceroutes (target, time, towards, back, snr_towards, snr_back) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING`,
+    [C2, new Date(now - 120e3), [me, B, C2], [C2, B, me], [5.25, -2.5], [-3, 4]]);
+  // Netzstatistik der eigenen Node: Zähler mit Neustart dazwischen
+  const ls = (mins, d) => q(`INSERT INTO telemetry (num, time, kind, data) VALUES ($1,$2,'localStats',$3) ON CONFLICT DO NOTHING`, [me, new Date(now - mins * 60e3), JSON.stringify(d)]);
+  await ls(200, { numPacketsRx: 100, numPacketsRxBad: 2, numRxDupe: 10, numPacketsTx: 5, noiseFloor: -110, numOnlineNodes: 5, numTotalNodes: 20 });
+  await ls(100, { numPacketsRx: 300, numPacketsRxBad: 6, numRxDupe: 30, numPacketsTx: 9, noiseFloor: -108, numOnlineNodes: 6, numTotalNodes: 20 });
+  await ls(50, { numPacketsRx: 50, numPacketsRxBad: 1, numRxDupe: 5, numPacketsTx: 2, noiseFloor: -112, numOnlineNodes: 7, numTotalNodes: 21 });
+
+  r = await call('GET', '/api/panel/dashboard?range=24h');
+  check('Dashboard antwortet', r.status === 200 && r.json?.kpi, r.text.slice(0, 200));
+  const k = r.json?.kpi || {};
+  check('… zählt empfangene Pakete und Nodes', k.packets >= 11 && k.nodes >= 2, JSON.stringify(k));
+  check('… Paketzähler über einen Neustart (200 + 50 empfangen)', k.counters?.rx === 250, JSON.stringify(k.counters));
+  check('… Fehlerquote aus den Zählern', k.badPct === 2, String(k.badPct));
+  check('… Rauschpegel und Nodes online vom letzten Stand', k.noiseFloor === -112 && k.onlineNodes === 7, JSON.stringify(k));
+  check('… Hop-Verteilung enthält MQTT (-1) und 2 Hops', r.json.hops.some((x) => x.hops === -1) && r.json.hops.some((x) => x.hops === 2));
+  check('… Zeitreihen vorhanden', r.json.series.packets.length > 0 && r.json.series.noise.length === 3);
+  r = await call('GET', '/api/panel/dashboard?range=quatsch');
+  check('Unbekannter Zeitraum fällt auf 24 Std. zurück', r.json?.range === '24h');
+
+  r = await call('GET', '/api/panel/traceroutes?range=7d');
+  const tr = r.json?.traces?.find((t) => t.target === C2);
+  check('Traceroutes mit Hin- und Rückweg', tr && tr.towards.join() === [me, B, C2].join() && tr.back.length === 3, r.text.slice(0, 300));
+  check('… SNR je Abschnitt', tr && tr.snrTowards[0] === 5.25 && tr.snrBack[1] === 4);
+  check('… Positionen der beteiligten Nodes', r.json?.nodes?.[B]?.lat === 47.68 && r.json?.nodes?.[C2]?.lon === 9.3);
+  check('… Zielliste', r.json?.targets?.some((t) => t.num === C2));
+  r = await call('GET', `/api/panel/traceroutes?range=7d&target=${B}`);
+  check('Filter nach Ziel', r.json?.traces?.length === 0);
+
+  r = await call('GET', '/api/panel/coverage?range=24h&maxPrecision=500');
+  const pts = r.json?.points || [];
+  check('Abdeckung: nur direkt gehörte, genaue Positionen ohne MQTT', pts.length === 3 && pts.every((p) => p.num === A && p.hops === 0), JSON.stringify(pts));
+  check('… zählt ungenaue und zeitlich unplausible Positionen', r.json?.skipped?.imprecise === 1 && r.json?.skipped?.time === 1, JSON.stringify(r.json?.skipped));
+  r = await call('GET', '/api/panel/coverage?range=24h&maxPrecision=500&hops=all');
+  check('… mit allen Hops kommt B dazu', (r.json?.points || []).some((p) => p.num === B));
+  r = await call('GET', '/api/panel/coverage?range=24h&maxPrecision=500&fixed=1');
+  check('… feste Nodes steuern weitere Pakete bei', r.json?.fixedNodes?.includes(A) && r.json.points.filter((p) => p.src === 'fixed').length >= 4, JSON.stringify(r.json?.fixedNodes));
+  r = await call('GET', '/api/panel/coverage?range=24h&maxPrecision=5000');
+  check('… gröbere Wabe nimmt die ungenaue Position mit', r.json?.points?.length === 4);
+
+  r = await call('GET', '/api/panel/search?q=leuchtTURM');
+  check('Suche findet Nachricht (Groß-/Kleinschreibung egal)', r.json?.results?.some((x) => x.text.includes('Leuchtturm') && x.conv === 'ch:0'), r.text.slice(0, 200));
+  r = await call('GET', '/api/panel/search?q=100%25');
+  check('Suche: % wird nicht als Platzhalter behandelt', r.status === 200 && r.json.results.length === 0, r.text.slice(0, 200));
+  r = await call('GET', '/api/panel/search?q=x');
+  check('Suche: zu kurzer Begriff -> 400', r.status === 400);
+  const hit = (await call('GET', '/api/panel/search?q=Leuchtturm')).json.results[0];
+  r = await call('GET', `/api/panel/messages?conv=ch:0&after=${encodeURIComponent(new Date(new Date(hit.time).getTime() - 1).toISOString())}&limit=5`);
+  check('Verlauf ab einem Zeitpunkt (Sprung aus der Suche)', r.json?.messages?.[0]?.text === 'Treffpunkt am Leuchtturm um 8' && 'hasNewer' in r.json, r.text.slice(0, 200));
+
+  console.log('\n[6] Datenbank-Backup');
+  r = await call('GET', '/api/backup');
+  check('Backup-Übersicht', r.status === 200 && r.json?.settings?.interval === 'off', r.text.slice(0, 200));
+  r = await call('POST', '/api/backup/settings', { interval: 'daily', hour: 4, keep: 3 });
+  check('Zeitplan speichern', r.json?.settings?.interval === 'daily' && r.json.settings.hour === 4 && r.json.settings.keep === 3 && r.json.next > 0, JSON.stringify(r.json?.settings));
+  r = await call('POST', '/api/backup/settings', { interval: 'stündlich', keep: 0 });
+  check('Ungültige Werte werden nicht übernommen', r.json?.settings?.interval === 'daily' && r.json.settings.keep === 3);
+  await call('POST', '/api/backup/settings', { interval: 'off' });
+  r = await call('GET', '/api/backup/download?name=../../etc/passwd');
+  check('Download: fremder Pfad -> 400', r.status === 400);
+  r = await call('POST', '/api/backup/delete', { name: 'server.js' });
+  check('Löschen: fremder Name -> 400', r.status === 400);
+  r = await fetch(BASE + '/api/backup');
+  check('Backup ohne Anmeldung gesperrt', r.status === 401);
+  const bv = (await call('GET', '/api/backup')).json;
+  if (bv.tool) {
+    r = await call('POST', '/api/backup/create', {});
+    const f = r.json?.files?.[0];
+    check('Backup erstellt', r.status === 200 && f && /^mesh-control-manual-/.test(f.name) && f.size > 1000, r.text.slice(0, 300));
+    if (f) {
+      const dl = await fetch(`${BASE}/api/backup/download?name=${encodeURIComponent(f.name)}`, { headers: { Cookie: COOKIE } });
+      const buf = Buffer.from(await dl.arrayBuffer());
+      check('Backup herunterladen (pg_dump-Format)', dl.status === 200 && buf.subarray(0, 5).toString() === 'PGDMP' && buf.length === f.size);
+      r = await call('POST', '/api/backup/delete', { name: f.name });
+      check('Backup löschen', r.status === 200 && !r.json.files.some((x) => x.name === f.name));
+    }
+  } else {
+    console.log(`  (pg_dump fehlt hier: ${bv.toolError}; Erstellen wird nur auf Ablehnung geprüft)`);
+    r = await call('POST', '/api/backup/create', {});
+    check('Ohne pg_dump: verständliche Ablehnung', r.status === 503 && /pg_dump/.test(r.json?.error || ''), r.text);
+  }
+  await db.end();
 
   console.log(`\nErgebnis: ${pass} ok, ${fail} Fehler`);
   process.exit(fail ? 1 : 0);

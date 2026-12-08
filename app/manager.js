@@ -124,6 +124,9 @@ function createManager({ adminPool, dbUrl, root, log, hooks = {} }) {
       hooks.linkDown?.();
       session?.event('disconnect', `Verbindung getrennt nach ${seconds} s${error ? ': ' + error : ''}`, { seconds, error });
     });
+    // Verbindungsversuch fehlgeschlagen (Node aus, falsche Adresse): steht schon im Log, der nächste Versuch ist geplant.
+    // Ohne diesen Empfänger würde Node.js das Ereignis "error" als Absturz behandeln.
+    l.on('error', () => {});
     l.on('status', (data) => {
       if (link !== l || !session) return;
       session.panel.linkState(data.link.connected);

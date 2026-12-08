@@ -37,9 +37,15 @@ jobs:
         run: for f in app/*.js app/tools/*.js app/web/*.js test/*.js; do node --check "$f"; done
       - name: Meshtastic-Protobufs laden (mesh.json)
         run: cd app && sh tools/fetch-protos.sh
+      - name: pg_dump 17 für die Backup-Tests
+        run: |
+          sudo apt-get install -y postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-17
       - name: Tests (Einstellungen + Panel gegen simulierte Node)
         env:
           DATABASE_URL: postgres://test:test@127.0.0.1:5432/meshcontrol_test
+          PG_DUMP: /usr/lib/postgresql/17/bin/pg_dump
         run: bash test/run.sh
       - name: Logs bei Fehler
         if: failure()

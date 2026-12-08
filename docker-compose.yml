@@ -38,6 +38,8 @@ services:
     ports:
       - "${PORT:-8080}:8080"
       - "4403:4403"   # relay for the Meshtastic phone app (RELAY_PORT=0 turns it off)
+    volumes:
+      - backups:/data/backups   # database backups (Settings -> Maintenance -> Database backup)
     depends_on:
       db:
         condition: service_healthy
@@ -50,3 +52,4 @@ services:
 
 volumes:
   pgdata:
+  backups:

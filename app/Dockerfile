@@ -1,4 +1,6 @@
 FROM node:24-alpine
+# pg_dump für Datenbank-Backups (Version muss mindestens die des Datenbankservers sein: postgres:17)
+RUN apk add --no-cache postgresql17-client && mkdir -p /data/backups && chown node:node /data/backups
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund

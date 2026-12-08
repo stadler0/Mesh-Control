@@ -77,7 +77,7 @@ const nodes = NAMES.map(([long, short, hw, role], i) => ({
     await c.query('INSERT INTO telemetry (num, time, kind, data) VALUES ($1,$2,$3,$4),($1,$2,$5,$6),($1,$2,$7,$8) ON CONFLICT DO NOTHING', [ME, ts(t),
       'environmentMetrics', JSON.stringify({ temperature: +(9 + 6 * day + between(-0.4, 0.4)).toFixed(2), relativeHumidity: +(72 - 18 * day + between(-2, 2)).toFixed(1), barometricPressure: +(1014 + 4 * Math.sin(t / (2 * D)) + between(-0.3, 0.3)).toFixed(1) }),
       'deviceMetrics', JSON.stringify({ batteryLevel: 101, voltage: 5.08, channelUtilization: +(between(6, 16) + 4 * day).toFixed(2), airUtilTx: +between(0.3, 1.6).toFixed(2), uptimeSeconds: Math.round((t - (now - 9 * D)) / 1000) }),
-      'localStats', JSON.stringify({ numPacketsRx: Math.round((t - now + 7 * D) / 9000), numPacketsTx: Math.round((t - now + 7 * D) / 60000), numOnlineNodes: Math.round(between(14, 21)), numTotalNodes: 24, channelUtilization: +between(6, 18).toFixed(2), airUtilTx: +between(0.3, 1.6).toFixed(2) })]);
+      'localStats', JSON.stringify({ numPacketsRx: Math.round((t - now + 7 * D) / 9000), numPacketsRxBad: Math.round((t - now + 7 * D) / 420000), numRxDupe: Math.round((t - now + 7 * D) / 60000), numTxRelay: Math.round((t - now + 7 * D) / 150000), noiseFloor: Math.round(-112 + 3 * day + between(-2, 2)), numPacketsTx: Math.round((t - now + 7 * D) / 60000), numOnlineNodes: Math.round(between(14, 21)), numTotalNodes: 24, channelUtilization: +between(6, 18).toFixed(2), airUtilTx: +between(0.3, 1.6).toFixed(2) })]);
   }
   for (const n of nodes.slice(0, 8)) {
     for (let t = now - 2 * D; t <= now; t += 30 * 60e3) {
@@ -88,8 +88,29 @@ const nodes = NAMES.map(([long, short, hw, role], i) => ({
   }
   // Nachbarn der eigenen Node, Traceroute
   for (const n of nodes.slice(0, 6)) await c.query('INSERT INTO neighbors (num, neighbor, snr, time) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING', [ME, n.num, n.snr, ts(now - 20 * 60e3)]);
-  await c.query('INSERT INTO traceroutes (target, time, towards, back, snr_towards, snr_back) VALUES ($1,$2,$3,$4,$5,$6)',
-    [nodes[11].num, ts(now - 2 * H), [nodes[0].num, nodes[1].num], [nodes[1].num], [6.5, 2.25, -3.5], [-2.75, 5.5]]);
+  // Traceroutes (ganzer Weg wie beim echten Empfang: eigene Node, Weiterleiter, Ziel)
+  const trs = [[11, [0, 1], [1]], [13, [0], [0]], [17, [1, 8], [8, 1]], [15, [5], [5, 0]], [11, [0, 1], [1]], [20, [8], []], [14, [1, 8], [8]]];
+  trs.forEach(([target, via, back], i) => c.query('INSERT INTO traceroutes (target, time, towards, back, snr_towards, snr_back) VALUES ($1,$2,$3,$4,$5,$6)',
+    [nodes[target].num, ts(now - (2 + i * 7) * H), [ME, ...via.map((x) => nodes[x].num), nodes[target].num],
+      back.length ? [nodes[target].num, ...back.map((x) => nodes[x].num), ME] : [],
+      via.concat(0).map(() => Math.round(between(-12, 9) * 4) / 4), back.length ? back.concat(0).map(() => Math.round(between(-12, 9) * 4) / 4) : []]));
+  // Abdeckung: Positionspakete eines Trackers auf einer Rundfahrt (SNR nimmt mit der Entfernung ab) und fester Nodes
+  for (let k = 0; k < 260; k++) {
+    const a = (k / 260) * 2 * Math.PI, r = 0.012 + 0.035 * Math.abs(Math.sin(a * 1.5));
+    const lat = HOME.lat + r * Math.sin(a) * 0.75, lon = HOME.lon + r * Math.cos(a) * 1.3;
+    const km = Math.hypot((lat - HOME.lat) * 111, (lon - HOME.lon) * 75);
+    const t = now - (3 * D - k * 15 * 60e3);
+    const hops = km > 4.2 ? 1 : 0;
+    await pkt(nodes[2].num, BROADCAST, 'POSITION_APP', t, { cat: 'position', hops, snr: Math.round((9 - km * 4.2 + between(-2.5, 2.5)) * 4) / 4, rssi: Math.round(-78 - km * 9 + between(-4, 4)),
+      payload: { latitudeI: Math.round(lat * 1e7), longitudeI: Math.round(lon * 1e7), precisionBits: 32, time: Math.round(t / 1000) } });
+  }
+  for (const n of nodes.slice(0, 6)) {
+    for (let k = 0; k < 6; k++) {
+      const t = now - between(0, 2) * D;
+      await pkt(n.num, BROADCAST, 'POSITION_APP', t, { cat: 'position', hops: 0, snr: n.snr + between(-2, 2), rssi: n.rssi,
+        payload: { latitudeI: Math.round(n.lat * 1e7), longitudeI: Math.round(n.lon * 1e7), precisionBits: 32, time: Math.round(t / 1000) } });
+    }
+  }
   // Funkverkehr der letzten Stunde
   for (let i = 0; i < 140; i++) {
     const n = pick(nodes);

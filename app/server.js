@@ -18,6 +18,7 @@ const { discover } = require('./discover.js');
 const { createRelay } = require('./relay.js');
 const { createNotifier } = require('./notify.js');
 const { createUpdateCheck } = require('./updates.js');
+const { createBackup } = require('./backup.js');
 
 types.setTypeParser(20, (v) => Number(v)); // BIGINT -> Zahl (Node-Nummern sind 32 Bit)
 
@@ -40,6 +41,7 @@ adminPool.on('error', (e) => log('Datenbank:', e.message));
 const root = pb.Root.fromJSON(require('./mesh.json'));
 const notifier = createNotifier({ adminPool, log, publicUrl: PUBLIC_URL });
 const updates = createUpdateCheck({ current: VERSION, enabled: flag('UPDATE_CHECK', true), log });
+const backup = createBackup({ adminPool, dbUrl: DB_URL, log });
 let relay = null;
 const manager = createManager({ adminPool, dbUrl: DB_URL, root, log, hooks: {
   frame: (bytes) => relay?.broadcast(bytes),
@@ -286,6 +288,14 @@ async function route(req, res) {
     return send(res, 200, { version: VERSION, update: updates.state(), relay: relay ? relay.state() : { port: 0, clients: [] } });
   }
   if (p === '/api/about/check' && req.method === 'POST') { await updates.check(); return send(res, 200, { update: updates.state() }); }
+  // Datenbank-Backup
+  if (p === '/api/backup' && req.method === 'GET') return send(res, 200, await backup.view());
+  if (p === '/api/backup/settings' && req.method === 'POST') return send(res, 200, await backup.saveSettings(await readJson(req, 4096)));
+  if (p === '/api/backup/create' && req.method === 'POST') { await backup.create('manual'); return send(res, 200, await backup.view()); }
+  if (p === '/api/backup/delete' && req.method === 'POST') { backup.remove((await readJson(req, 4096)).name); return send(res, 200, await backup.view()); }
+  if (p === '/api/backup/download' && req.method === 'GET') {
+    return backup.download(url.searchParams.get('name'), res, { 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': CSP });
+  }
   if (p.startsWith('/api/panel/')) {
     const panel = manager.panel();
     if (!panel) {
@@ -314,6 +324,7 @@ async function start() {
   }
   await manager.init();
   await notifier.init();
+  await backup.init();
   if (RELAY_PORT > 0) {
     relay = createRelay({ port: RELAY_PORT, root, log, getLink: () => manager.link(),
       isAllowed: (ip) => !LAN_ONLY || PRIVATE.test(ip) });

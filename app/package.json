@@ -1,6 +1,6 @@
 {
   "name": "mesh-control",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Web panel for Meshtastic nodes with WiFi/Ethernet (TCP API): chat, nodes, map, telemetry history and all settings",
   "private": true,
   "license": "SEE LICENSE IN LICENSE",

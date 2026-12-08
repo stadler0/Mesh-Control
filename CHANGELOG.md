@@ -1,5 +1,27 @@
 # Changelog
 
+## v0.3.0 (2026-12-08)
+
+### Features
+- **Analytics** (new tab): network-wide telemetry dashboard with packets received (direct, relayed, MQTT), SNR/RSSI,
+  hop distribution, packet types, channel utilisation and airtime, noise floor, packet counters of your node (received,
+  sent, relayed, errors, duplicates), nodes online and the most active nodes; 24 hours to 120 days
+- **Past traceroutes on the map:** all traceroutes of a time range as lines between the nodes (colour = SNR, width = how
+  often a segment was used), filter by target, outbound and return route of a single traceroute with SNR per hop
+- **Coverage map:** hexagon grid of where your node heard other nodes, coloured by count, SNR or RSSI. Based on position
+  packets heard directly (optionally all hops), no MQTT or NodeDB entries, imprecise positions and implausible timestamps
+  left out, optional "fixed nodes with all packets", cell sizes 100 m to 2 km
+- **Full-text search** across all messages (channels and direct messages), jumps to the message in the conversation
+- **Database backup** from the UI (Settings › Maintenance): on demand or daily/weekly with retention, download and delete;
+  restore with `pg_restore` (see README)
+
+### Fixes
+- The service no longer crashes when the node is unreachable on the first connection attempt
+- English UI: all texts translated, correct singular ("1 packet")
+
+### Configuration
+- New: `BACKUP_DIR`. `docker-compose.yml` adds the volume `backups`; the image now contains `pg_dump` (PostgreSQL 17 client).
+
 ## v0.2.0 (2026-12-08)
 
 ### Features
