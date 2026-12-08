@@ -236,6 +236,8 @@ Starts a simulated node (`test/mock-node.js`) and the server and checks the sett
 features (relay, export, notifications, app files, analytics, traceroutes, coverage, search, backups).
 Contributions are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
+If Mesh Control is useful to you, you can support its development with a coffee on [Ko-fi](https://ko-fi.com/stadler0). ☕
+
 ## License
 
 [PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0/), see `LICENSE`.
