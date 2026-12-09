@@ -366,6 +366,33 @@ SELECT t.time, t.target AS num, COALESCE(n.long_name, n.node_id) AS target,
        t.snr_towards, t.snr_back
 FROM traceroutes t LEFT JOIN nodes n ON n.num = t.target;
 
+-- ---------------------------------------------------------------------------
+-- v0.4: Antworten und Reaktionen (Felder reply_id und emoji im Datenpaket), Wegpunkte
+
+ALTER TABLE packets ADD COLUMN IF NOT EXISTS reply_id BIGINT;
+ALTER TABLE packets ADD COLUMN IF NOT EXISTS emoji    BOOLEAN;
+-- Empfangszeit bei Mesh Control auf die Millisekunde (rx_time kommt von der Node nur in ganzen Sekunden)
+ALTER TABLE packets ADD COLUMN IF NOT EXISTS rx_ms    TIMESTAMPTZ;
+CREATE INDEX IF NOT EXISTS packets_text_pid ON packets (packet_id) WHERE port = 'TEXT_MESSAGE_APP';
+CREATE INDEX IF NOT EXISTS packets_reply ON packets (reply_id) WHERE reply_id IS NOT NULL;
+
+-- Letzter Stand je Wegpunkt (ID vom Ersteller gewählt). Gelöscht = mit abgelaufenem Ablaufdatum gesendet (so löschen die Apps).
+CREATE TABLE IF NOT EXISTS waypoints (
+  id           BIGINT PRIMARY KEY,
+  from_num     BIGINT,
+  channel      INT,
+  lat          DOUBLE PRECISION NOT NULL,
+  lon          DOUBLE PRECISION NOT NULL,
+  name         TEXT,
+  description  TEXT,
+  icon         BIGINT,                 -- Unicode-Zeichen (Emoji) als Zahl
+  expire       TIMESTAMPTZ,            -- NULL = läuft nie ab
+  locked_to    BIGINT,                 -- nur diese Node darf ändern (NULL/0 = alle)
+  created      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  deleted      BOOLEAN NOT NULL DEFAULT false
+);
+
 -- Neu in Firmware 2.8: Statistik des Traffic-Management-Moduls (Telemetrie, falls die Node sie sendet)
 CREATE OR REPLACE VIEW v_traffic_mgmt AS
 SELECT t.time, t.num, COALESCE(n.long_name, n.node_id) AS node,

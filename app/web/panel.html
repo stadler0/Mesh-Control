@@ -184,6 +184,29 @@
   .msg.fail { background: var(--danger-bg); color: var(--danger); border-color: var(--danger); }
   .msg.fail .meta { opacity: 1; }
   .msg .tag { border: 1px solid currentColor; border-radius: 4px; padding: 0 5px; font-size: 11px; }
+  /* v0.4: Antworten und Reaktionen */
+  .msg { position: relative; }
+  .msg .quote { display: block; width: 100%; text-align: left; font: inherit; color: inherit; background: color-mix(in srgb, currentColor 9%, transparent); border: 0; border-left: 3px solid var(--accent); border-radius: 6px; padding: 3px 8px; margin: 2px 0 4px; font-size: 12.5px; cursor: pointer; }
+  .msg .quote b { display: block; font-size: 11.5px; }
+  .msg .quote span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; opacity: .85; }
+  .reacts { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+  .msg.out .reacts { justify-content: flex-end; }
+  .reacts span { background: var(--raised); color: var(--text); border: 1px solid var(--line); border-radius: 999px; padding: 0 7px; font-size: 13px; line-height: 20px; }
+  .reacts span.mine { border-color: var(--accent); }
+  .msg .acts { display: inline-flex; gap: 2px; margin-left: auto; opacity: 0; transition: opacity .15s; }
+  .msg:hover .acts, .msg:focus-within .acts { opacity: 1; }
+  .msg .acts button { background: none; border: 0; color: inherit; cursor: pointer; padding: 0 4px; font-size: 13px; line-height: 18px; border-radius: 4px; }
+  .msg .acts button:hover { background: color-mix(in srgb, currentColor 14%, transparent); }
+  .msg.react1 { background: transparent; border: 1px dashed var(--line); font-size: 13px; }
+  .replybar { display: flex; gap: 8px; align-items: center; font-size: 12.5px; background: var(--raised); border-left: 3px solid var(--accent); border-radius: 6px; padding: 4px 8px; margin-bottom: 6px; }
+  .replybar span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .emojis { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-top: 10px; }
+  .emojis button { font-size: 24px; padding: 8px 0; background: var(--raised); border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+  .emojis button:hover { border-color: var(--accent); }
+  /* Handy: Knöpfe erst nach langem Drücken auf die Nachricht */
+  @media (hover: none) { .msg .acts { display: none; } .msg.show-acts .acts { display: inline-flex; opacity: 1; } .msg .acts button { font-size: 16px; padding: 2px 8px; } .msg { -webkit-touch-callout: none; } }
+  .infotab td:first-child { color: var(--muted); padding-right: 14px; white-space: nowrap; vertical-align: top; }
+  .infotab td { padding: 3px 0; }
   .more { align-self: center; }
   .newpill { position: sticky; bottom: 4px; align-self: center; box-shadow: var(--shadow); }
   .composer { border-top: 1px solid var(--line-2); background: var(--surface); padding: 10px 18px 10px; }
@@ -238,7 +261,10 @@
   /* ---------- Vollansicht einer Node ---------- */
   .crumb { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); text-decoration: none; font-weight: 600; margin-bottom: 14px; }
   .crumb:hover { color: var(--text); }
-  .hero { padding: 20px 22px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 16px 20px; align-items: center; }
+  /* Flex statt Grid: bei vielen Knöpfen rutschen sie unter den Namen, statt den Namen auf einen Buchstaben je Zeile zu quetschen */
+  .hero { padding: 20px 22px; display: flex; flex-wrap: wrap; gap: 16px 20px; align-items: center; }
+  .hero > div:nth-child(2) { flex: 1 1 240px; min-width: 0; }
+  .hero .hact { flex: 0 1 auto; margin-left: auto; }
   .hero h1 { font-size: 27px; overflow-wrap: anywhere; }
   .hero .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
   .hero .hact { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
@@ -430,6 +456,12 @@
   .mapel .leaflet-tooltip.mlabel { background: var(--raised); color: var(--text); border: 1px solid var(--line); box-shadow: none; padding: 0 6px; font-weight: 700; font-size: 11px; border-radius: 6px; }
   .mapel .leaflet-tooltip.mlabel.self { background: var(--btn); color: var(--on-btn); border-color: var(--btn); }
   .mapel .leaflet-tooltip.mlabel::before { display: none; }
+  .wpmark { background: none; border: 0; }
+  .wpic { display: inline-grid; place-items: center; width: 30px; height: 30px; font-size: 18px; line-height: 1; background: var(--surface); border: 2px solid var(--line); border-radius: 50%; box-shadow: var(--shadow); }
+  .wpic.sel { border-color: var(--btn); transform: scale(1.15); }
+  .wpic.big { width: 38px; height: 38px; font-size: 22px; flex: none; }
+  .maplist .wpic { grid-row: 1 / 3; }
+  .mapel.placing, .mapel.placing .leaflet-interactive { cursor: crosshair; }
   .mapover { position: absolute; inset: 0; display: grid; place-items: center; z-index: 500; pointer-events: none; }
   .mapover > div { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 18px; box-shadow: var(--shadow); pointer-events: auto; max-width: 340px; text-align: center; }
   .mapside { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
@@ -645,6 +677,9 @@ const hopsText = (n) => (n == null ? 'Weg unbekannt' : n === 0 ? 'direkt' : n ==
 const nodeName = (n) => n.long_name || n.short_name || n.node_id || `!${(n.num >>> 0).toString(16).padStart(8, '0')}`;
 const nodeIdOf = (num) => `!${(Number(num) >>> 0).toString(16).padStart(8, '0')}`;
 const battText = (b, v) => (b == null ? '–' : b > 100 ? `Netz${v ? ` · ${fmtN(v, 2)} V` : ''}` : `${b} %${v ? ` · ${fmtN(v, 2)} V` : ''}`);
+// Node hat sich als "nicht ansprechbar" markiert (Router, Repeater, Sensor): keine Direktnachrichten
+const UNMSG_TIP = 'Diese Node ist als „nicht ansprechbar“ markiert (z. B. Router, Repeater oder Sensor). Dort liest niemand Direktnachrichten.';
+const unmsgPill = (n, style) => (n?.is_unmessagable ? h('span', { class: 'pill warn', style, title: UNMSG_TIP }, 'nicht ansprechbar') : null);
 const roleText = (r) => (r ? String(r).replaceAll('_', ' ') : '–');
 
 // Farbiger Kreis mit Kurzname (Farbe aus der Node-Nummer, wie in der App)
@@ -803,6 +838,7 @@ const S = {
   envpoll: null, sse: false, atBottom: true, newBelow: false, view: 'list',
   mq: '', mres: null, mresErr: null, jump: null, hasNewer: false, backup: null,
   conn: null, sessionNum: null, // Verbindung (/api/connections) und Nummer der verbundenen Node beim Laden der Seite
+  replyTo: null, drafts: {}, // Antwort auf {packetId, text, fromName}; Entwürfe je Gespräch
 };
 const store = { get(k, d) { try { return localStorage.getItem(k) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* egal */ } } };
 const isMobile = () => matchMedia('(max-width: 900px)').matches;
@@ -975,7 +1011,7 @@ async function pickNode() {
   const q = h('input', { type: 'search', placeholder: 'Node suchen', 'aria-label': 'Node suchen' });
   const draw = () => {
     const t = q.value.trim().toLowerCase();
-    list.replaceChildren(...S.nodes.nodes.filter((n) => !n.self && (!t || `${nodeName(n)} ${n.short_name} ${n.node_id}`.toLowerCase().includes(t)))
+    list.replaceChildren(...S.nodes.nodes.filter((n) => !n.self && !n.is_unmessagable && (!t || `${nodeName(n)} ${n.short_name} ${n.node_id}`.toLowerCase().includes(t)))
       .slice(0, 80).map((n) => h('button', { onclick: () => { dlg.close(); nav('/chat/' + encodeURIComponent(`dm:${n.num}`)); } },
         avatar(n.num, n.short_name), h('span', {}, h('b', {}, nodeName(n)), h('span', { class: 'muted small' }, ` ${n.short_name || ''} · ${ago(n.last_heard)}`)))));
   };
@@ -989,6 +1025,7 @@ async function pickNode() {
 }
 
 async function openConv(key) {
+  if (S.conv !== key) S.replyTo = null;
   S.conv = key;
   const j = S.jump;
   S.jump = null;
@@ -1031,9 +1068,104 @@ function convInfo() {
   return { key: S.conv, kind: 'channel', title: S.conv };
 }
 
+// Reaktionen: häufige Emojis zur Auswahl (wie in den Meshtastic-Apps)
+const EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🙏', '👎', '✅', '🎉', '🔥', '👀', '📡'];
+const canSendNow = () => !(S.state?.link?.bridgeSeenAgoSecs == null || S.state.link.bridgeSeenAgoSecs >= 60);
+const snippet = (t, n = 80) => { const s = String(t || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
+function startReply(m) {
+  S.replyTo = { packetId: m.packetId, text: m.text, fromName: m.dir === 'out' ? 'Ich' : m.fromName };
+  renderThread();
+  $('#ta')?.focus();
+}
+function reactDialog(m) {
+  const dlg = $('#dlg');
+  const pick = async (e) => {
+    dlg.close();
+    try {
+      const to = S.conv.startsWith('ch:') ? BROADCAST : Number(S.conv.slice(3));
+      const ch = S.conv.startsWith('ch:') ? Number(S.conv.slice(3)) : 0;
+      await api('POST', '/api/panel/send', { to, channel: ch, text: e, replyId: m.packetId, emoji: true });
+      await refreshThread();
+    } catch (err) { toastErr(err); }
+  };
+  fill(dlg, h('div', { class: 'in' }, h('h2', {}, 'Reagieren'), h('p', { class: 'muted small', style: 'margin-top:4px' }, h('span', { translate: 'no' }, snippet(m.text, 120))),
+    h('div', { class: 'emojis' }, EMOJIS.map((e) => h('button', { 'aria-label': e, onclick: () => pick(e) }, e)))),
+  h('div', { class: 'foot' }, h('button', { class: 'btn', onclick: () => dlg.close() }, 'Abbrechen')));
+  dlg.onclose = null;
+  dlg.showModal();
+}
+function reactChips(list) {
+  if (!list?.length) return null;
+  const by = new Map();
+  for (const r of list) { const e = by.get(r.emoji) || { n: 0, names: [], mine: false }; e.n++; e.names.push(r.mine ? t('Ich') : r.fromName); e.mine ||= r.mine; by.set(r.emoji, e); }
+  return h('div', { class: 'reacts' }, [...by].map(([e, x]) => h('span', { class: x.mine ? 'mine' : null, title: x.names.join(', '), translate: 'no' }, x.n > 1 ? `${e} ${x.n}` : e)));
+}
+
+// Handy: langes Drücken auf eine Nachricht zeigt ihre Knöpfe (Info, Antworten, Reagieren); Tippen woanders blendet sie aus
+let pressTimer = null;
+document.addEventListener('pointerdown', (e) => {
+  if (e.pointerType !== 'touch') return;
+  const msg = e.target.closest?.('.msg');
+  if (!msg || e.target.closest('.acts')) { if (!e.target.closest?.('.acts')) document.querySelectorAll('.msg.show-acts').forEach((x) => x.classList.remove('show-acts')); return; }
+  clearTimeout(pressTimer);
+  pressTimer = setTimeout(() => {
+    document.querySelectorAll('.msg.show-acts').forEach((x) => x !== msg && x.classList.remove('show-acts'));
+    msg.classList.add('show-acts');
+    navigator.vibrate?.(15);
+  }, 450);
+});
+for (const ev of ['pointerup', 'pointercancel', 'pointermove']) document.addEventListener(ev, (e) => { if (ev !== 'pointermove' || Math.abs(e.movementX) + Math.abs(e.movementY) > 6) clearTimeout(pressTimer); });
+document.addEventListener('contextmenu', (e) => { if (e.target.closest?.('.msg') && matchMedia('(hover: none)').matches) e.preventDefault(); });
+
+// Zeit auf die Millisekunde (Datum, Uhrzeit, ms)
+const msTime = (d) => { if (!d) return '–'; const x = new Date(d); return `${x.toLocaleDateString(LOC())} ${x.toLocaleTimeString(LOC(), { hour: '2-digit', minute: '2-digit', second: '2-digit' })}.${String(x.getMilliseconds()).padStart(3, '0')}`; };
+async function msgInfoDialog(m) {
+  const dlg = $('#dlg');
+  let d;
+  try { d = await api('GET', `/api/panel/message-info?key=${encodeURIComponent(m.key)}`); } catch (e) { return toastErr(e); }
+  const hex = (b) => `0x${Number(b).toString(16).toUpperCase().padStart(2, '0')}`;
+  const row = (k, v) => (v == null || v === '' ? null : h('tr', {}, h('td', {}, k), h('td', {}, v)));
+  let relay = null;
+  if (d.dir === 'in') {
+    if (d.mqtt) relay = 'über MQTT (Internet)';
+    else if (d.direct) relay = h('span', {}, 'direkt vom Absender (0 Hops)');
+    else if (d.relay) relay = h('span', {}, h('b', { translate: 'no' }, d.relay.name), h('span', { translate: 'no' }, ` (${[d.relay.hw, hex(d.relayByte)].filter(Boolean).join(', ')})`), d.relay.guess ? h('span', { class: 'muted' }, ' · geraten, mehrere Nodes passen') : null);
+    else if (d.relayByte) relay = `unbekannte Node (${hex(d.relayByte)})`;
+    else if (d.hops > 0) relay = 'unbekannt (ältere Firmware meldet keinen Weiterleiter)';
+  }
+  const ST = { pending: 'wird übergeben', queued: 'von der Node angenommen', acked: 'bestätigt', failed: 'fehlgeschlagen', unknown: 'ohne Rückmeldung' };
+  const rows = d.dir === 'in' || d.source !== 'panel' ? [
+    row('Von', h('span', { translate: 'no' }, `${d.fromName} (${nodeIdOf(d.from)})`)),
+    row('Empfangen', d.receivedAt ? msTime(d.receivedAt) : h('span', {}, msTime(d.storedAt), h('span', { class: 'muted' }, ' (gespeichert; genaue Empfangszeit erst ab v0.4)'))),
+    row('Zeit laut Node', d.nodeTime ? new Date(d.nodeTime).toLocaleString(LOC(), { dateStyle: 'short', timeStyle: 'medium' }) + ' ' + t('(ganze Sekunden)') : null),
+    row('Weitergeleitet von', relay),
+    row('Hops', d.hops == null ? null : `${d.hops}${d.hopStart ? ` (Start ${d.hopStart}, übrig ${d.hopLimit})` : ''}`),
+    row('Signal', d.snr == null && d.rssi == null ? null : `SNR ${fmtN(d.snr)} dB · RSSI ${d.rssi ?? '–'} dBm`),
+    row('Kanal', d.to === BROADCAST ? String(d.channel ?? 0) : 'Direktnachricht' + (d.pki ? ' (PKI-verschlüsselt)' : '')),
+    row('Paket-ID', h('span', { class: 'mono' }, `${d.packetId} (${hex(d.packetId)})`)),
+  ] : [
+    row('Gesendet', msTime(d.sentAt)),
+    row('Status', `${ST[d.status] || d.status}${d.detail ? `: ${ERR[d.detail] || d.detail}` : ''}`),
+    row('Status seit', d.statusTime ? msTime(d.statusTime) : null),
+    row('An', d.to === BROADCAST ? `Kanal ${d.channel}` : h('span', { translate: 'no' }, `${d.toName} (${nodeIdOf(d.to)})`)),
+    row('Hop-Limit', d.hopLimit),
+    row('Paket-ID', d.packetId ? h('span', { class: 'mono' }, `${d.packetId} (${hex(d.packetId)})`) : null),
+  ];
+  fill(dlg, h('div', { class: 'in' }, h('h2', {}, 'Infos zur Nachricht'), h('p', { class: 'muted small', style: 'margin-top:4px' }, h('span', { translate: 'no' }, snippet(m.text, 120))),
+    h('table', { class: 'infotab' }, h('tbody', {}, rows.filter(Boolean)))),
+  h('div', { class: 'foot' }, h('button', { class: 'btn primary', onclick: () => dlg.close() }, 'Schließen')));
+  dlg.onclose = null;
+  dlg.showModal();
+}
+
 function bubble(m) {
   const out = m.dir === 'out';
   const failed = m.status === 'failed';
+  // Reaktion, deren Nachricht nicht geladen ist: als kleine Zeile
+  if (m.emoji && m.replyId) {
+    return h('div', { class: 'msg react1 ' + (out ? 'out' : 'in'), 'data-key': m.key },
+      h('span', {}, out ? 'Du hast reagiert: ' : h('span', { translate: 'no' }, `${m.fromName}: `)), h('span', { translate: 'no' }, m.text), h('span', { class: 'small muted' }, ` · ${time(m.time)}`));
+  }
   const meta = [h('span', {}, time(m.time))];
   if (out) {
     const isCh = S.conv.startsWith('ch:');
@@ -1050,9 +1182,20 @@ function bubble(m) {
     if (m.hops != null) meta.push(h('span', {}, hopsText(m.hops)));
     if (m.mqtt) meta.push(h('span', { class: 'tag' }, 'MQTT'));
   }
+  // Antworten und Reagieren geht nur auf Nachrichten mit bekannter Paket-ID; Infos gibt es immer
+  const canAct = m.packetId && !failed && canSendNow() && !(S.conv.startsWith('dm:') && convInfo().unmessagable);
+  meta.push(h('span', { class: 'acts' },
+    h('button', { title: 'Infos zur Nachricht', 'aria-label': 'Infos zur Nachricht', onclick: () => msgInfoDialog(m) }, 'ⓘ'),
+    canAct ? h('button', { title: 'Antworten', 'aria-label': 'Antworten', onclick: () => startReply(m) }, '↩') : null,
+    canAct ? h('button', { title: 'Reagieren', 'aria-label': 'Reagieren', onclick: () => reactDialog(m) }, '☺') : null));
+  const q = m.reply;
+  const quote = q ? h('button', { class: 'quote', type: 'button', onclick: () => {
+    const el = q.key && document.querySelector(`[data-key="${CSS.escape(q.key)}"]`);
+    if (el) { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.classList.add('hit'); setTimeout(() => el.classList.remove('hit'), 2500); }
+  } }, q.text == null ? h('span', {}, 'Antwort auf eine ältere Nachricht') : [h('b', { translate: 'no' }, q.mine ? t('Ich') : q.fromName), h('span', { translate: 'no' }, snippet(q.text, 140))]) : null;
   return h('div', { class: 'msg ' + (out ? 'out' : 'in') + (failed ? ' fail' : ''), 'data-key': m.key },
     !out && S.conv.startsWith('ch:') ? h('div', { class: 'who' }, m.fromName) : null,
-    h('div', { class: 'text', translate: 'no' }, m.text), h('div', { class: 'meta' }, meta));
+    quote, h('div', { class: 'text', translate: 'no' }, m.text), reactChips(m.reactions), h('div', { class: 'meta' }, meta));
 }
 
 function renderThread() {
@@ -1075,6 +1218,10 @@ function renderThread() {
   // Eingabe
   const lim = S.state?.limits?.maxBytes || 200;
   const ta = h('textarea', { id: 'ta', rows: '1', placeholder: `Nachricht an ${info.title}`, 'aria-label': 'Nachricht' });
+  // Entwurf je Gespräch behalten (der Verlauf wird bei jeder neuen Nachricht neu gezeichnet)
+  const hadFocus = document.activeElement?.id === 'ta';
+  ta.value = S.drafts[S.conv] || '';
+  ta.addEventListener('input', () => { S.drafts[S.conv] = ta.value; });
   const cnt = h('span', {}, `0 / ${lim} Byte`);
   const send = h('button', { class: 'btn primary', id: 'sendbtn', disabled: true, 'aria-label': 'Senden' }, icon('send', 'sm'), h('span', { class: 'hide-sm' }, 'Senden'));
   const hint = h('span', {}, 'Enter sendet, Umschalt+Enter macht eine neue Zeile');
@@ -1094,8 +1241,12 @@ function renderThread() {
     try {
       const to = S.conv.startsWith('ch:') ? BROADCAST : Number(S.conv.slice(3));
       const ch = S.conv.startsWith('ch:') ? Number(S.conv.slice(3)) : 0;
-      const m = await api('POST', '/api/panel/send', { to, channel: ch, text });
+      const rt = S.replyTo;
+      const m = await api('POST', '/api/panel/send', { to, channel: ch, text, replyId: rt?.packetId || undefined });
       ta.value = '';
+      delete S.drafts[S.conv];
+      S.replyTo = null;
+      if (rt) m.reply = { text: rt.text, fromName: rt.fromName, mine: rt.fromName === 'Ich' };
       S.msgs.push({ ...m }); S.atBottom = true;
       renderThread(); $('#ta')?.focus();
       loadConvs().then(renderConvList).catch(() => {});
@@ -1107,6 +1258,8 @@ function renderThread() {
   send.addEventListener('click', doSend);
   const blocked = S.state?.link?.bridgeSeenAgoSecs == null || S.state.link.bridgeSeenAgoSecs >= 60;
   if (blocked) { ta.disabled = true; ta.placeholder = 'Senden ist gerade nicht möglich (keine Verbindung zur Node)'; }
+  const unmsg = info.kind === 'dm' && (info.unmessagable || n?.is_unmessagable);
+  if (unmsg) { ta.disabled = true; ta.placeholder = 'Diese Node liest keine Direktnachrichten (als „nicht ansprechbar“ markiert)'; }
   el.replaceChildren(
     h('div', { class: 'thead' },
       h('a', { class: 'btn small ghost back', href: '#/chat', 'aria-label': 'Zurück zu den Gesprächen' }, icon('back', 'sm'), 'Gespräche'),
@@ -1114,11 +1267,15 @@ function renderThread() {
       h('div', { style: 'min-width:0' }, h('h2', {}, info.title), h('div', { class: 'sub' }, sub)),
       info.kind === 'dm' ? h('a', { class: 'btn small', style: 'margin-left:auto', href: `#/node/${info.num}` }, icon('expand', 'sm'), h('span', { class: 'hide-sm' }, 'Node ansehen')) : null),
     scroller,
-    h('div', { class: 'composer' }, h('div', { class: 'row' }, ta, send), h('div', { class: 'info' }, hint, cnt)));
+    h('div', { class: 'composer' },
+      S.replyTo ? h('div', { class: 'replybar' }, h('b', {}, 'Antwort an'), h('span', { translate: 'no' }, `${S.replyTo.fromName === 'Ich' ? t('Ich') : S.replyTo.fromName}: ${snippet(S.replyTo.text, 100)}`),
+        h('button', { class: 'btn icon ghost small', 'aria-label': 'Antwort abbrechen', onclick: () => { S.replyTo = null; renderThread(); } }, icon('close', 'sm'))) : null,
+      h('div', { class: 'row' }, ta, send), h('div', { class: 'info' }, hint, cnt)));
   if (S.hasNewer) scroller.append(h('button', { class: 'btn small more', onclick: loadNewer }, 'Neuere Nachrichten laden'),
     h('button', { class: 'btn small more', onclick: () => openConv(S.conv) }, 'Zu den neuesten springen'));
   if (!S.hasNewer) scroller.scrollTop = scroller.scrollHeight;
   upd();
+  if (hadFocus && !ta.disabled) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
 }
 
 async function loadOlder() {
@@ -1194,7 +1351,7 @@ function drawNodes(page) {
       h('tbody', {}, rows.map((n) => h('tr', { class: 'row' + (n.self ? ' self' : ''), tabindex: '0', onclick: () => openDetail(n.num), onkeydown: (e) => { if (e.key === 'Enter') openDetail(n.num); } },
         h('td', {}, h('div', { class: 'nm' }, avatar(n.num, n.short_name),
           h('div', { style: 'min-width:0' }, h('b', {}, n.is_favorite ? h('span', { class: 'star', title: 'Favorit' }, '★ ') : null, nodeName(n), n.self ? h('span', { class: 'pill ok', style: 'margin-left:8px' }, 'diese Node') : null,
-            n.is_ignored ? h('span', { class: 'pill mute', style: 'margin-left:8px' }, 'ignoriert') : null, n.is_muted ? h('span', { class: 'pill mute', style: 'margin-left:8px' }, 'stumm') : null),
+            n.is_ignored ? h('span', { class: 'pill mute', style: 'margin-left:8px' }, 'ignoriert') : null, n.is_muted ? h('span', { class: 'pill mute', style: 'margin-left:8px' }, 'stumm') : null, unmsgPill(n, 'margin-left:8px')),
           h('span', { class: 'idl' }, `${n.short_name || ''} ${n.node_id || ''}`)))),
         h('td', {}, h('span', { class: 'dot ' + (isOnline(n) ? 'on' : '') }), agoEl(n.last_heard)),
         h('td', { class: 'hide-sm' }, n.self ? '–' : n.via_mqtt ? 'MQTT' : hopsText(n.hops_away)),
@@ -1205,12 +1362,17 @@ function drawNodes(page) {
 }
 
 // Wegstrecke als Kette: Start -> Zwischenstationen -> Ziel, an jedem Pfeil der SNR der Teilstrecke
-function routeLine(label, from, hops, to, snrs) {
-  const parts = [h('span', { class: 'small muted' }, `${label}:`), h('span', { class: 'hop' }, from)];
-  const names = [...hops.map((x) => x.name), to];
+// hops: gespeicherter Weg. Neuere Einträge enthalten Start und Ziel schon selbst (sonst stünden sie doppelt da), ältere nur die Zwischenstationen.
+// snrs[i] gehört zum Abschnitt i (Start -> erste Station, …), passt also zu den Pfeilen, sobald die Endpunkte heraus sind.
+function routeLine(label, from, hops, to, snrs, fromNum, toNum) {
+  let mid = hops.slice();
+  if (mid.length && mid[0].num === fromNum) mid = mid.slice(1);
+  if (mid.length && mid[mid.length - 1].num === toNum) mid = mid.slice(0, -1);
+  const parts = [h('span', { class: 'small muted' }, `${label}:`), h('span', { class: 'hop', translate: 'no' }, from)];
+  const names = [...mid.map((x) => x.name), to];
   names.forEach((nm, i) => {
     const snr = snrs?.[i];
-    parts.push(h('span', { class: 'arrow' }, snr != null ? `→ ${fmtN(snr)} dB →` : '→'), h('span', { class: 'hop' }, nm));
+    parts.push(h('span', { class: 'arrow' }, snr != null ? `→ ${fmtN(snr)} dB →` : '→'), h('span', { class: 'hop', translate: 'no' }, nm));
   });
   return h('div', { class: 'route' }, parts);
 }
@@ -1235,10 +1397,35 @@ async function sendReq(num, kind, label) {
       toast(`${label}: bisher keine Antwort. Die Node ist vielleicht außer Reichweite; die Antwort erscheint trotzdem, falls sie noch kommt.`, 'warn');
       refreshPendViews(num);
     }, 90000);
-    S.pend.set(key, { at: Date.now(), label, timer });
+    S.pend.set(key, { at: Date.now(), label, timer, outId: r?.id, num });
     toast(r?.local ? `${label} lokal abgefragt (ohne Funk).` : `${label} angefragt. Die Antwort erscheint, sobald die Node sie schickt.`);
     refreshPendViews(num);
   } catch (e) { toastErr(e); }
+}
+// Rückmeldung zu einer offenen Anfrage (SSE "sent"): fehlgeschlagen -> sofort beenden; nur Routing-Quittung (ohne "beantwortet") ->
+// noch kurz auf die eigentliche Antwort warten, dann erklären, dass die Node absichtlich nicht antwortet
+function pendStatus(d) {
+  for (const [key, p] of S.pend) {
+    if (p.outId == null || p.outId !== d.id) continue;
+    if (d.detail === 'NO_RESPONSE') {
+      clearTimeout(p.timer); S.pend.delete(key);
+      toast(`${p.label}: Die Node hat die Anfrage erhalten, aber nicht geantwortet. ${NO_ANSWER_TIP}`, 'warn');
+      refreshPendViews(p.num);
+    } else if (d.status === 'failed') {
+      clearTimeout(p.timer); S.pend.delete(key);
+      toast(`${p.label}: fehlgeschlagen${d.detail ? ` (${ERR[d.detail] || d.detail})` : ''}.`, true);
+      refreshPendViews(p.num);
+    } else if (d.status === 'acked' && !d.detail && !p.ackTimer) {
+      p.ackTimer = true;
+      clearTimeout(p.timer);
+      p.timer = setTimeout(() => {
+        if (S.pend.get(key) !== p) return;
+        S.pend.delete(key);
+        toast(`${p.label}: Die Node hat die Anfrage erhalten, aber nicht geantwortet. ${NO_ANSWER_TIP}`, 'warn');
+        refreshPendViews(p.num);
+      }, 25000);
+    }
+  }
 }
 function answered(num, kind, quiet) {
   const key = `${num}:${kind}`;
@@ -1288,11 +1475,11 @@ async function openDetail(num, refresh) {
     const quick = kinds.filter((r) => ['user', 'position', 'device'].includes(r.kind) || node.self);
     fill(box,
       h('div', { class: 'dhead' }, avatar(num, n.short_name),
-        h('div', { class: 't' }, h('h2', {}, nodeName(n)), h('div', { class: 'muted small' }, `${n.short_name || ''} · ${n.node_id || nodeIdOf(num)}${n.has_key ? ' · Schlüssel bekannt' : ''}`)),
+        h('div', { class: 't' }, h('h2', {}, nodeName(n)), h('div', { class: 'muted small' }, `${n.short_name || ''} · ${n.node_id || nodeIdOf(num)}${n.has_key ? ' · Schlüssel bekannt' : ''}`), unmsgPill(n, 'margin-top:4px')),
         h('button', { class: 'btn icon ghost', 'aria-label': 'Schließen', onclick: () => closeDrawer() }, icon('close'))),
       h('div', { class: 'actions' },
         h('a', { class: 'btn primary small', href: `#/node/${num}` }, icon('expand', 'sm'), 'Vollansicht'),
-        !node.self ? h('a', { class: 'btn small', href: '#/chat/' + encodeURIComponent(`dm:${num}`) }, icon('chat', 'sm'), 'Nachricht schreiben') : null,
+        !node.self && !n.is_unmessagable ? h('a', { class: 'btn small', href: '#/chat/' + encodeURIComponent(`dm:${num}`) }, icon('chat', 'sm'), 'Nachricht schreiben') : null,
         !node.self ? h('button', { class: 'btn small', onclick: () => traceroute(num) }, icon('route', 'sm'), 'Traceroute') : null,
         n.lat != null ? h('a', { class: 'btn small', href: `#/map?node=${num}` }, icon('pin', 'sm'), 'Auf Karte zeigen') : null),
       quick.length ? h('div', { class: 'actions', style: 'margin-top:0' }, quick.map((r) => reqBtn(num, r))) : null,
@@ -1314,14 +1501,21 @@ async function openDetail(num, refresh) {
       d?.vias?.length ? [h('h3', {}, 'Über wen wir sie hören (3 Tage)'), h('ul', { class: 'plain' }, d.vias.map((v) => h('li', {}, v.via ? h('span', { translate: 'no' }, v.via.name) : 'unbekannt', v.guess ? [' ', h('span', {}, '(geraten)')] : null, ': ', h('span', {}, `${v.count} Pakete`), v.hops === 0 ? [', ', h('span', {}, 'direkt')] : null)))] : null,
       d?.traces?.length ? [h('h3', {}, 'Letzter Traceroute'), ...d.traces.slice(0, 1).map((t) => h('div', {},
         h('div', { class: 'small muted' }, ago(t.time)),
-        routeLine('Hin', S.state?.me?.name || 'Ich', t.towards, nodeName(n), t.snrTowards),
-        routeLine('Zurück', nodeName(n), t.back, S.state?.me?.name || 'Ich', t.snrBack)))] : null,
+        routeLine('Hin', S.state?.me?.name || 'Ich', t.towards, nodeName(n), t.snrTowards, S.state?.me?.num, num),
+        routeLine('Zurück', nodeName(n), t.back, S.state?.me?.name || 'Ich', t.snrBack, num, S.state?.me?.num)))] : null,
       d?.requests?.length ? [h('h3', {}, 'Meine Anfragen'), requestList(d.requests)] : null);
   };
   if (!refresh) draw(null);
   try { const d = await api('GET', `/api/panel/nodes/${num}`); if (S.nsel === num && box.isConnected) draw(d); } catch (e) { toastErr(e); }
 }
-const requestList = (reqs) => h('ul', { class: 'plain' }, reqs.map((r) => h('li', {}, `${r.text} · ${ago(r.time)} · `, h('b', {}, REQ_STATUS[r.status] || r.status), r.status === 'failed' && r.detail ? ` (${ERR[r.detail] || r.detail})` : '')));
+// Bei Anfragen heißt "acked" ohne Vermerk nur: die Node hat sie empfangen (Routing-Quittung). Beantwortet ist sie erst mit Vermerk.
+// NO_RESPONSE = die Firmware sagt ausdrücklich, dass sie (absichtlich) nicht antwortet
+const noAnswer = (r) => r.kind === 'request' && (r.detail === 'NO_RESPONSE' || (r.status === 'acked' && !r.detail));
+const reqStatusText = (r) => (r.kind === 'request' && r.detail === 'NO_RESPONSE' ? 'empfangen, antwortet absichtlich nicht'
+  : r.status === 'acked' && r.kind === 'request' ? (r.detail ? 'beantwortet' : 'empfangen, keine Antwort') : REQ_STATUS[r.status] || r.status);
+const requestList = (reqs) => h('ul', { class: 'plain' }, reqs.map((r) => h('li', {}, `${r.text} · ${ago(r.time)} · `, h('b', { title: noAnswer(r) ? NO_ANSWER_TIP : null }, reqStatusText(r)),
+  r.status === 'failed' && r.detail && r.detail !== 'NO_RESPONSE' ? ` (${ERR[r.detail] || r.detail})` : '')));
+const NO_ANSWER_TIP = 'Die Node hat die Anfrage erhalten, antwortet aber absichtlich nicht. Die Firmware schickt Benutzerinfo nicht erneut, wenn sie dich in den letzten 12 Stunden gehört hat oder sie erst vor wenigen Minuten gesendet hat. Position beantwortet sie höchstens alle 3 Minuten und nur mit bekannter Position, die auf dem Kanal geteilt wird.';
 
 // =====================================================================================================================
 // Vollansicht einer Node mit allen Datenarten, Anfragen und Zeitgraphen
@@ -1331,6 +1525,7 @@ async function loadNodeFull(num) {
   else S.full.d = d;
   drawNodeFull();
   loadSparks(num);
+  loadGps(num, false).catch(() => {});
 }
 async function renderNodeFull(page, num) {
   if (!(num >= 0)) { fill(page, h('div', { class: 'empty' }, h('b', {}, 'Unbekannte Node'))); return; }
@@ -1354,6 +1549,37 @@ async function loadSparks(num) {
   if (S.full === f && S.tab === 'node') drawNodeFull();
 }
 
+// GPS-Verlauf der Vollansicht: jede gespeicherte Position mit genauen Koordinaten, "Ältere laden" holt die nächste Seite
+async function loadGps(num, more) {
+  const f = S.full;
+  if (!f || f.num !== num) return;
+  const before = more && f.gps?.points.length ? `&before=${new Date(f.gps.points[f.gps.points.length - 1].t).toISOString()}` : '';
+  const r = await api('GET', `/api/panel/position-history?num=${num}&limit=50${before}`);
+  if (S.full !== f) return;
+  f.gps = more && f.gps ? { ...r, points: [...f.gps.points, ...r.points] } : r;
+  const box = $('#gpsbox');
+  if (box) fill(box, gpsTable(num));
+  else drawNodeFull();
+}
+function gpsTable(num) {
+  const g = S.full?.gps;
+  if (!g) return h('div', { class: 'skel' }, 'Lade …');
+  if (!g.points.length) return h('p', { class: 'muted', style: 'margin:0' }, 'Von dieser Node ist noch keine Position gespeichert.');
+  const SRC = { packet: 'Positionspaket', nodedb: 'NodeDB der Node', mapreport: 'Kartenbericht' };
+  return [h('div', { class: 'tview' }, h('table', { class: 'stats' },
+    h('tr', {}, h('th', {}, 'Zeit'), h('th', {}, 'Koordinaten'), h('th', {}, 'Höhe'), h('th', {}, 'Genauigkeit'), h('th', {}, 'Satelliten'), h('th', {}, 'Quelle'), h('th', {}, '')),
+    g.points.map((x) => h('tr', {},
+      h('td', { title: new Date(x.t).toLocaleString(LOC()) }, dateTime(x.t)),
+      h('td', { class: 'mono small' }, `${x.lat.toFixed(6)}, ${x.lon.toFixed(6)}`),
+      h('td', {}, x.alt != null ? `${x.alt} m` : '–'),
+      h('td', {}, x.precision > 0 ? `± ${dist(Math.round(x.precision))}` : 'exakt'),
+      h('td', {}, x.sats != null ? String(x.sats) : '–'),
+      h('td', { class: 'small muted' }, SRC[x.source] || x.source || '–'),
+      h('td', {}, h('a', { class: 'btn small ghost', href: `#/map?node=${num}&pt=${x.lat.toFixed(7)},${x.lon.toFixed(7)}` }, icon('pin', 'sm'), 'Auf Karte anzeigen')))))),
+  h('div', { class: 'actions' }, h('span', { class: 'small muted' }, `${g.points.length} von ${g.total} Positionen`),
+    g.hasMore ? h('button', { class: 'btn small', onclick: (e) => { e.target.disabled = true; loadGps(num, true).catch(toastErr); } }, 'Ältere laden') : null)];
+}
+
 function drawNodeFull() {
   const page = $('.page');
   const f = S.full;
@@ -1375,9 +1601,9 @@ function drawNodeFull() {
     h('div', { style: 'min-width:0' }, h('h1', {}, n.is_favorite ? h('span', { class: 'star' }, '★ ') : null, nodeName(n)),
       h('div', { class: 'tags' }, h('span', { class: 'pill mute' }, n.short_name || '–'), h('span', { class: 'pill mute' }, n.node_id || nodeIdOf(num)),
         self ? h('span', { class: 'pill ok' }, 'diese Node') : null, n.has_key ? h('span', { class: 'pill info' }, 'Schlüssel bekannt') : null,
-        n.is_ignored ? h('span', { class: 'pill mute' }, 'ignoriert') : null, n.is_muted ? h('span', { class: 'pill mute' }, 'stumm') : null)),
+        n.is_ignored ? h('span', { class: 'pill mute' }, 'ignoriert') : null, n.is_muted ? h('span', { class: 'pill mute' }, 'stumm') : null, unmsgPill(n))),
     h('div', { class: 'hact' },
-      !self ? h('a', { class: 'btn primary', href: '#/chat/' + encodeURIComponent(`dm:${num}`) }, icon('chat', 'sm'), 'Nachricht') : h('a', { class: 'btn', href: '#/settings/owner' }, icon('settings', 'sm'), 'Einstellungen'),
+      !self && n.is_unmessagable ? h('button', { class: 'btn', disabled: true, title: UNMSG_TIP }, icon('chat', 'sm'), 'Keine Direktnachrichten') : !self ? h('a', { class: 'btn primary', href: '#/chat/' + encodeURIComponent(`dm:${num}`) }, icon('chat', 'sm'), 'Nachricht') : h('a', { class: 'btn', href: '#/settings/owner' }, icon('settings', 'sm'), 'Einstellungen'),
       kindMap.user ? reqBtn(num, kindMap.user, 'btn') : null,
       kindMap.position ? reqBtn(num, kindMap.position, 'btn') : null,
       !self ? h('button', { class: 'btn', onclick: () => traceroute(num) }, icon('route', 'sm'), 'Traceroute') : null,
@@ -1407,8 +1633,8 @@ function drawNodeFull() {
     h('div', { class: 'cols2' },
       self ? null : h('div', { class: 'card pad' }, h('h3', {}, icon('route', 'sm'), 'Traceroute'),
         d.traces?.length ? d.traces.map((t) => h('div', { style: 'margin-top:10px' }, h('div', { class: 'small muted' }, `${ago(t.time)} · ${dateTime(t.time)}`),
-          routeLine('Hin', S.state?.me?.name || 'Ich', t.towards, nodeName(n), t.snrTowards),
-          routeLine('Zurück', nodeName(n), t.back, S.state?.me?.name || 'Ich', t.snrBack)))
+          routeLine('Hin', S.state?.me?.name || 'Ich', t.towards, nodeName(n), t.snrTowards, S.state?.me?.num, num),
+          routeLine('Zurück', nodeName(n), t.back, S.state?.me?.name || 'Ich', t.snrBack, num, S.state?.me?.num)))
           : h('p', { class: 'muted', style: 'margin-top:8px' }, self ? 'Für die eigene Node gibt es keinen Traceroute.' : 'Noch kein Traceroute. Er zeigt, über welche Nodes die Pakete laufen.')),
       self ? null : h('div', { class: 'card pad' }, h('h3', {}, icon('signal', 'sm'), 'Über wen wir sie hören (3 Tage)'),
         d.vias?.length ? h('ul', { class: 'plain', style: 'margin-top:6px' }, d.vias.map((v) => h('li', {}, v.via ? h('a', { href: `#/node/${v.via.num}`, translate: 'no' }, v.via.name) : 'unbekannt', v.guess ? [' ', h('span', {}, '(geraten)')] : null, ': ', h('span', {}, `${v.count} Pakete`), v.hops === 0 ? [', ', h('span', {}, 'direkt')] : null)))
@@ -1422,7 +1648,9 @@ function drawNodeFull() {
           h('dt', {}, 'Höhe'), h('dd', {}, n.alt != null ? `${n.alt} m` : '–'),
           h('dt', {}, 'Genauigkeit'), h('dd', {}, n.pos_precision ? `${Math.round(n.pos_precision)} m` : '–'),
           n.meters != null ? [h('dt', {}, 'Entfernung'), h('dd', {}, `${dist(n.meters)} Richtung ${compass(n.bearing)}`)] : null),
-        n.lat != null ? h('div', { class: 'actions' }, h('a', { class: 'btn small primary', href: `#/map?node=${num}` }, icon('pin', 'sm'), 'Auf Karte zeigen'), h('a', { class: 'btn small', href: `https://www.openstreetmap.org/?mlat=${Number(n.lat)}&mlon=${Number(n.lon)}#map=15/${Number(n.lat)}/${Number(n.lon)}`, target: '_blank', rel: 'noopener noreferrer' }, icon('pin', 'sm'), 'OpenStreetMap')) : null)));
+        n.lat != null ? h('div', { class: 'actions' }, h('a', { class: 'btn small primary', href: `#/map?node=${num}` }, icon('pin', 'sm'), 'Auf Karte zeigen'), h('a', { class: 'btn small', href: `https://www.openstreetmap.org/?mlat=${Number(n.lat)}&mlon=${Number(n.lon)}#map=15/${Number(n.lat)}/${Number(n.lon)}`, target: '_blank', rel: 'noopener noreferrer' }, icon('pin', 'sm'), 'OpenStreetMap')) : null)),
+    h('div', { class: 'sectitle' }, h('h2', {}, 'GPS-Verlauf'), h('span', { class: 'muted small' }, 'jede gespeicherte Position, neueste zuerst')),
+    h('div', { class: 'card pad', id: 'gpsbox' }, gpsTable(num)));
 }
 
 function metricCard(num, k, has, d, n, kindMap, hist) {
@@ -1748,12 +1976,13 @@ function chart(host, cfg) {
 const HEX_SIZES_V = [100, 250, 500, 1000, 2000];
 const MAP_RANGES = [['24h', '24 Std.'], ['7d', '7 Tage'], ['30d', '30 Tage'], ['120d', '120 Tage'], ['all', 'Alle']];
 S.map = { range: MAP_RANGES.some(([r]) => r === store.get('panel.maprange', '24h')) ? store.get('panel.maprange', '24h') : '24h', data: null, sel: null, track: null, lmap: null, layer: null, trackLayer: null, ovLayer: null, err: null,
-  mode: ['nodes', 'trace', 'cov'].includes(store.get('panel.mapmode', 'nodes')) ? store.get('panel.mapmode', 'nodes') : 'nodes',
+  mode: ['nodes', 'trace', 'cov', 'wp'].includes(store.get('panel.mapmode', 'nodes')) ? store.get('panel.mapmode', 'nodes') : 'nodes',
   tr: { data: null, sel: null, target: null, err: null, stats: null },
+  wp: { data: null, sel: null, err: null, placing: false },
   cov: (() => { let o = {}; try { o = JSON.parse(store.get('panel.cov', '{}')) || {}; } catch { /* egal */ }
     return { data: null, err: null, sel: null, cells: [], hops: o.hops === 'all' ? 'all' : 'direct', size: HEX_SIZES_V.includes(o.size) ? o.size : 500,
       color: ['count', 'snr', 'rssi'].includes(o.color) ? o.color : 'count', fixed: !!o.fixed }; })() };
-const MAP_MODES = [['nodes', 'Nodes'], ['trace', 'Traceroutes'], ['cov', 'Abdeckung']];
+const MAP_MODES = [['nodes', 'Nodes'], ['trace', 'Traceroutes'], ['cov', 'Abdeckung'], ['wp', 'Wegpunkte']];
 let leafletP = null;
 function loadLeaflet() {
   if (window.L) return Promise.resolve();
@@ -1780,6 +2009,9 @@ async function renderMap(page) {
   const m = S.map;
   const focus = Number(S.query?.get('node'));
   if (focus >= 0 && S.query?.has('node')) m.sel = focus;
+  const ptq = /^(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/.exec(S.query?.get('pt') || '');
+  const pt = ptq && Math.abs(ptq[1]) <= 90 && Math.abs(ptq[2]) <= 180 ? [Number(ptq[1]), Number(ptq[2])] : null;
+  if (pt && m.mode !== 'nodes') m.mode = 'nodes';
   const rangeSeg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Zeitraum' }, MAP_RANGES.map(([r, t]) => h('button', { 'aria-pressed': String(m.range === r), onclick: () => { m.range = r; store.set('panel.maprange', r); m.track = null; renderMap(page); } }, t)));
   const modeSeg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Ansicht der Karte' }, MAP_MODES.map(([k, t]) => h('button', { 'aria-pressed': String(m.mode === k), onclick: () => { m.mode = k; store.set('panel.mapmode', k); m.track = null; renderMap(page); } }, t)));
   const box = h('div', { class: 'mapbox' }, h('div', { class: 'mapel', id: 'mapel' }), h('div', { class: 'mapover', id: 'mapover' }, h('div', {}, 'Lade Karte …')));
@@ -1787,6 +2019,8 @@ async function renderMap(page) {
     h('div', { class: 'pagehead' }, h('h2', {}, 'Karte'), modeSeg, h('span', { class: 'pill mute', id: 'mapcount' }, '…'), h('span', { class: 'grow' }), rangeSeg),
     h('div', { class: 'mapwrap' }, box, h('div', { class: 'mapside' }, h('div', { id: 'mapinfo' }), h('div', { class: 'card maplist', id: 'maplist' }))));
   if (m.lmap) { m.lmap.remove(); m.lmap = null; }
+  m.wp.placing = false;
+  if (m.mode === 'wp') rangeSeg.style.display = 'none'; // Wegpunkte haben keinen Zeitraum (es zählt der aktuelle Stand)
   try { await loadLeaflet(); } catch (e) {
     fill($('#mapover'), h('div', {}, h('b', {}, 'Karte nicht verfügbar'), h('p', { class: 'muted small', style: 'margin:6px 0 0' }, e.message)));
     await loadMapData(true, true).catch(() => {});
@@ -1798,13 +2032,24 @@ async function renderMap(page) {
   m.layer = L.layerGroup().addTo(m.lmap);
   m.trackLayer = L.layerGroup().addTo(m.lmap);
   m.ovLayer = L.layerGroup().addTo(m.lmap);
-  m.lmap.on('click', () => {
+  m.lmap.on('click', (e) => {
     if (m.mode === 'nodes' && m.sel != null) { m.sel = null; drawMapSide(); drawMarkers(); }
     if (m.mode === 'cov' && m.cov.sel != null) { m.cov.sel = null; drawCov(false); drawCovSide(); }
+    if (m.mode === 'wp') {
+      if (m.wp.placing) { m.wp.placing = false; $('#mapel')?.classList.remove('placing'); wpDialog(null, e.latlng.lat, e.latlng.lng); drawWpSide(); }
+      else if (m.wp.sel != null) { m.wp.sel = null; drawWps(false); drawWpSide(); }
+    }
   });
   if (m.mode === 'trace') await loadTraceData(true);
   else if (m.mode === 'cov') await loadCovData(true);
+  else if (m.mode === 'wp') await loadWpData(true);
   else await loadMapData(true);
+  if (pt && m.lmap) {
+    // Position aus dem Verlauf: eigener Marker, Karte darauf zentriert (die Node selbst steht an ihrer letzten Position)
+    L.circleMarker(pt, { radius: 9, color: cssVar('--s2'), weight: 3, fillColor: cssVar('--surface'), fillOpacity: 0.9 })
+      .bindTooltip(h('span', {}, 'Position aus dem Verlauf'), { permanent: true, direction: 'top', offset: [0, -10], className: 'mlabel' }).addTo(m.trackLayer);
+    m.lmap.setView(pt, Math.max(m.lmap.getZoom(), 16));
+  }
 }
 
 async function loadMapData(fit, noMap) {
@@ -1835,6 +2080,7 @@ function drawMarkers() {
   const m = S.map;
   if (m.mode === 'trace') return drawTraces(false);
   if (m.mode === 'cov') return drawCov(false);
+  if (m.mode === 'wp') return drawWps(false);
   if (!m.lmap || !m.layer) return;
   m.layer.clearLayers();
   const list = (m.data?.nodes || []).filter((n) => n.lat != null && n.lon != null);
@@ -1857,6 +2103,7 @@ function drawMapSide() {
   const m = S.map;
   if (m.mode === 'trace') return drawTraceSide();
   if (m.mode === 'cov') return drawCovSide();
+  if (m.mode === 'wp') return drawWpSide();
   const info = $('#mapinfo'), listEl = $('#maplist');
   if (!info || !listEl) return;
   const list = (m.data?.nodes || []).filter((n) => n.lat != null && n.lon != null).sort((a, b) => (b.self ? 1 : 0) - (a.self ? 1 : 0) || toMs(b.time) - toMs(a.time));
@@ -1877,7 +2124,7 @@ function drawMapSide() {
       n.hw_model || n.role ? [h('dt', {}, 'Gerät'), h('dd', {}, [(n.hw_model || '').replaceAll('_', ' '), roleText(n.role)].filter((x) => x && x !== '–').join(' · '))] : null),
     h('div', { class: 'actions', style: 'margin-bottom:0' },
       h('a', { class: 'btn small primary', href: `#/node/${n.num}` }, icon('expand', 'sm'), 'Vollansicht'),
-      !n.self ? h('a', { class: 'btn small', href: '#/chat/' + encodeURIComponent(`dm:${n.num}`) }, icon('chat', 'sm'), 'Nachricht') : null,
+      !n.self && !n.is_unmessagable ? h('a', { class: 'btn small', href: '#/chat/' + encodeURIComponent(`dm:${n.num}`) }, icon('chat', 'sm'), 'Nachricht') : null,
       h('button', { class: 'btn small', disabled: !m.lmap, onclick: () => (trackOn ? hideTrack() : showTrack(n.num, true)) }, icon('route', 'sm'), trackOn ? 'Spur ausblenden' : 'Spur anzeigen')))
     : h('div', { class: 'card mapinfo' }, h('div', { class: 'legend' },
       h('span', {}, h('i', { style: `background:${cssVar('--accent')}` }), 'unter 24 Std.'), h('span', {}, h('i', { style: `background:${cssVar('--faint')};opacity:.6` }), 'älter'),
@@ -1908,6 +2155,121 @@ async function showTrack(num, fit) {
   } catch (e) { toastErr(e); }
 }
 function hideTrack() { const m = S.map; m.track = null; m.trackLayer?.clearLayers(); drawMapSide(); }
+
+// ---- Karte: Wegpunkte ----------------------------------------------------------------------------------------------
+// Wegpunkte aus dem Netz und eigene. Neu: "Neuer Wegpunkt" und dann auf die Karte tippen. Ändern/Löschen nur, wenn der Wegpunkt
+// nicht von einer anderen Node gesperrt ist. Löschen schickt den Wegpunkt mit abgelaufenem Datum (so löschen ihn auch die Apps).
+const WP_ICONS = ['📍', '🏠', '⛺', '🚗', '🅿️', '⚠️', '🚩', '⛰️', '💧', '🍺', '📡', '⭐'];
+const WP_EXPIRE = [[0, 'Nie'], [1, '1 Std.'], [8, '8 Std.'], [24, '24 Std.'], [168, '7 Tage'], [720, '30 Tage']];
+async function loadWpData(fit) {
+  const m = S.map, w = m.wp;
+  try { w.data = await api('GET', '/api/panel/waypoints'); w.err = null; } catch (e) { w.data = null; w.err = e.message; }
+  if (S.tab !== 'map' || m.mode !== 'wp') return;
+  if (w.sel != null && !w.data?.waypoints.some((x) => x.id === w.sel)) w.sel = null;
+  drawWps(fit);
+  drawWpSide();
+}
+function drawWps(fit) {
+  const m = S.map, w = m.wp;
+  const list = w.data?.waypoints || [];
+  const cnt = $('#mapcount');
+  if (cnt) cnt.textContent = w.err ? 'Fehler' : `${list.length} ${list.length === 1 ? 'Wegpunkt' : 'Wegpunkte'}`;
+  const over = $('#mapover');
+  if (over) {
+    if (w.err) fill(over, h('div', {}, h('b', {}, 'Wegpunkte nicht verfügbar'), h('p', { class: 'muted small', style: 'margin:6px 0 0' }, w.err)));
+    else if (!list.length && !w.placing) fill(over, h('div', {}, h('b', {}, 'Noch keine Wegpunkte'), h('p', { class: 'muted small', style: 'margin:6px 0 0' }, 'Mit „Neuer Wegpunkt“ und einem Tipp auf die Karte legst du einen an. Wegpunkte anderer Nodes erscheinen hier automatisch.')));
+    else fill(over);
+  }
+  if (!m.lmap || !m.layer) return;
+  m.layer.clearLayers();
+  for (const x of list) {
+    const sel = x.id === w.sel;
+    const mk = L.marker([x.lat, x.lon], { icon: L.divIcon({ html: h('span', { class: 'wpic' + (sel ? ' sel' : ''), translate: 'no' }, x.icon || '📍'), className: 'wpmark', iconSize: [30, 30], iconAnchor: [15, 15] }) });
+    mk.bindTooltip(h('span', { translate: 'no' }, x.name || '?'), { permanent: true, direction: 'right', offset: [14, 0], className: 'mlabel' });
+    mk.on('click', (e) => { L.DomEvent.stopPropagation(e); w.sel = x.id; drawWps(false); drawWpSide(); });
+    mk.addTo(m.layer);
+  }
+  const home = S.state?.me;
+  if (home?.lat != null) L.circleMarker([home.lat, home.lon], { radius: 7, color: cssVar('--text'), weight: 2, fillColor: cssVar('--accent'), fillOpacity: 0.9, interactive: false }).addTo(m.layer);
+  const s = list.find((x) => x.id === w.sel);
+  if (fit && s) m.lmap.setView([s.lat, s.lon], Math.max(m.lmap.getZoom(), 14));
+  else if (fit && list.length) m.lmap.fitBounds(L.latLngBounds(list.map((x) => [x.lat, x.lon]).concat(home?.lat != null ? [[home.lat, home.lon]] : [])).pad(0.2), { maxZoom: 15 });
+  else if (fit && home?.lat != null) m.lmap.setView([home.lat, home.lon], 13);
+}
+function drawWpSide() {
+  const m = S.map, w = m.wp;
+  const info = $('#mapinfo'), listEl = $('#maplist');
+  if (!info || !listEl) return;
+  const list = w.data?.waypoints || [];
+  const x = list.find((y) => y.id === w.sel);
+  const chName = (i) => w.data?.channels?.find((c) => c.index === i)?.name || `Kanal ${i}`;
+  const newBtn = h('button', { class: 'btn small primary', disabled: !m.lmap || !canSendNow(), onclick: () => {
+    w.placing = !w.placing; w.sel = null;
+    $('#mapel')?.classList.toggle('placing', w.placing);
+    if (w.placing) toast('Tippe auf die Karte, wo der Wegpunkt hin soll.');
+    drawWps(false); drawWpSide();
+  } }, icon('plus', 'sm'), w.placing ? 'Abbrechen' : 'Neuer Wegpunkt');
+  fill(info, x ? h('div', { class: 'card mapinfo' },
+    h('div', { class: 'dhead' }, h('span', { class: 'wpic big', translate: 'no' }, x.icon || '📍'), h('div', { class: 't' }, h('h3', { translate: 'no' }, x.name || '?'), h('div', { class: 'small muted' }, x.mine ? 'von dieser Node' : h('span', { translate: 'no' }, x.fromName || '–'))),
+      h('button', { class: 'btn icon ghost', 'aria-label': 'Auswahl schließen', onclick: () => { w.sel = null; drawWps(false); drawWpSide(); } }, icon('close', 'sm'))),
+    x.description ? h('p', { class: 'small', style: 'margin:8px 0 0;white-space:pre-wrap', translate: 'no' }, x.description) : null,
+    h('dl', { class: 'kv', style: 'margin-top:10px' },
+      h('dt', {}, 'Position'), h('dd', {}, `${x.lat.toFixed(5)}, ${x.lon.toFixed(5)}`),
+      h('dt', {}, 'Kanal'), h('dd', {}, h('span', { translate: 'no' }, chName(x.channel))),
+      h('dt', {}, 'Läuft ab'), h('dd', {}, x.expire ? dateTime(x.expire) : 'nie'),
+      h('dt', {}, 'Zuletzt geändert'), h('dd', {}, agoEl(x.updated)),
+      x.lockedTo ? [h('dt', {}, 'Gesperrt'), h('dd', {}, x.editable ? 'nur diese Node darf ändern' : 'nur die Ersteller-Node darf ändern')] : null),
+    h('div', { class: 'actions', style: 'margin-bottom:0' },
+      x.editable ? h('button', { class: 'btn small', disabled: !canSendNow(), onclick: () => wpDialog(x) }, 'Bearbeiten') : null,
+      x.editable ? h('button', { class: 'btn small danger', disabled: !canSendNow(), onclick: async () => {
+        if (!await confirmDialog({ title: 'Wegpunkt löschen?', intro: 'Der Wegpunkt wird für alle im Kanal gelöscht (die Apps blenden ihn aus). Das geht über Funk und braucht etwas Sendezeit.', rows: [['Wegpunkt', null, x.name]], okText: 'Löschen', danger: true })) return;
+        try { await api('POST', '/api/panel/waypoint-delete', { id: x.id }); w.sel = null; toast('Gesendet.'); await loadWpData(false); } catch (e) { toastErr(e); }
+      } }, 'Löschen') : null))
+    : h('div', { class: 'card mapinfo' }, h('div', { class: 'actions', style: 'margin:0' }, newBtn),
+      h('p', { class: 'small muted', style: 'margin:8px 0 0' }, w.placing ? 'Tippe jetzt auf die Stelle in der Karte.' : 'Wegpunkte gehen als Rundruf auf einem Kanal an alle Nodes. Antippen eines Wegpunkts zeigt Details.')));
+  fill(listEl, list.length ? list.map((y) => h('button', { 'aria-current': String(y.id === w.sel), onclick: () => {
+    w.sel = y.id; drawWps(false); drawWpSide();
+    if (m.lmap) m.lmap.setView([y.lat, y.lon], Math.max(m.lmap.getZoom(), 14));
+  } }, h('span', { class: 'wpic', translate: 'no' }, y.icon || '📍'), h('b', { translate: 'no' }, y.name || '?'), h('span', { class: 's' }, y.mine ? 'von dieser Node' : h('span', { translate: 'no' }, y.fromName || '–')), h('span', { class: 'd' }, y.expire ? `bis ${whenShort(y.expire)}` : '')))
+    : h('p', { class: 'muted small', style: 'padding:10px' }, w.err || 'Keine Wegpunkte.'));
+}
+function wpDialog(x, lat, lon) {
+  const dlg = $('#dlg');
+  const chans = S.map.wp.data?.channels || S.convs?.channels || [{ index: 0, name: 'Primär' }];
+  const name = h('input', { type: 'text', value: x?.name || '', maxlength: 29, 'aria-label': 'Name', placeholder: 'z. B. Treffpunkt' });
+  const desc = h('textarea', { rows: 2, maxlength: 99, 'aria-label': 'Beschreibung', placeholder: 'optional' }, x?.description || '');
+  let ic = x?.icon || '📍';
+  const icons = h('div', { class: 'emojis', role: 'radiogroup', 'aria-label': 'Symbol' });
+  const drawIcons = () => fill(icons, WP_ICONS.map((e) => h('button', { type: 'button', 'aria-pressed': String(e === ic), style: e === ic ? 'border-color:var(--accent);background:var(--accent-soft)' : null, onclick: () => { ic = e; drawIcons(); } }, e)));
+  drawIcons();
+  const ch = h('select', { 'aria-label': 'Kanal' }, chans.map((c) => h('option', { value: c.index, selected: (x ? x.channel : 0) === c.index }, c.name)));
+  const exp = h('select', { 'aria-label': 'Läuft ab nach' }, WP_EXPIRE.map(([v, t]) => h('option', { value: v }, t)));
+  const lock = h('input', { type: 'checkbox', checked: !!x?.lockedTo });
+  const la = h('input', { type: 'text', inputmode: 'decimal', value: (x ? x.lat : lat).toFixed(6), 'aria-label': 'Breitengrad' });
+  const lo = h('input', { type: 'text', inputmode: 'decimal', value: (x ? x.lon : lon).toFixed(6), 'aria-label': 'Längengrad' });
+  const ok = h('button', { class: 'btn primary' }, x ? 'Ändern und senden' : 'Wegpunkt senden');
+  const lbl = (t, el) => h('label', { class: 'blk' }, t, el);
+  ok.addEventListener('click', async () => {
+    ok.disabled = true;
+    try {
+      const num = (el) => Number(String(el.value).replace(',', '.'));
+      await api('POST', '/api/panel/waypoint', { id: x?.id, lat: num(la), lon: num(lo), name: name.value, description: desc.value, icon: ic, channel: Number(ch.value), expireHours: Number(exp.value), locked: lock.checked });
+      dlg.close();
+      toast('Gesendet.');
+      await loadWpData(false);
+    } catch (e) { toastErr(e); ok.disabled = false; }
+  });
+  fill(dlg, h('div', { class: 'in' }, h('h2', {}, x ? 'Wegpunkt ändern' : 'Neuer Wegpunkt'),
+    h('p', { class: 'muted small', style: 'margin-top:4px' }, 'Geht als Rundruf an alle auf dem gewählten Kanal. Name bis 29 Byte, Beschreibung bis 99 Byte.'),
+    lbl('Name', name), lbl('Beschreibung', desc), h('div', { class: 'blk' }, h('div', { class: 'lbl' }, 'Symbol'), icons),
+    h('div', { class: 'blk two' }, lbl('Kanal', ch), lbl('Läuft ab nach', exp)),
+    h('div', { class: 'blk two' }, lbl('Breite', la), lbl('Länge', lo)),
+    h('label', { class: 'row', style: 'display:flex;gap:8px;align-items:center;margin:8px 0' }, lock, h('span', {}, 'Sperren: nur diese Node darf den Wegpunkt ändern'))),
+  h('div', { class: 'foot' }, h('button', { class: 'btn', onclick: () => dlg.close() }, 'Abbrechen'), ok));
+  dlg.onclose = null;
+  dlg.showModal();
+  name.focus();
+}
 
 // ---- Karte: vergangene Traceroutes -----------------------------------------------------------------------------------
 // Alle Traceroutes im Zeitraum als Linien zwischen den Nodes (Farbe = SNR des Abschnitts, Dicke = wie oft benutzt).
@@ -2697,8 +3059,11 @@ const dirtyCount = (key) => Object.keys(S.cedits[key] || {}).length;
 const rangeText = (f) => (f.type === 'int' && f.min != null && !(f.min === 0 && f.max === 4294967295) && f.max < 4294967295 ? `Erlaubt: ${f.min} bis ${f.max}${f.unit ? ' ' + f.unit : ''}.` : '');
 // Übersichtlichere Gruppen als die Server-Gruppen (Node/Funk/Kanäle/Module)
 const SGROUPS = [
-  ['dev', 'Gerät & Benutzer'], ['radio', 'Funk (LoRa) & Kanäle'], ['pos', 'Position & Energie'], ['net', 'Netzwerk & Bluetooth'], ['sec', 'Sicherheit'], ['mod', 'Module'], ['ro', 'Weitere Daten (nur Ansicht)'], ['maint', 'Wartung & Verlauf'],
+  ['dev', 'Gerät & Benutzer'], ['radio', 'Funk (LoRa) & Kanäle'], ['pos', 'Position & Energie'], ['net', 'Netzwerk & Bluetooth'], ['sec', 'Sicherheit'], ['mod', 'Module'], ['ro', 'Weitere Daten (nur Ansicht)'],
+  ['app', 'Warnungen & Daten'], ['maint', 'Wartung & Verlauf'],
 ];
+// Seiten des Panels selbst (keine Abschnitte der Node)
+const APP_PAGES = { _alerts: ['app', 'Warnungen'], _retention: ['app', 'Aufbewahrung der Daten'], _cfgfile: ['maint', 'Konfiguration sichern'] };
 function sgroupOf(key, srvGroup) {
   if (key === 'owner' || key === 'config.device' || key === 'config.display') return 'dev';
   if (key === 'config.lora' || key.startsWith('channel.')) return 'radio';
@@ -2708,6 +3073,7 @@ function sgroupOf(key, srvGroup) {
   if (key.startsWith('module.')) return 'mod';
   if (key.startsWith('ro:')) return 'ro';
   if (key === '_audit' || key === '_maint') return 'maint';
+  if (APP_PAGES[key]) return APP_PAGES[key][0];
   return { Node: 'dev', Funk: 'radio', Kanäle: 'radio', Module: 'mod' }[srvGroup] || 'dev';
 }
 const restartOf = (key) => key.startsWith('config.') || key.startsWith('module.') || key === 'owner'; // gemessen: auch eine Namensänderung startet die Node neu
@@ -2724,17 +3090,19 @@ function drawSettings(page) {
     S.cpending ? h('span', { class: 'pill info' }, h('span', { class: 'spin', style: 'width:11px;height:11px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;display:inline-block;animation:spin .8s linear infinite' }), `Warte auf Bestätigung der Node (${S.cpending}) …`) : null,
     h('span', { class: 'grow' }),
     h('button', { class: 'btn small', onclick: reload }, icon('refresh', 'sm'), 'Neu von der Node laden'));
-  if (!cfg.loaded) {
-    fill(page, top, h('div', { class: 'card pad' }, h('p', { class: 'muted', style: 'margin:0' }, 'Das Panel hat die Einstellungen der Node noch nicht. Drücke „Neu von der Node laden“. Das dauert ein paar Sekunden.')),
+  if (!cfg.loaded && !APP_PAGES[S.csec]) {
+    fill(page, top, h('div', { class: 'card pad' }, h('p', { class: 'muted', style: 'margin:0' }, 'Das Panel hat die Einstellungen der Node noch nicht. Drücke „Neu von der Node laden“. Das dauert ein paar Sekunden.'),
+      h('div', { class: 'actions', style: 'margin-bottom:0' }, h('a', { class: 'btn small', href: '#/settings/_alerts' }, 'Warnungen'), h('a', { class: 'btn small', href: '#/settings/_retention' }, 'Aufbewahrung der Daten'))),
       cfg.readonly?.length ? h('div', { class: 'card pad', style: 'margin-top:14px' }, h('h3', {}, 'Zuletzt gespeicherter Stand (nur Ansicht)'), cfg.readonly.map((ro) => h('details', {}, h('summary', { style: 'cursor:pointer;padding:6px 0' }, ro.title), readonlyFor(ro)))) : null);
     return;
   }
-  const valid = (k) => secs.some((s) => s.key === k) || cfg.readonly.some((r) => 'ro:' + r.key === k) || k === '_audit' || k === '_maint';
+  const valid = (k) => secs.some((s) => s.key === k) || cfg.readonly.some((r) => 'ro:' + r.key === k) || k === '_audit' || k === '_maint' || !!APP_PAGES[k];
   if (!valid(S.csec)) S.csec = secs[0].key;
   // Einträge der Navigation
   const entries = [
     ...secs.map((s) => ({ key: s.key, title: secTitle(s), g: sgroupOf(s.key, s.group), sec: s })),
     ...cfg.readonly.map((r) => ({ key: 'ro:' + r.key, title: r.title, g: 'ro' })),
+    ...Object.entries(APP_PAGES).map(([key, [g, title]]) => ({ key, title, g })),
     { key: '_maint', title: 'Neustart, Neu laden, Export', g: 'maint' }, { key: '_audit', title: 'Änderungsprotokoll', g: 'maint' },
   ];
   const href = (k) => '#/settings/' + encodeURIComponent(k);
@@ -2762,6 +3130,9 @@ function drawSettings(page) {
     if (sec) body.append(...kidsOf(formFor(sec)));
     else if (S.csec === '_audit') body.append(h('div', { class: 'fhead' }, h('h2', {}, 'Änderungsprotokoll')), h('p', { class: 'muted' }, 'Jede Änderung über dieses Panel mit altem und neuem Wert. Schlüssel und Passwörter stehen hier nie.'), h('div', { class: 'card pad', id: 'audit' }, h('div', { class: 'skel' }, 'Lade …')));
     else if (S.csec === '_maint') body.append(...kidsOf(maintenance()));
+    else if (S.csec === '_alerts') body.append(...kidsOf(alertsPage()));
+    else if (S.csec === '_retention') body.append(...kidsOf(retentionPage()));
+    else if (S.csec === '_cfgfile') body.append(...kidsOf(cfgFilePage()));
     else { const ro = cfg.readonly.find((r) => 'ro:' + r.key === S.csec); if (ro) body.append(h('div', { class: 'fhead' }, h('h2', {}, ro.title), h('span', { class: 'pill mute' }, 'nur Ansicht')), h('p', { class: 'muted' }, 'Nur zur Ansicht. Schlüssel und Passwörter sind ausgeblendet.'), h('div', { class: 'card pad' }, readonlyFor(ro))); }
   }
   fill(page, top, h('div', { class: 'settings' }, snav, h('div', {}, mnav, body)));
@@ -2797,6 +3168,8 @@ function fillAudit(t) {
     if (a.action === 'channel-add') return (a.new || []).map((n) => `Platz ${n.index} „${n.name}“ (${n.schluessel})`).join('; ');
     if (a.action === 'channel-remove') return `„${a.old?.name || ''}“ entfernt`;
     if (a.action === 'channel-share') return `„${a.new?.name || ''}“: Link angezeigt`;
+    if (a.action === 'config-export') return a.new?.kanalschluessel ? 'Datei mit Kanalschlüsseln gesichert' : 'Datei ohne Schlüssel gesichert';
+    if (a.action === 'config-restore') return Object.keys(a.new || {}).slice(0, 8).map((k) => `${k}: ${a.old?.[k] ?? '–'} → ${a.new[k]}`).join('; ') + (Object.keys(a.new || {}).length > 8 ? ' …' : '');
     return a.action === 'reboot' ? 'Neustart ausgelöst' : '';
   };
   const stp = { sent: ['info', 'gesendet'], verified: ['ok', 'bestätigt'], mismatch: ['bad', 'Abweichung'], failed: ['bad', 'fehlgeschlagen'] };
@@ -2959,6 +3332,230 @@ function maintenance() {
         h('p', { class: 'muted', style: 'margin-top:8px' }, 'Alle Änderungen über das Panel mit altem und neuem Wert und dem Ergebnis der Kontrolle.'),
         h('div', { class: 'actions' }, h('a', { class: 'btn', href: '#/settings/_audit' }, 'Protokoll öffnen'))),
       exportCard(), backupCard())];
+}
+
+// ---- Warnungen (Regeln für ntfy/Push) ---------------------------------------------------------------------------------
+const SCOPE_OPTS = [['favorites', 'Favoriten'], ['selected', 'Ausgewählte Nodes'], ['all', 'Alle Nodes']];
+function alertsPage() {
+  const box = h('div', { id: 'alertsbox' }, h('div', { class: 'skel' }, 'Lade …'));
+  Promise.all([api('GET', '/api/alerts'), S.nodes ? null : loadNodes()]).then(([a]) => { S.alerts = a; drawAlerts(); })
+    .catch((e) => fill(box, h('div', { class: 'card pad' }, h('p', { class: 'muted' }, e.message))));
+  return [h('div', { class: 'fhead' }, h('h2', {}, 'Warnungen')),
+    h('p', { class: 'muted' }, 'Mesh Control prüft alle paar Minuten die Daten der verbundenen Node und meldet Auffälliges über die Benachrichtigungen (ntfy oder Push im Browser). Eine Warnung kommt einmal, wenn es passiert, und erst nach der eingestellten Zeit wieder, solange es anhält.'),
+    box];
+}
+function pickNodesDialog(title, sel, withSelf) {
+  return new Promise((resolve) => {
+    const dlg = $('#dlg');
+    const chosen = new Set(sel);
+    const q = h('input', { type: 'search', placeholder: 'Node suchen', 'aria-label': 'Node suchen' });
+    const list = h('div', { class: 'pickl' });
+    const count = h('span', { class: 'small muted' });
+    const draw = () => {
+      const tq = q.value.trim().toLowerCase();
+      const nodes = (S.nodes?.nodes || []).filter((n) => (withSelf || !n.self) && (!tq || `${nodeName(n)} ${n.short_name} ${n.node_id}`.toLowerCase().includes(tq)))
+        .sort((a, b) => (chosen.has(b.num) ? 1 : 0) - (chosen.has(a.num) ? 1 : 0));
+      fill(list, nodes.slice(0, 150).map((n) => {
+        const cb = h('input', { type: 'checkbox', checked: chosen.has(n.num), onchange: (e) => { if (e.target.checked) chosen.add(n.num); else chosen.delete(n.num); count.textContent = `${chosen.size} ausgewählt`; } });
+        return h('label', { style: 'display:flex;gap:10px;align-items:center;padding:6px 4px;cursor:pointer' }, cb, avatar(n.num, n.short_name),
+          h('span', {}, h('b', { translate: 'no' }, nodeName(n)), h('span', { class: 'muted small' }, ` ${n.self ? 'diese Node' : ago(n.last_heard)}`)));
+      }));
+      count.textContent = `${chosen.size} ausgewählt`;
+    };
+    q.addEventListener('input', draw);
+    const done = (v) => { dlg.close(); resolve(v); };
+    fill(dlg, h('div', { class: 'in' }, h('h2', {}, title), q, list), h('div', { class: 'foot' }, count, h('span', { class: 'grow' }),
+      h('button', { class: 'btn', onclick: () => done(null) }, 'Abbrechen'), h('button', { class: 'btn primary', onclick: () => done([...chosen]) }, 'Übernehmen')));
+    dlg.onclose = () => { if (!dlg.open) resolve(null); };
+    draw();
+    dlg.showModal();
+    q.focus();
+  });
+}
+function drawAlerts() {
+  const box = $('#alertsbox');
+  const a = S.alerts;
+  if (!box || !a) return;
+  const R = JSON.parse(JSON.stringify(a.rules));
+  const numIn = (v, attrs = {}) => h('input', { type: 'number', value: v, style: 'width:90px', ...attrs });
+  const sw = (obj) => { const c = h('input', { type: 'checkbox', role: 'switch', checked: obj.enabled }); c.addEventListener('change', () => { obj.enabled = c.checked; }); return h('span', { class: 'switch' }, c); };
+  const scopeRow = (obj, withSelf) => {
+    const btn = h('button', { class: 'btn small', type: 'button', style: obj.scope === 'selected' ? null : 'display:none' }, `${obj.nodes.length} Nodes auswählen`);
+    btn.addEventListener('click', async () => { const r = await pickNodesDialog('Nodes auswählen', obj.nodes, withSelf); if (r) { obj.nodes = r; btn.textContent = t(`${r.length} Nodes auswählen`); } });
+    const sel = h('select', { 'aria-label': 'Für welche Nodes' }, SCOPE_OPTS.map(([v, tx]) => h('option', { value: v, selected: obj.scope === v }, tx)));
+    sel.addEventListener('change', () => { obj.scope = sel.value; btn.style.display = sel.value === 'selected' ? '' : 'none'; });
+    return h('div', { class: 'bkrow' }, h('label', {}, h('span', { class: 'small muted' }, 'Für'), sel), btn);
+  };
+  const bind = (el, obj, key, num = true) => { el.addEventListener('input', () => { obj[key] = num ? Number(String(el.value).replace(',', '.')) : el.value; }); return el; };
+  const card = (obj, title, text, ...body) => h('section', { class: 'card pad', style: 'margin-bottom:12px' },
+    h('div', { style: 'display:flex;gap:10px;align-items:center' }, sw(obj), h('h3', { style: 'margin:0' }, title)), h('p', { class: 'muted small', style: 'margin:6px 0' }, text), ...body);
+  const fld = (label, el, unit) => h('label', {}, h('span', { class: 'small muted' }, label), h('span', { style: 'display:flex;gap:6px;align-items:center' }, el, unit ? h('span', { class: 'small muted' }, unit) : null));
+  const back = h('input', { type: 'checkbox', checked: R.offline.back });
+  back.addEventListener('change', () => { R.offline.back = back.checked; });
+  const mq = h('input', { type: 'checkbox', checked: R.newNode.mqtt });
+  mq.addEventListener('change', () => { R.newNode.mqtt = mq.checked; });
+  const rep = bind(numIn(R.repeatHours, { min: 0, max: 168 }), R, 'repeatHours');
+  const save = async () => {
+    try { S.alerts = await api('POST', '/api/alerts', R); toast('Gespeichert.'); drawAlerts(); } catch (e) { toastErr(e); }
+  };
+  const checkNow = async () => {
+    try {
+      await api('POST', '/api/alerts', R);
+      const r = await api('POST', '/api/alerts/check', {});
+      S.alerts = r;
+      toast(r.fired.length ? `${r.fired.length} Warnung(en) gesendet.` : 'Geprüft: keine neue Warnung.', r.fired.length ? 'warn' : false);
+      drawAlerts();
+    } catch (e) { toastErr(e); }
+  };
+  const RULE = { offline: 'Nicht gehört', back: 'Wieder da', battery: 'Akku', voltage: 'Spannung', newNode: 'Neue Node', airtime: 'Auslastung' };
+  fill(box,
+    h('div', { class: 'warnbox', style: 'margin-bottom:12px' }, 'Warnungen kommen nur an, wenn unter ', h('a', { href: '#/connect' }, 'Verbindung › Benachrichtigungen'), ' ntfy oder Push eingerichtet ist.'),
+    card(R.offline, 'Node nicht mehr gehört', 'Zum Beispiel wenn ein Repeater oder eine Solar-Node ausfällt.',
+      h('div', { class: 'bkrow' }, fld('Nicht gehört seit', bind(numIn(R.offline.hours, { min: 0.5, max: 720, step: 0.5 }), R.offline, 'hours'), 'Std.')),
+      scopeRow(R.offline, false),
+      h('label', { style: 'display:flex;gap:8px;align-items:center;margin-top:6px' }, back, h('span', {}, 'Auch melden, wenn sie wieder da ist')),
+      h('p', { class: 'small muted' }, 'Bei „Alle Nodes“ zählen nur Nodes, die in der letzten Woche noch zu hören waren.')),
+    card(R.battery, 'Akku schwach', 'Aus den Gerätedaten, die die Nodes senden (Nodes am Netzteil zählen nicht).',
+      h('div', { class: 'bkrow' }, fld('Akku unter', bind(numIn(R.battery.percent, { min: 1, max: 99 }), R.battery, 'percent'), '%')), scopeRow(R.battery, true)),
+    card(R.voltage, 'Spannung sinkt über Tage', 'Die höchste Spannung jedes Tages wird jeden Tag kleiner: ein Hinweis, dass die Solarladung nicht reicht.',
+      h('div', { class: 'bkrow' }, fld('Sinkt seit', bind(numIn(R.voltage.days, { min: 2, max: 14 }), R.voltage, 'days'), 'Tagen')), scopeRow(R.voltage, true)),
+    card(R.newNode, 'Neue Node', 'Eine Node, die die eigene Node zum ersten Mal hört.',
+      h('label', { style: 'display:flex;gap:8px;align-items:center' }, mq, h('span', {}, 'Auch Nodes, die nur über MQTT kommen'))),
+    card(R.airtime, 'Hohe Auslastung der eigenen Node', 'Meldet, bevor die Sendezeit-Grenze (10 % in EU 868) das Senden stoppt.',
+      h('div', { class: 'bkrow' }, fld('Sendezeit ab', bind(numIn(R.airtime.airUtil, { min: 0.5, max: 100, step: 0.5 }), R.airtime, 'airUtil'), '%'),
+        fld('Kanalauslastung ab', bind(numIn(R.airtime.chUtil, { min: 1, max: 100 }), R.airtime, 'chUtil'), '%'))),
+    h('section', { class: 'card pad', style: 'margin-bottom:12px' },
+      h('div', { class: 'bkrow' }, fld('Wiederholen frühestens nach', rep, 'Std.')),
+      h('p', { class: 'small muted' }, '0 = eine Warnung nur einmal, bis sich der Zustand wieder normalisiert hat.'),
+      h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: save }, 'Speichern'), h('button', { class: 'btn', onclick: checkNow }, 'Speichern und jetzt prüfen'),
+        h('span', { class: 'small muted' }, a.lastCheck ? `Zuletzt geprüft ${ago(a.lastCheck)}` : ''))),
+    h('section', { class: 'card pad' }, h('h3', {}, icon('history', 'sm'), 'Letzte Warnungen'),
+      a.log.length ? h('ul', { class: 'plain' }, a.log.map((l) => h('li', { style: 'display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px' },
+        h('div', {}, h('b', {}, l.title), ' ', h('span', { translate: 'no' }, l.text), h('div', { class: 'small faint' }, dateTime(l.time))),
+        h('span', { class: 'pill mute' }, RULE[l.rule] || l.rule)))) : h('p', { class: 'muted', style: 'margin:0' }, 'Noch keine Warnungen.')));
+}
+
+// ---- Aufbewahrung der Daten (alle Nodes) ------------------------------------------------------------------------------
+const RET_KINDS = [['messages', 'Nachrichten', 'Text- und Direktnachrichten, auch die aus dem Panel gesendeten.'],
+  ['packets', 'Andere Pakete', 'Alle übrigen empfangenen Pakete (Rohdaten), Sendeaufträge und Ereignisse.'],
+  ['telemetry', 'Messwerte', 'Telemetrie (Akku, Umwelt, Statistik) und Nachbar-Infos.'],
+  ['positions', 'Positionen und Traceroutes', 'Positionsverlauf (Spuren, Abdeckung) und vergangene Traceroutes.']];
+const RET_OPTS = [[0, 'Unbegrenzt'], [7, '7 Tage'], [30, '30 Tage'], [90, '90 Tage'], [120, '120 Tage'], [180, '180 Tage'], [365, '1 Jahr'], [730, '2 Jahre'], [1825, '5 Jahre']];
+function retentionPage() {
+  const box = h('div', { id: 'retbox' }, h('div', { class: 'skel' }, 'Lade …'));
+  api('GET', '/api/retention').then((r) => { S.ret = r; drawRetention(); }).catch((e) => fill(box, h('div', { class: 'card pad' }, h('p', { class: 'muted' }, e.message))));
+  return [h('div', { class: 'fhead' }, h('h2', {}, 'Aufbewahrung der Daten')),
+    h('p', { class: 'muted' }, 'Mesh Control speichert alles, was die Node hört. Ohne Grenze wächst die Datenbank immer weiter. Hier legst du fest, wie lange welche Daten bleiben. Das gilt für alle gespeicherten Nodes und läuft einmal pro Stunde.'),
+    box];
+}
+function drawRetention() {
+  const box = $('#retbox');
+  const r = S.ret;
+  if (!box || !r) return;
+  const sels = {};
+  const rows = RET_KINDS.map(([k, title, hint]) => {
+    const cur = r.settings[k];
+    const opts = RET_OPTS.some(([v]) => v === cur) ? RET_OPTS : [...RET_OPTS, [cur, `${cur} Tage`]].sort((a, b) => (a[0] || 1e9) - (b[0] || 1e9));
+    sels[k] = h('select', { 'aria-label': title }, opts.map(([v, tx]) => h('option', { value: v, selected: v === cur }, tx)));
+    return h('div', { class: 'field', style: 'display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line-2)' },
+      h('div', {}, h('b', {}, title), h('div', { class: 'small muted' }, hint)), sels[k]);
+  });
+  const save = async () => {
+    const body = Object.fromEntries(Object.entries(sels).map(([k, s]) => [k, Number(s.value)]));
+    const shorter = RET_KINDS.filter(([k]) => body[k] && (!r.settings[k] || body[k] < r.settings[k]));
+    if (shorter.length && !await confirmDialog({ title: 'Kürzere Aufbewahrung speichern?', intro: 'Beim nächsten Aufräumen (spätestens in einer Stunde) werden ältere Daten endgültig gelöscht. Ein Datenbank-Backup vorher ist eine gute Idee.',
+      rows: shorter.map(([k, title]) => [title, RET_OPTS.find(([v]) => v === r.settings[k])?.[1] || `${r.settings[k]} Tage`, RET_OPTS.find(([v]) => v === body[k])?.[1] || `${body[k]} Tage`]), needCheck: true, checkText: 'Ich weiß, dass ältere Daten gelöscht werden.', okText: 'Speichern', danger: true })) return;
+    try { S.ret = await api('POST', '/api/retention', body); toast('Gespeichert.'); drawRetention(); } catch (e) { toastErr(e); }
+  };
+  const run = h('button', { class: 'btn', disabled: r.running, onclick: async () => {
+    run.disabled = true; run.textContent = t('Räume auf …');
+    try { S.ret = await api('POST', '/api/retention/run', {}); toast(S.ret.lastRun?.total ? `${S.ret.lastRun.total} alte Einträge gelöscht.` : 'Nichts zu löschen.'); } catch (e) { toastErr(e); }
+    drawRetention();
+  } }, 'Jetzt aufräumen');
+  const lr = r.lastRun;
+  fill(box,
+    h('section', { class: 'card pad', style: 'margin-bottom:12px' }, rows,
+      h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: save }, 'Speichern'), run),
+      lr ? h('p', { class: 'small muted' }, `Zuletzt aufgeräumt ${ago(lr.time)}: ${lr.total} Einträge gelöscht (${fmtN(lr.secs, 1)} s).`) : null,
+      r.lastError ? h('div', { class: 'warnbox' }, `Letztes Aufräumen fehlgeschlagen: ${r.lastError.message}`) : null,
+      h('p', { class: 'small muted' }, 'Node-Liste, Einstellungen, Kanäle, Änderungsprotokoll und Wegpunkte bleiben immer. Zustandsmessungen der Verbindung werden wie bisher nach 180 Tagen gelöscht.')),
+    h('section', { class: 'card pad' }, h('h3', {}, 'Größe der Datenbank'),
+      h('dl', { class: 'kv' }, h('dt', {}, 'Insgesamt'), h('dd', {}, fmtBytes(r.sizes.total)),
+        r.sizes.nodes.map((n) => [h('dt', {}, h('span', { translate: 'no' }, n.name || nodeIdOf(n.num))), h('dd', {}, `${fmtBytes(n.bytes)}${n.num === S.sessionNum ? ' · verbunden' : ''}`)])),
+      h('p', { class: 'small muted' }, 'Gelöschter Platz wird von der Datenbank wiederverwendet; die Datei auf der Festplatte schrumpft dadurch nicht sofort.')));
+}
+
+// ---- Konfiguration der Node als Datei sichern, vergleichen und wiederherstellen ----------------------------------------
+function cfgFilePage() {
+  const keys = h('input', { type: 'checkbox' });
+  const res = h('div', { id: 'cfgdiff' });
+  const file = h('input', { type: 'file', accept: '.json,application/json', 'aria-label': 'Konfigurationsdatei wählen' });
+  file.addEventListener('change', async () => {
+    const f = file.files?.[0];
+    if (!f) return;
+    if (f.size > 500 * 1024) { toast('Die Datei ist zu groß für eine Konfigurationsdatei.', true); return; }
+    try {
+      const text = await f.text();
+      S.cfgfile = { text, name: f.name };
+      S.cfgdiff = await api('POST', '/api/panel/config-restore', { file: text });
+      drawCfgDiff();
+    } catch (e) { S.cfgdiff = null; fill(res, h('div', { class: 'warnbox' }, e.message)); }
+  });
+  const dl = () => { const a = h('a', { href: `/api/panel/config-export${keys.checked ? '?keys=1' : ''}`, download: '' }); document.body.append(a); a.click(); a.remove(); };
+  return [h('div', { class: 'fhead' }, h('h2', {}, 'Konfiguration sichern')),
+    h('div', { class: 'cols2' },
+      h('section', { class: 'card pad' }, h('h3', {}, icon('history', 'sm'), 'Als Datei sichern'),
+        h('p', { class: 'muted', style: 'margin-top:8px' }, 'Speichert alle Einstellungen der Node (Name, Gerät, Funk, Kanäle, Module) als JSON-Datei. WLAN-Zugang, private Schlüssel, Admin-Schlüssel und Passwörter kommen nie in die Datei.'),
+        h('label', { style: 'display:flex;gap:8px;align-items:flex-start;margin:8px 0' }, keys, h('span', {}, 'Kanalschlüssel mitspeichern (nötig, um Kanäle vollständig wiederherzustellen; wer die Datei hat, kann die Kanäle mitlesen)')),
+        h('div', { class: 'actions' }, h('button', { class: 'btn primary', disabled: !S.cfg?.loaded, onclick: dl }, 'Datei herunterladen'))),
+      h('section', { class: 'card pad' }, h('h3', {}, icon('refresh', 'sm'), 'Vergleichen und wiederherstellen'),
+        h('p', { class: 'muted', style: 'margin-top:8px' }, 'Wähle eine gesicherte Datei. Das Panel zeigt, was sich gegenüber der Node unterscheidet. Erst danach entscheidest du, welche Abschnitte übernommen werden. WLAN/Netzwerk und Sicherheit werden nie aus einer Datei übernommen.'),
+        h('div', { style: 'margin:10px 0' }, file))),
+    res];
+}
+function drawCfgDiff() {
+  const el = $('#cfgdiff');
+  const d = S.cfgdiff;
+  if (!el || !d) return;
+  const chosen = new Set(d.sections.filter((s) => !s.noRestore && s.changes.length && s.tier < 3).map((s) => s.key));
+  const tierOf = (n) => (n >= 3 ? h('span', { class: 'tag3' }, 'gefährlich') : n === 2 ? h('span', { class: 'tag2' }, 'kritisch') : null);
+  const apply = h('button', { class: 'btn primary' }, 'Ausgewählte Abschnitte übernehmen');
+  const upd = () => { apply.disabled = !chosen.size || !canSendNow(); };
+  apply.addEventListener('click', async () => {
+    const pick = d.sections.filter((s) => chosen.has(s.key));
+    const tier = Math.max(...pick.map((s) => s.tier));
+    const restart = pick.some((s) => !s.key.startsWith('channel.'));
+    const ok = await confirmDialog({ title: 'Konfiguration wiederherstellen?', intro: `${pick.length} ${pick.length === 1 ? 'Abschnitt wird' : 'Abschnitte werden'} an die Node gesendet.${restart ? ' Die Node startet danach einmal neu.' : ''}`,
+      rows: pick.flatMap((s) => s.changes.slice(0, 6).map((c) => [`${secTitle(s)} · ${c.label}`, String(c.old ?? ''), String(c.new ?? '')])).slice(0, 40),
+      warn: tier >= 3 ? 'Darunter sind gefährliche Änderungen (z. B. ein Kanal wird entfernt). Prüfe die Liste genau.' : 'Kanäle mit anderem Namen oder Schlüssel trennen die Node von Nodes, die noch die alten Werte nutzen.',
+      needCheck: tier < 3, typeWord: tier >= 3 ? 'ÜBERNEHMEN' : null, okText: 'Übernehmen', danger: tier >= 3 });
+    if (!ok) return;
+    try {
+      const r = await api('POST', '/api/panel/config-restore', { file: S.cfgfile.text, sections: [...chosen], apply: true, confirm: tier >= 3 ? 'danger' : true });
+      S.cpending = 'Wiederherstellen';
+      toast(r.restart ? 'Gesendet. Die Node startet neu, danach kontrolliert das Panel die Werte.' : 'Gesendet. Das Panel kontrolliert gleich die Werte.');
+      S.cfgdiff = null; S.cfgfile = null;
+      drawSettings();
+    } catch (e) { toastErr(e); }
+  });
+  const info = d.node ? `${d.node.longName || d.node.id || '?'} (${d.node.id || '?'})${d.node.firmware ? `, Firmware ${d.node.firmware}` : ''}` : '–';
+  fill(el, h('section', { class: 'card pad', style: 'margin-top:14px' },
+    h('h3', {}, 'Unterschiede zur Node'),
+    h('dl', { class: 'kv' }, h('dt', {}, 'Datei von'), h('dd', {}, h('span', { translate: 'no' }, info)), h('dt', {}, 'Gesichert'), h('dd', {}, d.exported ? dateTime(d.exported) : '–'),
+      h('dt', {}, 'Kanalschlüssel'), h('dd', {}, d.channelKeys ? 'in der Datei enthalten' : 'nicht enthalten')),
+    !d.sameNode ? h('div', { class: 'warnbox' }, 'Die Datei stammt von einer anderen Node. Name und Kanäle zu übernehmen macht diese Node zu einer Kopie: prüfe vor allem den Abschnitt „Name“.') : null,
+    !d.sections.length ? h('p', { class: 'muted' }, 'Keine Unterschiede: Die Node hat dieselben Einstellungen wie die Datei.')
+      : d.sections.map((s) => {
+        const cb = h('input', { type: 'checkbox', checked: chosen.has(s.key), disabled: s.noRestore || !s.changes.length, 'aria-label': secTitle(s) });
+        cb.addEventListener('change', () => { if (cb.checked) chosen.add(s.key); else chosen.delete(s.key); upd(); });
+        return h('details', { open: s.changes.length <= 6, style: 'border-top:1px solid var(--line-2);padding:8px 0' },
+          h('summary', { style: 'cursor:pointer;display:flex;gap:8px;align-items:center' }, cb, h('b', { translate: 'no' }, secTitle(s)), tierOf(s.tier),
+            h('span', { class: 'small muted' }, s.noRestore ? 'wird nicht übernommen (WLAN/Sicherheit)' : `${s.changes.length} ${s.changes.length === 1 ? 'Änderung' : 'Änderungen'}`)),
+          s.changes.length ? h('table', { class: 'cmp', style: 'margin-top:6px' }, s.changes.map((c) => h('tr', {}, h('td', {}, c.label), h('td', { class: 'from', translate: 'no' }, String(c.old ?? '')), h('td', { translate: 'no' }, h('b', {}, String(c.new ?? '')))))) : null,
+          s.skipped.length ? h('ul', { class: 'small muted', style: 'margin:6px 0 0' }, s.skipped.map((x) => h('li', {}, `${x.label}: übersprungen (${x.why})`))) : null);
+      }),
+    d.sections.length ? h('div', { class: 'actions' }, apply, h('span', { class: 'small muted' }, 'Gefährliche Abschnitte sind nicht vorausgewählt.')) : null));
+  upd();
 }
 
 // ---- Volltextsuche über alle Nachrichten ----------------------------------------------------------------------------
@@ -3188,6 +3785,7 @@ function connectLive() {
   });
   es.addEventListener('sent', (e) => {
     const d = JSON.parse(e.data);
+    pendStatus(d);
     if (S.tab === 'chat' && d.conv === S.conv) {
       const m = S.msgs.find((x) => x.packetId === d.packetId);
       if (m) { m.status = d.status; m.detail = d.detail; const old = document.querySelector(`[data-key="${CSS.escape(m.key)}"]`); if (old) { const nb = bubble(m); old.replaceWith(nb); } }
@@ -3219,6 +3817,7 @@ function connectLive() {
     if (answered(num, REQ2KIND[d.kind] || d.kind)) refreshPendViews(num);
     if (S.tab === 'node' && S.full?.num === num) refreshFullSoon(num);
   });
+  es.addEventListener('waypoint', () => { if (S.tab === 'map' && S.map.mode === 'wp') { clearTimeout(mapTimer); mapTimer = setTimeout(() => loadWpData(false).catch(() => {}), 1000); } });
   es.addEventListener('status', () => { clearTimeout(stateTimer); stateTimer = setTimeout(() => { loadState().then(() => { if (S.tab === 'status') drawStatus(); }).catch(() => {}); }, 800); });
   es.addEventListener('config', async (e) => {
     const d = JSON.parse(e.data);

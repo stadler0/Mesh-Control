@@ -155,7 +155,10 @@ function createPanel({ pool, core, log, scrub, mesh }) {
     const st = ['queued', 'acked', 'failed', 'unknown'].includes(status) ? status : 'unknown';
     const r = await pool.query(
       `UPDATE panel_out SET status = CASE WHEN status = 'acked' THEN status WHEN status = 'failed' AND $2 <> 'acked' THEN status ELSE $2 END,
-              detail = CASE WHEN status = 'acked' THEN detail ELSE $3 END, status_time = now()
+              -- Nach der bloßen Routing-Quittung (acked ohne Vermerk) darf noch etwas nachkommen: die echte Antwort ("beantwortet")
+              -- oder die ausdrückliche Absage der Firmware (NO_RESPONSE); ein vorhandener Vermerk bleibt
+              detail = CASE WHEN status = 'acked' AND detail IS NULL AND $3::text IS NOT NULL AND ($2::text = 'acked' OR $3::text = 'NO_RESPONSE') THEN $3::text
+                            WHEN status = 'acked' THEN detail ELSE $3::text END, status_time = now()
        WHERE packet_id = $1 RETURNING id, to_num, channel, kind, status, detail`, [packetId, st, detail ? String(detail).slice(0, 200) : null]);
     if (r.rows[0]) emit('sent', { id: r.rows[0].id, packetId, conv: convOf(r.rows[0].to_num, r.rows[0].channel), status: r.rows[0].status, detail: r.rows[0].detail });
     const hook = statusHooks.get(packetId);
@@ -300,6 +303,7 @@ function createPanel({ pool, core, log, scrub, mesh }) {
         c.kind = 'dm'; c.num = num; c.title = nameOf(num); c.short = shortOf(num);
         const n = core.nodes.get(num);
         c.lastHeard = n?.lastHeard || null;
+        c.unmessagable = !!n?.unmessagable;
       } else if (!map.get(c.key).kind) { c.kind = 'channel'; c.title = core.channelName(Number(c.key.slice(3))); }
       out.push(c);
     }
@@ -319,34 +323,112 @@ function createPanel({ pool, core, log, scrub, mesh }) {
     if (Number.isNaN(ts.getTime())) throw httpErr(400, 'Ungültiger Zeitpunkt');
     const cmp = newer ? '>' : '<', ord = newer ? 'ASC' : 'DESC';
     let inc, out;
+    const IN_COLS = "id, from_num, to_num, channel, packet_id, rx_time AS time, payload->>'text' AS text, snr, rssi, hops, via_mqtt, is_local, reply_id, emoji";
+    const OUT_COLS = 'id, time, text, packet_id, status, detail, reply_id, emoji';
     if (m[1] === 'ch') {
-      inc = await pool.query(`SELECT id, from_num, to_num, channel, packet_id, rx_time AS time, payload->>'text' AS text, snr, rssi, hops, via_mqtt, is_local
+      inc = await pool.query(`SELECT ${IN_COLS}
         FROM packets WHERE port = 'TEXT_MESSAGE_APP' AND NOT replay AND to_num = $1 AND channel = $2 AND rx_time ${cmp} $3 ORDER BY rx_time ${ord} LIMIT $4`, [BROADCAST, id, ts, lim]);
-      out = await pool.query(`SELECT id, time, text, packet_id, status, detail FROM panel_out WHERE kind = 'text' AND to_num = $1 AND channel = $2 AND time ${cmp} $3 ORDER BY time ${ord} LIMIT $4`,
+      out = await pool.query(`SELECT ${OUT_COLS} FROM panel_out WHERE kind = 'text' AND to_num = $1 AND channel = $2 AND time ${cmp} $3 ORDER BY time ${ord} LIMIT $4`,
         [BROADCAST, id, ts, lim]);
     } else {
-      inc = await pool.query(`SELECT id, from_num, to_num, channel, packet_id, rx_time AS time, payload->>'text' AS text, snr, rssi, hops, via_mqtt, is_local
+      inc = await pool.query(`SELECT ${IN_COLS}
         FROM packets WHERE port = 'TEXT_MESSAGE_APP' AND NOT replay AND ((from_num = $1 AND to_num = $2) OR (is_local AND to_num = $1)) AND rx_time ${cmp} $3
         ORDER BY rx_time ${ord} LIMIT $4`, [id, me, ts, lim]);
-      out = await pool.query(`SELECT id, time, text, packet_id, status, detail FROM panel_out WHERE kind = 'text' AND to_num = $1 AND time ${cmp} $2 ORDER BY time ${ord} LIMIT $3`,
+      out = await pool.query(`SELECT ${OUT_COLS} FROM panel_out WHERE kind = 'text' AND to_num = $1 AND time ${cmp} $2 ORDER BY time ${ord} LIMIT $3`,
         [id, ts, lim]);
     }
 
     const mine = new Set(out.rows.map((r) => Number(r.packet_id)).filter(Boolean));
-    const list = [];
+    let list = [];
     for (const r of inc.rows) {
       if (r.is_local && mine.has(Number(r.packet_id))) continue; // Echo einer Sendung, die wir schon kennen
       list.push({
         key: `p${r.id}`, dir: r.is_local ? 'out' : 'in', source: r.is_local ? 'other' : 'radio', time: r.time, from: Number(r.from_num),
         fromName: nameOf(r.from_num), fromShort: shortOf(r.from_num), text: r.text || '', snr: r.snr, rssi: r.rssi, hops: r.hops, mqtt: r.via_mqtt,
+        packetId: Number(r.packet_id), replyId: Number(r.reply_id) || null, emoji: !!r.emoji,
       });
     }
-    for (const r of out.rows) list.push({ key: `o${r.id}`, dir: 'out', source: 'panel', time: r.time, text: r.text, status: r.status, detail: r.detail, packetId: Number(r.packet_id) });
+    for (const r of out.rows) list.push({ key: `o${r.id}`, dir: 'out', source: 'panel', time: r.time, text: r.text, status: r.status, detail: r.detail, packetId: Number(r.packet_id), replyId: Number(r.reply_id) || null, emoji: !!r.emoji });
     list.sort((a, b) => new Date(a.time) - new Date(b.time));
     const full = inc.rows.length >= lim || out.rows.length >= lim;
-    if (newer) return { conv, messages: list.slice(0, lim), hasNewer: list.length > lim || full };
-    const cut = list.length > lim ? list.length - lim : 0;
-    return { conv, messages: list.slice(cut), hasMore: cut > 0 || full };
+    let hasMore = false, hasNewer = false;
+    if (newer) { hasNewer = list.length > lim || full; list = list.slice(0, lim); } else { const cut = list.length > lim ? list.length - lim : 0; hasMore = cut > 0 || full; list = list.slice(cut); }
+    await withReactions(list, me);
+    return newer ? { conv, messages: list, hasNewer } : { conv, messages: list, hasMore };
+  }
+
+  // Reaktionen (Emoji mit Bezug auf ein Paket) an die Nachricht hängen, auf die sie sich beziehen, und Antworten mit dem zitierten Text versehen.
+  // Reaktionen auf Nachrichten außerhalb des geladenen Ausschnitts bleiben als eigene (kleine) Nachricht stehen.
+  async function withReactions(list, me) {
+    const byPid = new Map();
+    for (const x of list) if (x.packetId && !x.emoji) byPid.set(x.packetId, x);
+    const pids = [...byPid.keys()];
+    if (pids.length) {
+      const [ri, ro] = await Promise.all([
+        pool.query(`SELECT id, from_num, packet_id, reply_id, payload->>'text' AS text, rx_time AS time, is_local FROM packets
+                    WHERE port = 'TEXT_MESSAGE_APP' AND NOT replay AND emoji AND reply_id = ANY($1::bigint[])`, [pids]),
+        pool.query("SELECT id, packet_id, reply_id, text, time, status FROM panel_out WHERE kind = 'text' AND emoji AND reply_id = ANY($1::bigint[])", [pids]),
+      ]);
+      const ourPids = new Set(ro.rows.map((r) => Number(r.packet_id)));
+      const add = (target, r) => { (target.reactions ||= []).push(r); };
+      for (const r of ri.rows) {
+        if (r.is_local && ourPids.has(Number(r.packet_id))) continue;
+        const t = byPid.get(Number(r.reply_id));
+        if (t) add(t, { emoji: r.text || '', from: Number(r.from_num), fromName: nameOf(r.from_num), mine: !!r.is_local || Number(r.from_num) === me, time: r.time, key: `p${r.id}` });
+      }
+      for (const r of ro.rows) {
+        const t = byPid.get(Number(r.reply_id));
+        if (t) add(t, { emoji: r.text || '', from: me, fromName: me ? nameOf(me) : '', mine: true, time: r.time, status: r.status, key: `o${r.id}` });
+      }
+    }
+    // Reaktionen, deren Ziel im Ausschnitt steht, nicht zusätzlich als eigene Nachricht zeigen
+    for (let i = list.length - 1; i >= 0; i--) if (list[i].emoji && list[i].replyId && byPid.has(list[i].replyId)) list.splice(i, 1);
+    // Antworten: zitierte Nachricht (aus dem Ausschnitt oder aus der Datenbank)
+    const need = [...new Set(list.filter((x) => x.replyId && !x.emoji && !byPid.has(x.replyId)).map((x) => x.replyId))];
+    const extra = new Map();
+    if (need.length) {
+      const [a, b] = await Promise.all([
+        pool.query("SELECT DISTINCT ON (packet_id) packet_id, from_num, payload->>'text' AS text, is_local FROM packets WHERE port = 'TEXT_MESSAGE_APP' AND packet_id = ANY($1::bigint[]) ORDER BY packet_id, rx_time", [need]),
+        pool.query("SELECT packet_id, text FROM panel_out WHERE kind = 'text' AND packet_id = ANY($1::bigint[])", [need]),
+      ]);
+      for (const r of a.rows) extra.set(Number(r.packet_id), { text: r.text || '', fromName: nameOf(r.from_num), mine: !!r.is_local || Number(r.from_num) === me });
+      for (const r of b.rows) extra.set(Number(r.packet_id), { text: r.text || '', fromName: me ? nameOf(me) : '', mine: true });
+    }
+    for (const x of list) {
+      if (!x.replyId || x.emoji) continue;
+      const t = byPid.get(x.replyId);
+      x.reply = t ? { text: t.text, fromName: t.dir === 'out' ? (me ? nameOf(me) : '') : t.fromName, mine: t.dir === 'out', key: t.key } : extra.get(x.replyId) || { text: null };
+    }
+  }
+
+  // Details zu einer Nachricht (Info-Knopf im Chat): genaue Zeiten, Weg (Hops, letzter Weiterleiter), Signal, Paket-ID
+  async function messageInfo(key) {
+    const m = /^([po])(\d+)$/.exec(key || '');
+    if (!m) throw httpErr(400, 'Unbekannte Nachricht');
+    if (m[1] === 'o') {
+      const r = (await pool.query('SELECT id, time, kind, to_num, channel, packet_id, hop_limit, status, detail, status_time FROM panel_out WHERE id = $1', [Number(m[2])])).rows[0];
+      if (!r) throw httpErr(404, 'Nachricht nicht gefunden');
+      return { key, dir: 'out', source: 'panel', packetId: Number(r.packet_id) || null, sentAt: r.time, statusTime: r.status_time, status: r.status, detail: r.detail,
+        hopLimit: r.hop_limit, channel: r.channel, to: Number(r.to_num), toName: Number(r.to_num) === BROADCAST ? null : nameOf(Number(r.to_num)) };
+    }
+    const r = (await pool.query(`SELECT id, from_num, to_num, channel, packet_id, rx_time, rx_ms, ingested_at, snr, rssi, hops, hop_start, hop_limit, relay_byte, relay_num, relay_guess,
+                                        via_mqtt, is_local, pki, want_ack, transport FROM packets WHERE id = $1`, [Number(m[2])])).rows[0];
+    if (!r) throw httpErr(404, 'Nachricht nicht gefunden');
+    const relayByte = r.relay_byte == null ? null : Number(r.relay_byte);
+    // Weiterleiter mit dem heutigen Wissen bestimmen (Nodes, deren Nummer auf dieses Byte endet; ein direkter Nachbar macht es eindeutig).
+    // Beim Speichern war das Bild oft noch unvollständiger; der gespeicherte Wert dient nur als Rückfall.
+    let relay = null;
+    if (relayByte && Number(r.hops) > 0 && !r.via_mqtt) {
+      const pk = core.relayPick(relayByte, Number(r.from_num));
+      if (pk.node) relay = { num: pk.node.num, name: nameOf(pk.node.num), guess: pk.guess, candidates: pk.count };
+    }
+    if (!relay && r.relay_num != null) relay = { num: Number(r.relay_num), name: nameOf(Number(r.relay_num)), guess: !!r.relay_guess };
+    if (relay) { const rn = core.nodes.get(relay.num); relay.hw = rn?.hwModel && rn.hwModel !== 'UNSET' ? String(rn.hwModel).replaceAll('_', ' ') : null; relay.short = rn?.shortName || null; }
+    return {
+      key, dir: r.is_local ? 'out' : 'in', packetId: Number(r.packet_id), from: Number(r.from_num), fromName: nameOf(Number(r.from_num)), to: Number(r.to_num),
+      channel: r.channel, nodeTime: r.rx_time, receivedAt: r.rx_ms || null, storedAt: r.ingested_at, snr: r.snr, rssi: r.rssi, hops: r.hops, hopStart: r.hop_start, hopLimit: r.hop_limit,
+      relayByte, relay, direct: Number(r.hops) === 0 && !r.via_mqtt, mqtt: r.via_mqtt, pki: r.pki, wantAck: r.want_ack, transport: r.transport,
+    };
   }
 
   async function markRead(conv) {
@@ -358,17 +440,22 @@ function createPanel({ pool, core, log, scrub, mesh }) {
   // ---- Senden -----------------------------------------------------------------------------------------------------------
   async function insertOut(row) {
     const r = await pool.query(
-      `INSERT INTO panel_out (kind, to_num, channel, text, packet_id, hop_limit, receiver, client) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+      `INSERT INTO panel_out (kind, to_num, channel, text, packet_id, hop_limit, receiver, client, reply_id, emoji) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
        RETURNING id, time, kind, to_num, channel, text, packet_id, status`,
-      [row.kind, row.to, row.channel, row.text || null, row.packetId, row.hopLimit ?? null, myNum(), row.client || null]);
+      [row.kind, row.to, row.channel, row.text || null, row.packetId, row.hopLimit ?? null, myNum(), row.client || null, row.replyId || null, row.emoji ? true : null]);
     return r.rows[0];
   }
 
-  async function sendText({ to, channel, text }, client) {
+  // replyId: Antwort auf diese Nachricht (Paket-ID); emoji: Reaktion (der Text ist ein einzelnes Emoji) auf replyId
+  async function sendText({ to, channel, text, replyId, emoji }, client) {
     if (!ready) throw httpErr(503, 'Panel noch nicht bereit');
     text = String(text ?? '').replace(/\r\n?/g, '\n').trim();
     if (!text) throw httpErr(400, 'Der Text ist leer.');
     if (byteLen(text) > MAX_TEXT_BYTES) throw httpErr(400, `Der Text ist zu lang: ${byteLen(text)} von ${MAX_TEXT_BYTES} Byte.`);
+    replyId = replyId == null || replyId === '' ? 0 : Number(replyId);
+    if (!Number.isInteger(replyId) || replyId < 0 || replyId > 0xffffffff) throw httpErr(400, 'Ungültiger Bezug der Antwort.');
+    emoji = !!emoji;
+    if (emoji && (!replyId || byteLen(text) > 32 || /\s/.test(text))) throw httpErr(400, 'Eine Reaktion ist ein einzelnes Emoji zu einer Nachricht.');
     to = Number(to) >>> 0;
     let ch = 0;
     if (to === BROADCAST) {
@@ -377,6 +464,9 @@ function createPanel({ pool, core, log, scrub, mesh }) {
     } else {
       if (to === myNum()) throw httpErr(400, 'Nachrichten an die eigene Node sind nicht möglich.');
       if (!core.nodes.has(to)) throw httpErr(400, 'Diese Node ist unbekannt.');
+      // Infrastruktur-Nodes (Router, Repeater, Sensoren) markieren sich als "nicht ansprechbar": niemand liest dort Direktnachrichten.
+      // Reaktionen und Antworten auf ihre Kanalnachrichten bleiben möglich (die gehen an den Kanal, nicht an die Node).
+      if (core.nodes.get(to).unmessagable) throw httpErr(409, 'Diese Node ist als „nicht ansprechbar“ markiert (z. B. Router oder Sensor) und liest keine Direktnachrichten.');
     }
     assertBridge();
     if (Date.now() - lastTextAt < MIN_GAP_MS) throw httpErr(429, 'Bitte einen Moment warten, bevor du die nächste Nachricht sendest.');
@@ -387,10 +477,10 @@ function createPanel({ pool, core, log, scrub, mesh }) {
     if (air != null && air >= AIR_STOP && String(core.config.lora?.region || 'EU_868').startsWith('EU')) throw httpErr(429, `Die Sendezeit der letzten Stunde ist fast aufgebraucht (${air.toFixed(1).replace('.', ',')} % von 10 %). Bitte später senden.`);
 
     lastTextAt = Date.now();
-    const pkt = core.encodePacket({ to, channel: ch, portnum: 1, payload: new TextEncoder().encode(text), wantAck: true });
-    const row = await insertOut({ kind: 'text', to, channel: ch, text, packetId: pkt.id, hopLimit: core.hopLimit(), client });
-    enqueue({ id: pkt.id, b64: Buffer.from(pkt.bytes).toString('base64'), gapMs: 1500, label: 'Text' });
-    const msg = { key: `o${row.id}`, dir: 'out', source: 'panel', time: row.time, text, status: 'pending', packetId: Number(row.packet_id), conv: convOf(to, ch) };
+    const pkt = core.encodePacket({ to, channel: ch, portnum: 1, payload: new TextEncoder().encode(text), wantAck: true, replyId, emoji });
+    const row = await insertOut({ kind: 'text', to, channel: ch, text, packetId: pkt.id, hopLimit: core.hopLimit(), client, replyId, emoji });
+    enqueue({ id: pkt.id, b64: Buffer.from(pkt.bytes).toString('base64'), gapMs: 1500, label: emoji ? 'Reaktion' : 'Text' });
+    const msg = { key: `o${row.id}`, dir: 'out', source: 'panel', time: row.time, text, status: 'pending', packetId: Number(row.packet_id), conv: convOf(to, ch), replyId: replyId || null, emoji };
     emit('sent', { id: row.id, packetId: Number(row.packet_id), conv: msg.conv, status: 'pending' });
     return msg;
   }
@@ -439,7 +529,8 @@ function createPanel({ pool, core, log, scrub, mesh }) {
   const TEL_KINDS = ['deviceMetrics', 'environmentMetrics', 'airQualityMetrics', 'powerMetrics', 'localStats', 'healthMetrics', 'hostMetrics'];
   core.on('packet', (p) => {
     if (!ready || p.replay || !p.payload || p.payload._error) return;
-    const kinds = p.port === 'TELEMETRY_APP' ? TEL_KINDS.filter((k) => p.payload[k])
+    if (p.port === 'WAYPOINT_APP' && !pendingEvents.some(([e]) => e === 'waypoint')) pendingEvents.push(['waypoint', { id: Number(p.payload.id) >>> 0 }]);
+    const kinds =p.port === 'TELEMETRY_APP' ? TEL_KINDS.filter((k) => p.payload[k])
       : p.port === 'NEIGHBORINFO_APP' ? ['neighbors'] : p.port === 'POSITION_APP' ? ['position'] : p.port === 'NODEINFO_APP' ? ['user'] : [];
     for (const kind of kinds) {
       if (kind !== 'user' && !pendingEvents.some(([e, d]) => e === 'telemetry' && d.num === p.from && d.kind === kind)) pendingEvents.push(['telemetry', { num: p.from, kind, t: p.time }]);
@@ -587,7 +678,7 @@ function createPanel({ pool, core, log, scrub, mesh }) {
     const days = MAP_RANGES[range];
     const { rows } = await pool.query(
       `SELECT DISTINCT ON (p.num) p.num, p.time, p.lat, p.lon, p.alt, p.precision, p.source,
-              n.long_name, n.short_name, n.role, n.hw_model, n.last_heard, n.hops_away, n.last_snr, n.battery, n.via_mqtt
+              n.long_name, n.short_name, n.role, n.hw_model, n.last_heard, n.hops_away, n.last_snr, n.battery, n.via_mqtt, n.is_unmessagable
        FROM positions p LEFT JOIN nodes n ON n.num = p.num
        WHERE p.lat BETWEEN -90 AND 90 AND p.lon BETWEEN -180 AND 180 AND NOT (p.lat = 0 AND p.lon = 0)
          AND p.time < now() + interval '1 hour' ${days ? `AND p.time > now() - make_interval(days => ${days})` : ''}
@@ -600,7 +691,7 @@ function createPanel({ pool, core, log, scrub, mesh }) {
         const num = Number(r.num), self = num === me;
         const o = { num, name: nameOf(num), short: r.short_name || null, lat: r.lat, lon: r.lon, alt: r.alt, precision: r.precision, time: r.time.getTime(),
           source: r.source, role: r.role, hw_model: r.hw_model, last_heard: self ? selfLastHeard(r.last_heard) : r.last_heard, hops_away: r.hops_away,
-          snr: r.last_snr, battery: r.battery, via_mqtt: r.via_mqtt, self };
+          snr: r.last_snr, battery: r.battery, via_mqtt: r.via_mqtt, is_unmessagable: !!r.is_unmessagable, self };
         if (home && !self) { o.meters = Math.round(distance(home, r)); o.bearing = Math.round(bearing(home, r)); }
         return o;
       }),
@@ -615,6 +706,24 @@ function createPanel({ pool, core, log, scrub, mesh }) {
       `SELECT time, lat, lon, alt FROM (SELECT time, lat, lon, alt FROM positions WHERE num = $1 AND NOT (lat = 0 AND lon = 0)
          AND time < now() + interval '1 hour' ${days ? `AND time > now() - make_interval(days => ${days})` : ''} ORDER BY time DESC LIMIT 2000) x ORDER BY time`, [num]);
     return { num, range, points: rows.map((r) => ({ t: r.time.getTime(), lat: r.lat, lon: r.lon, alt: r.alt })) };
+  }
+
+  // GPS-Verlauf einer Node (Vollansicht): jede gespeicherte Position mit genauen Koordinaten, neueste zuerst, seitenweise
+  async function positionHistory(numIn, beforeIn, limitIn) {
+    const num = Number(numIn) >>> 0;
+    if (!num) throw httpErr(400, 'Node fehlt');
+    const lim = clamp(Number(limitIn) || 50, 1, 500);
+    const before = beforeIn ? new Date(beforeIn) : new Date(Date.now() + 3600e3);
+    if (Number.isNaN(before.getTime())) throw httpErr(400, 'Ungültiger Zeitpunkt');
+    const [{ rows }, cnt] = await Promise.all([
+      pool.query(`SELECT time, lat, lon, alt, precision, sats, speed, source FROM positions WHERE num = $1 AND NOT (lat = 0 AND lon = 0) AND time < $2
+                  ORDER BY time DESC LIMIT $3`, [num, before, lim + 1]),
+      pool.query('SELECT count(*)::int AS n FROM positions WHERE num = $1 AND NOT (lat = 0 AND lon = 0)', [num]),
+    ]);
+    return {
+      num, total: cnt.rows[0].n, hasMore: rows.length > lim,
+      points: rows.slice(0, lim).map((r) => ({ t: r.time.getTime(), lat: r.lat, lon: r.lon, alt: r.alt, precision: r.precision || 0, sats: r.sats, speed: r.speed, source: r.source })),
+    };
   }
 
   // Die eigene Node hört sich nicht selbst; "zuletzt gehört" kommt aus ihren lokalen Paketen (core.js), die neuer sein können als die Zeile in nodes
@@ -941,6 +1050,259 @@ function createPanel({ pool, core, log, scrub, mesh }) {
     return { ok: true };
   }
 
+  // ---- Wegpunkte (WAYPOINT_APP) -----------------------------------------------------------------------------------------
+  // Wegpunkte gehen als Rundruf auf einem Kanal ins Netz. Die Node spiegelt eigene Sendungen nicht zurück, deshalb trägt das Panel
+  // eigene Wegpunkte selbst in die Tabelle ein. Löschen = denselben Wegpunkt mit abgelaufenem Ablaufdatum senden (wie die Apps).
+  const Waypoint = () => core.root.lookupType('meshtastic.Waypoint');
+  let wpLast = 0;
+  const wpRow = (r) => {
+    const me = myNum();
+    const locked = Number(r.locked_to) || 0;
+    return {
+      id: Number(r.id), from: r.from_num == null ? null : Number(r.from_num), fromName: r.from_num == null ? null : nameOf(Number(r.from_num)),
+      mine: Number(r.from_num) === me, channel: r.channel, lat: r.lat, lon: r.lon, name: r.name || '', description: r.description || '',
+      icon: r.icon ? String.fromCodePoint(Number(r.icon)) : null, expire: r.expire ? r.expire.getTime() : null, lockedTo: locked || null,
+      editable: !locked || locked === me, updated: r.updated.getTime(), deleted: r.deleted,
+    };
+  };
+  async function waypoints(all) {
+    const { rows } = await pool.query(`SELECT * FROM waypoints WHERE ${all ? 'true' : 'NOT deleted AND (expire IS NULL OR expire > now())'} ORDER BY updated DESC LIMIT 500`);
+    return { waypoints: rows.map(wpRow), channels: activeChannels() };
+  }
+  function wpCheck() {
+    if (!ready) throw httpErr(503, 'Panel noch nicht bereit');
+    if (!isLoaded()) throw httpErr(409, 'Die Einstellungen der Node sind noch nicht geladen. Bitte kurz warten.');
+    assertBridge();
+    if (Date.now() - wpLast < 10000) throw httpErr(429, 'Bitte 10 Sekunden zwischen zwei Wegpunkten warten.');
+  }
+  async function wpSend(w, channel, label, client) {
+    const air = await airUtil();
+    if (air != null && air >= AIR_STOP && String(core.config.lora?.region || 'EU_868').startsWith('EU')) throw httpErr(429, 'Die Sendezeit der letzten Stunde ist fast aufgebraucht. Bitte später senden.');
+    wpLast = Date.now();
+    const W = Waypoint();
+    const payload = W.encode(W.fromObject(w)).finish();
+    const pkt = core.encodePacket({ to: BROADCAST, channel, portnum: 8, payload, wantAck: true });
+    const row = await insertOut({ kind: 'waypoint', to: BROADCAST, channel, text: `${label}: ${w.name}`, packetId: pkt.id, client });
+    enqueue({ id: pkt.id, b64: Buffer.from(pkt.bytes).toString('base64'), gapMs: 1500, label });
+    return row;
+  }
+  async function saveWaypoint({ id, lat, lon, name, description, icon, expireHours, locked, channel }, client) {
+    wpCheck();
+    let cur = null;
+    if (id != null && id !== '') {
+      const r = await pool.query('SELECT * FROM waypoints WHERE id = $1', [Number(id) >>> 0]);
+      cur = r.rows[0];
+      if (!cur) throw httpErr(404, 'Wegpunkt nicht gefunden');
+      if (!wpRow(cur).editable) throw httpErr(403, 'Diesen Wegpunkt darf nur die Node ändern, die ihn gesperrt hat.');
+    }
+    lat = Number(lat); lon = Number(lon);
+    if (!(lat >= -90 && lat <= 90) || !(lon >= -180 && lon <= 180) || (lat === 0 && lon === 0)) throw httpErr(400, 'Ungültige Koordinaten');
+    name = String(name ?? '').trim();
+    description = String(description ?? '').trim();
+    if (!name) throw httpErr(400, 'Der Wegpunkt braucht einen Namen.');
+    if (byteLen(name) > 29) throw httpErr(400, 'Der Name darf höchstens 29 Byte lang sein.');
+    if (byteLen(description) > 99) throw httpErr(400, 'Die Beschreibung darf höchstens 99 Byte lang sein.');
+    if (/[\u0000-\u001f]/.test(name + description)) throw httpErr(400, 'Name oder Beschreibung enthalten Steuerzeichen.');
+    const ic = String(icon ?? '').trim();
+    if (ic && [...ic].length > 2) throw httpErr(400, 'Als Symbol bitte ein einzelnes Emoji wählen.');
+    const hours = Number(expireHours) || 0;
+    if (!Number.isInteger(hours) || hours < 0 || hours > 8760) throw httpErr(400, 'Ablauf: erlaubt sind 0 (nie) bis 8760 Stunden.');
+    channel = channel == null || channel === '' ? (cur?.channel ?? 0) : Number(channel);
+    if (!activeChannels().some((c) => c.index === channel)) throw httpErr(400, 'Dieser Kanal ist nicht aktiv.');
+    const wid = cur ? Number(cur.id) : core.newPacketId();
+    const w = { id: wid, latitudeI: Math.round(lat * 1e7), longitudeI: Math.round(lon * 1e7), name, description, lockedTo: locked ? myNum() : 0 };
+    if (ic) w.icon = ic.codePointAt(0);
+    if (hours) w.expire = Math.floor(Date.now() / 1000) + hours * 3600;
+    await wpSend(w, channel, cur ? 'Wegpunkt geändert' : 'Wegpunkt', client);
+    await pool.query(`INSERT INTO waypoints (id, from_num, channel, lat, lon, name, description, icon, expire, locked_to, updated, deleted)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10, now(), false)
+      ON CONFLICT (id) DO UPDATE SET from_num = EXCLUDED.from_num, channel = EXCLUDED.channel, lat = EXCLUDED.lat, lon = EXCLUDED.lon, name = EXCLUDED.name,
+        description = EXCLUDED.description, icon = EXCLUDED.icon, expire = EXCLUDED.expire, locked_to = EXCLUDED.locked_to, updated = now(), deleted = false`,
+    [wid, myNum(), channel, lat, lon, name, description, w.icon || null, w.expire ? new Date(w.expire * 1000) : null, w.lockedTo || null]);
+    emit('waypoint', { id: wid });
+    return { ok: true, id: wid };
+  }
+  async function deleteWaypoint({ id }, client) {
+    wpCheck();
+    const r = await pool.query('SELECT * FROM waypoints WHERE id = $1', [Number(id) >>> 0]);
+    const cur = r.rows[0];
+    if (!cur) throw httpErr(404, 'Wegpunkt nicht gefunden');
+    if (!wpRow(cur).editable) throw httpErr(403, 'Diesen Wegpunkt darf nur die Node ändern, die ihn gesperrt hat.');
+    const w = { id: Number(cur.id), latitudeI: Math.round(cur.lat * 1e7), longitudeI: Math.round(cur.lon * 1e7), name: cur.name || '', description: cur.description || '', expire: 1 };
+    if (cur.icon) w.icon = Number(cur.icon);
+    if (cur.locked_to) w.lockedTo = Number(cur.locked_to);
+    await wpSend(w, cur.channel || 0, 'Wegpunkt löschen', client);
+    await pool.query('UPDATE waypoints SET deleted = true, expire = to_timestamp(1), updated = now() WHERE id = $1', [cur.id]);
+    emit('waypoint', { id: Number(cur.id) });
+    return { ok: true };
+  }
+
+  // ---- Konfiguration der Node sichern und wiederherstellen ---------------------------------------------------------------
+  // Sichern: alle Abschnitte als JSON-Datei. Geheimnisse (WLAN, private Schlüssel, Admin-Schlüssel, Passwörter, PINs) kommen nie hinein;
+  // die Kanalschlüssel nur auf ausdrücklichen Wunsch (ohne sie lassen sich Kanäle nicht vollständig wiederherstellen).
+  // Wiederherstellen: Datei mit dem aktuellen Stand vergleichen, Unterschiede je Abschnitt anzeigen, ausgewählte Abschnitte senden
+  // (eine Transaktion, also höchstens ein Neustart). WLAN/Netzwerk und Sicherheit werden nie aus einer Datei übernommen.
+  const CFG_FORMAT = 'mesh-control-node-config';
+  const NO_RESTORE = new Set(['config.network', 'config.security']);
+  const EXPORT_SECRET = /^(psk|password|wifiPsk|wifiSsid|privateKey|adminKey|fixedPin|pinCode|screenLockPin|passkey|sessionPasskey)$/;
+  const strip = (v, keepPsk) => (Array.isArray(v) ? v.map((x) => strip(x, keepPsk))
+    : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([k]) => !k.startsWith('_') && (!EXPORT_SECRET.test(k) || (keepPsk && k === 'psk'))).map(([k, x]) => [k, strip(x, keepPsk)]))
+    : v);
+
+  async function configExport(withKeys, client) {
+    if (!ready) throw httpErr(503, 'Panel noch nicht bereit');
+    if (!isLoaded()) throw httpErr(409, 'Die Einstellungen der Node sind noch nicht geladen. Bitte „Neu laden“ drücken.');
+    const u = core.me?.user || {};
+    const out = {
+      format: CFG_FORMAT, version: 1, exported: new Date().toISOString(), app: `Mesh Control ${require('./package.json').version}`,
+      node: { id: nodeId(myNum()), num: myNum(), longName: u.longName || null, shortName: u.shortName || null, firmware: core.metadata?.firmwareVersion || null, hwModel: core.metadata?.hwModel || u.hwModel || null },
+      channelKeys: !!withKeys,
+      owner: { longName: u.longName || '', shortName: u.shortName || '', isLicensed: !!u.isLicensed, isUnmessagable: !!u.isUnmessagable },
+      config: strip(JSON.parse(JSON.stringify(core.config)), false),
+      modules: strip(JSON.parse(JSON.stringify(core.moduleConfig)), false),
+      channels: core.channels.filter(Boolean).map((c) => strip(JSON.parse(JSON.stringify(c)), !!withKeys)),
+    };
+    await audit('config-export', 'Konfiguration', null, { kanalschluessel: !!withKeys }, client, 'verified', withKeys ? 'Datei mit Kanalschlüsseln heruntergeladen' : 'Datei ohne Schlüssel heruntergeladen');
+    return out;
+  }
+
+  // Abschnitt aus der Datei (gleiche Form wie der Speicher der Node)
+  function fileSection(file, key) {
+    if (key === 'owner') return file.owner || null;
+    if (key.startsWith('config.')) return file.config?.[key.slice(7)] ?? null;
+    if (key.startsWith('module.')) return file.modules?.[key.slice(7)] ?? null;
+    return null;
+  }
+  function parseCfgFile(file) {
+    if (typeof file === 'string') { try { file = JSON.parse(file); } catch { throw httpErr(400, 'Die Datei ist kein gültiges JSON.'); } }
+    if (!file || typeof file !== 'object' || file.format !== CFG_FORMAT) throw httpErr(400, 'Das ist keine Konfigurationsdatei von Mesh Control.');
+    if (file.version !== 1) throw httpErr(400, 'Diese Version der Konfigurationsdatei wird nicht unterstützt.');
+    return file;
+  }
+
+  // Unterschiede zwischen Datei und Node je Abschnitt: [{key, title, tier, changes: [{k, label, old, new, tier}], skipped: [{k, label, why}], noRestore, final}]
+  function configDiff(file) {
+    const out = [];
+    const keys = SET.sectionKeys(core);
+    const order = [...keys.node, 'config.lora', ...keys.modules];
+    for (const key of order) {
+      const s = schemaFor(key);
+      if (!s) continue;
+      const cur = currentSection(key) || {};
+      const fsec = fileSection(file, key);
+      if (fsec == null || typeof fsec !== 'object') continue;
+      const sec = { key, title: s.title, tier: 1, changes: [], skipped: [], noRestore: NO_RESTORE.has(key), final: {} };
+      for (const f of s.fields) {
+        if (f.secret || f.type === 'keys' || f.type === 'ro' || f.type === 'secret' || f.type === 'secretbytes' || f.type === 'secretint') continue;
+        if (EXPORT_SECRET.test(f.k.split('.').pop())) continue; // fehlt in jeder Datei absichtlich (z. B. WLAN-Name), ist also keine Abweichung
+        const want = SET.uiValue(f, fsec);
+        if (SET.normCur(f, cur) === SET.normCur(f, fsec)) continue;
+        let v;
+        try { v = SET.validate(f, want, cur); } catch (e) { sec.skipped.push({ k: f.k, label: f.label, why: e.message }); continue; }
+        if (SET.normCur(f, cur) === SET.normNew(f, v)) continue;
+        sec.changes.push({ k: f.k, label: f.label, old: logOld(f, cur), new: logVal(f, v), tier: f.tier });
+        sec.final[f.k] = v;
+        sec.tier = Math.max(sec.tier, f.tier);
+      }
+      if (sec.changes.length || sec.skipped.length) out.push(sec);
+    }
+    // Kanäle: Name, Schlüssel (nur wenn in der Datei), MQTT, Genauigkeit, Stumm; Rolle (angelegt/entfernt)
+    const fch = new Map((Array.isArray(file.channels) ? file.channels : []).map((c) => [Number(c.index) || 0, c]));
+    const fields = SET.descriptors('channel.0').filter((f) => !f.secret && f.type !== 'ro');
+    for (let i = 0; i < SET.MAX_CHANNELS; i++) {
+      const fc = fch.get(i);
+      const cur = core.channels[i];
+      const fileActive = !!fc && (fc.role === 'PRIMARY' || fc.role === 'SECONDARY');
+      const curActive = isChannelActive(i);
+      const key = `channel.${i}`;
+      const title = `Kanal ${i}: ${fileActive ? fc.settings?.name || core.channelName(i) : core.channelName(i)}`;
+      if (!fileActive && !curActive) continue;
+      const sec = { key, title, tier: 2, changes: [], skipped: [], noRestore: false, final: null, channel: true };
+      if (fileActive && !curActive) {
+        if (i === 0) continue;
+        if (fc.settings?.psk == null) { sec.skipped.push({ k: 'settings.psk', label: 'Schlüssel', why: 'Die Datei enthält keinen Kanalschlüssel, der Kanal kann nicht angelegt werden.' }); out.push(sec); continue; }
+        sec.changes.push({ k: 'role', label: 'Kanal', old: 'nicht belegt', new: `anlegen („${fc.settings?.name || ''}“)`, tier: 2 });
+        sec.final = { index: i, role: 'SECONDARY', settings: strip(fc.settings || {}, true) };
+      } else if (!fileActive && curActive) {
+        if (i === 0) continue;
+        sec.changes.push({ k: 'role', label: 'Kanal', old: core.channelName(i), new: 'entfernen', tier: 3 });
+        sec.tier = 3;
+        sec.final = { index: i, role: 'DISABLED' };
+      } else {
+        const curS = cur.settings || {}, fs = fc.settings || {};
+        const merged = JSON.parse(JSON.stringify(curS));
+        for (const f of fields) {
+          if (SET.normCur(f, { settings: curS }) === SET.normCur(f, { settings: fs })) continue;
+          let v;
+          try { v = SET.validate(f, SET.uiValue(f, { settings: fs }), { settings: curS }); } catch (e) { sec.skipped.push({ k: f.k, label: f.label, why: e.message }); continue; }
+          sec.changes.push({ k: f.k, label: f.label, old: logOld(f, { settings: curS }), new: logVal(f, v), tier: Math.max(2, f.tier) });
+          SET.setPath(merged, f.k.slice(9), v);
+        }
+        if (fs.psk != null && (fs.psk || '') !== (curS.psk || '')) {
+          sec.changes.push({ k: 'settings.psk', label: 'Schlüssel', old: keyType(curS.psk), new: keyType(fs.psk), tier: 2 });
+          merged.psk = fs.psk;
+        }
+        if (sec.changes.length) sec.final = { index: i, role: cur.role, settings: merged };
+      }
+      sec.tier = Math.max(sec.tier, ...sec.changes.map((c) => c.tier), 2);
+      if (sec.changes.length || sec.skipped.length) out.push(sec);
+    }
+    return out;
+  }
+
+  async function configRestore({ file, sections, apply, confirm }, client) {
+    if (!ready) throw httpErr(503, 'Panel noch nicht bereit');
+    if (!isLoaded()) throw httpErr(409, 'Die Einstellungen der Node sind noch nicht geladen. Bitte „Neu laden“ drücken.');
+    file = parseCfgFile(file);
+    const diff = configDiff(file);
+    const info = { node: file.node || null, exported: file.exported || null, channelKeys: !!file.channelKeys, sameNode: Number(file.node?.num) === myNum() };
+    const view = diff.map(({ final, ...rest }) => rest);
+    if (!apply) return { ...info, sections: view };
+    writePrechecks();
+    const want = new Set(Array.isArray(sections) ? sections : []);
+    const pick = diff.filter((s) => want.has(s.key) && !s.noRestore && s.changes.length && s.final && (s.channel || Object.keys(s.final).length));
+    if (!pick.length) throw httpErr(400, 'Keine übernehmbaren Abschnitte ausgewählt.');
+    const tier = Math.max(...pick.map((s) => s.tier));
+    needConfirm(tier, confirm, 'Das Wiederherstellen');
+
+    const msgs = [];
+    let needsTx = false;
+    for (const s of pick) {
+      if (s.channel) { msgs.push({ setChannel: s.final }); continue; }
+      const merged = JSON.parse(JSON.stringify(currentSection(s.key) || {}));
+      for (const [k, v] of Object.entries(s.final)) setPath(merged, k, v);
+      needsTx = true;
+      if (s.key === 'owner') msgs.push({ setOwner: { longName: merged.longName, shortName: merged.shortName, isLicensed: !!merged.isLicensed, isUnmessagable: !!merged.isUnmessagable } });
+      else if (s.key.startsWith('config.')) msgs.push({ setConfig: { [s.key.slice(7)]: merged } });
+      else msgs.push({ setModuleConfig: { [s.key.slice(7)]: merged } });
+    }
+    const auditId = await audit('config-restore', pick.map((s) => s.key).join(','),
+      Object.fromEntries(pick.flatMap((s) => s.changes.map((c) => [`${s.key}.${c.k}`, c.old]))),
+      Object.fromEntries(pick.flatMap((s) => s.changes.map((c) => [`${s.key}.${c.k}`, c.new]))), client, 'sent',
+      `aus Datei${file.node?.id ? ` von ${file.node.id}` : ''}${tier >= 3 ? ', gefährliche Änderung bestätigt' : ''}`);
+    // Alles in einer Transaktion: die Node speichert am Ende einmal und startet höchstens einmal neu
+    sendAdmin(needsTx ? [{ beginEditSettings: true }, ...msgs, { commitEditSettings: true }] : msgs, auditId, 'Konfiguration wiederherstellen');
+    startVerify(auditId, 'restore', () => {
+      const bad = [];
+      for (const s of pick) {
+        if (s.channel) {
+          const c = core.channels[s.final.index];
+          const active = isChannelActive(s.final.index);
+          if (s.final.role === 'DISABLED' ? active : !active || (c.settings?.name || '') !== (s.final.settings?.name || '')) bad.push({ k: s.key, want: s.final.role === 'DISABLED' ? 'entfernt' : 'wie in der Datei', got: 'anders' });
+          continue;
+        }
+        const sch = schemaFor(s.key);
+        const cur2 = currentSection(s.key) || {};
+        for (const [k, want] of Object.entries(s.final)) {
+          const f = sch.fields.find((x) => x.k === k);
+          if (f && SET.normCur(f, cur2) !== SET.normNew(f, want)) bad.push({ k: `${s.key}.${k}`, want: logVal(f, want), got: SET.uiValue(f, cur2) });
+        }
+      }
+      return bad;
+    });
+    return { ok: true, sections: pick.map((s) => s.key), restart: needsTx, tier };
+  }
+
   function requestResync() {
     resync.wanted = true;
     resync.sentAt = 0;
@@ -1045,6 +1407,7 @@ function createPanel({ pool, core, log, scrub, mesh }) {
       if (p === '/api/panel/state' && req.method === 'GET') return json(res, 200, await getState());
       if (p === '/api/panel/conversations' && req.method === 'GET') return json(res, 200, await conversations());
       if (p === '/api/panel/messages' && req.method === 'GET') return json(res, 200, await messages(url.searchParams.get('conv'), url.searchParams.get('before'), url.searchParams.get('limit'), url.searchParams.get('after')));
+      if (p === '/api/panel/message-info' && req.method === 'GET') return json(res, 200, await messageInfo(url.searchParams.get('key')));
       if (p === '/api/panel/read' && req.method === 'POST') return json(res, 200, await markRead((await readJson(req)).conv));
       if (p === '/api/panel/send' && req.method === 'POST') return json(res, 200, await sendText(await readJson(req), client));
       if (p === '/api/panel/nodes' && req.method === 'GET') return json(res, 200, await nodes());
@@ -1065,6 +1428,7 @@ function createPanel({ pool, core, log, scrub, mesh }) {
         return json(res, 200, await history(url.searchParams.get('num'), url.searchParams.get('kind'), url.searchParams.get('range')));
       }
       if (p === '/api/panel/positions' && req.method === 'GET') return json(res, 200, await mapPositions(url.searchParams.get('range')));
+      if (p === '/api/panel/position-history' && req.method === 'GET') return json(res, 200, await positionHistory(url.searchParams.get('num'), url.searchParams.get('before'), url.searchParams.get('limit')));
       if (p === '/api/panel/track' && req.method === 'GET') return json(res, 200, await mapTrack(url.searchParams.get('num'), url.searchParams.get('range')));
       if (p === '/api/panel/audit' && req.method === 'GET') return json(res, 200, await auditList(url.searchParams.get('limit')));
       if (p === '/api/panel/export' && req.method === 'GET') return await exportData(req, res, url);
@@ -1075,6 +1439,15 @@ function createPanel({ pool, core, log, scrub, mesh }) {
         return json(res, 200, await insights.coverage({ range: g('range'), hops: g('hops'), maxPrecision: g('maxPrecision'), fixed: g('fixed') }));
       }
       if (p === '/api/panel/search' && req.method === 'GET') return json(res, 200, await insights.search(url.searchParams.get('q'), url.searchParams.get('limit')));
+      if (p === '/api/panel/waypoints' && req.method === 'GET') return json(res, 200, await waypoints(url.searchParams.get('all') === '1'));
+      if (p === '/api/panel/waypoint' && req.method === 'POST') return json(res, 200, await saveWaypoint(await readJson(req), client));
+      if (p === '/api/panel/waypoint-delete' && req.method === 'POST') return json(res, 200, await deleteWaypoint(await readJson(req), client));
+      if (p === '/api/panel/config-export' && req.method === 'GET') {
+        const data = await configExport(url.searchParams.get('keys') === '1', client);
+        res.setHeader('Content-Disposition', `attachment; filename="mesh-control-config-${nodeId(myNum()).slice(1)}-${new Date().toISOString().slice(0, 10)}.json"`);
+        return json(res, 200, JSON.stringify(data, null, 2));
+      }
+      if (p === '/api/panel/config-restore' && req.method === 'POST') return json(res, 200, await configRestore(await readJson(req, 512 * 1024), client));
       if (p === '/api/panel/envpoll' && req.method === 'GET') return json(res, 200, envPollView());
       if (p === '/api/panel/envpoll' && req.method === 'POST') {
         if (Date.now() - envPoll.lastSentAt < 10000) throw httpErr(429, 'Die letzte Abfrage ist erst wenige Sekunden her.');

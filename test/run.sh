@@ -11,6 +11,7 @@ PW="test-$(date +%s)-pw"
 LOG=${TMPDIR:-/tmp}/mesh-control-test; mkdir -p "$LOG"
 
 [ -f app/mesh.json ] || (cd app && sh tools/fetch-protos.sh) || exit 1
+node test/core-test.js || exit 1
 node test/settings-test.js || exit 1
 
 MOCK_PORT=$MPORT MOCK_HTTP_PORT=$MHTTP MOCK_REBOOT=0 node test/mock-node.js > "$LOG/mock.log" 2>&1 & MOCK=$!

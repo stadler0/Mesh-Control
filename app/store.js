@@ -18,10 +18,12 @@ function createStore({ pool, core, log, afterIngest = () => {} }) {
         lastHeard: r.last_heard ? r.last_heard.getTime() : 0, firstSeen: r.first_seen ? r.first_seen.getTime() : 0,
         hopsAway: r.hops_away, viaMqtt: !!r.via_mqtt, snr: r.last_snr, rssi: r.last_rssi, firmware: r.firmware,
         isFavorite: !!r.is_favorite, isIgnored: !!r.is_ignored, isMuted: !!r.is_muted, keyVerified: !!r.key_verified,
+        unmessagable: !!r.is_unmessagable, // nur zum Lesen; n.user bleibt leer, damit ein unbekannter Wert in der Datenbank nicht überschrieben wird
       });
       if (r.lat != null) n.pos = { lat: r.lat, lon: r.lon, alt: r.alt, precision: r.pos_precision || 0, at: r.pos_time ? r.pos_time.getTime() : 0 };
     }
     log(`Bereit: ${rows.length} Nodes geladen, eigener Node ${core.myNum ? nodeId(core.myNum) : 'unbekannt'}`);
+    await backfill().catch((e) => log('Nachtragen fehlgeschlagen:', e.message));
   }
 
   // ---------------------------------------------------------------------------
@@ -30,24 +32,27 @@ function createStore({ pool, core, log, afterIngest = () => {} }) {
   const touched = new Set();
   core.on('node', (n) => touched.add(n.num));
 
-  async function storePacket(c, p, raw, receiver) {
-    const cand = p.hops > 0 && p.relay && !p.viaMqtt ? core.relayCandidates(p.relay, p.from) : p.hops === 0 && !p.viaMqtt ? [core.nodes.get(p.from)] : [];
+  async function storePacket(c, p, raw, receiver, recvMs) {
+    const pick = p.hops > 0 && p.relay && !p.viaMqtt ? core.relayPick(p.relay, p.from) : null;
+    const cand = pick ? (pick.node ? (pick.guess ? [pick.node, null] : [pick.node]) : []) : p.hops === 0 && !p.viaMqtt ? [core.nodes.get(p.from)] : [];
     const port = p.port || (p.encrypted ? 'ENCRYPTED' : 'UNKNOWN');
     const res = await c.query(
       `INSERT INTO packets (from_num, packet_id, to_num, channel, port, category, rx_time, snr, rssi, hops, hop_start, hop_limit,
          relay_byte, relay_num, relay_guess, via_mqtt, replay, is_local, pki, encrypted, request_id, summary, payload, receiver, raw,
-         next_hop, transport, want_ack, xeddsa_signed)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29)
+         next_hop, transport, want_ack, xeddsa_signed, reply_id, emoji, rx_ms)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32)
        ON CONFLICT (from_num, packet_id, port) DO NOTHING RETURNING id`,
       [p.from, p.id, p.to, p.channel, port, p.cat, ts(p.time), p.snr, p.rssi, p.hops, p.hopStart, p.hopLimit,
         p.relay || null, cand[0]?.num ?? null, cand.length > 1, p.viaMqtt, !!p.replay, !!p.local, p.pki, p.encrypted,
         p.data?.requestId || null, p.summary || null, p.payload ? JSON.stringify(p.payload) : null, receiver || core.myNum || null,
-        Buffer.from(raw), p.nextHop || null, p.packetObj?.transportMechanism ?? null, !!p.wantAck, !!p.packetObj?.xeddsaSigned]);
+        Buffer.from(raw), p.nextHop || null, p.packetObj?.transportMechanism ?? null, !!p.wantAck, !!p.packetObj?.xeddsaSigned,
+        p.data?.replyId || null, p.data?.emoji ? true : null, recvMs ? new Date(recvMs) : null]);
     if (!res.rowCount) return false;
     await c.query('UPDATE nodes SET packet_count = packet_count + 1 WHERE num = $1', [p.from]);
 
     const pl = p.payload;
     if (!pl || pl._error) return true;
+    if (p.port === 'WAYPOINT_APP' && !p.replay) await storeWaypoint(c, p.from, p.channel, pl, ts(p.time));
     if (p.port === 'POSITION_APP' || p.port === 'MAP_REPORT_APP') {
       const pos = convertPosition(pl);
       if (pos) {
@@ -80,6 +85,49 @@ function createStore({ pool, core, log, afterIngest = () => {} }) {
       }
     }
     return true;
+  }
+
+  // Wegpunkt: letzter Stand je ID. Ein Wegpunkt mit abgelaufenem Ablaufdatum gilt als gelöscht (so löschen die Meshtastic-Apps).
+  // Gesperrte Wegpunkte (lockedTo) darf nur ihre Node ändern; ältere Stände überschreiben neuere nie.
+  async function storeWaypoint(c, from, channel, w, when) {
+    const id = Number(w.id) >>> 0;
+    if (!id || w.latitudeI == null || w.longitudeI == null) return;
+    const lat = w.latitudeI * 1e-7, lon = w.longitudeI * 1e-7;
+    if (!(lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180)) return;
+    const expire = w.expire ? new Date(w.expire * 1000) : null;
+    const deleted = !!expire && expire.getTime() <= (when?.getTime() || Date.now());
+    await c.query(
+      `INSERT INTO waypoints (id, from_num, channel, lat, lon, name, description, icon, expire, locked_to, created, updated, deleted)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$11,$12)
+       ON CONFLICT (id) DO UPDATE SET from_num = EXCLUDED.from_num, channel = EXCLUDED.channel, lat = EXCLUDED.lat, lon = EXCLUDED.lon,
+         name = EXCLUDED.name, description = EXCLUDED.description, icon = EXCLUDED.icon, expire = EXCLUDED.expire, locked_to = EXCLUDED.locked_to,
+         updated = EXCLUDED.updated, deleted = EXCLUDED.deleted
+       WHERE waypoints.updated <= EXCLUDED.updated AND (COALESCE(waypoints.locked_to, 0) = 0 OR waypoints.locked_to = EXCLUDED.from_num)`,
+      [id, from, channel || 0, lat, lon, String(w.name || '').slice(0, 60), String(w.description || '').slice(0, 200), w.icon || null, expire,
+        w.lockedTo ? Number(w.lockedTo) >>> 0 : null, when || new Date(), deleted]);
+  }
+
+  // Einmalig je Datenablage: Antwort-/Reaktionsfelder älterer Textnachrichten aus den Rohdaten nachtragen, Wegpunkte aus alten Paketen übernehmen
+  async function backfill() {
+    const done = await pool.query("SELECT 1 FROM meta WHERE key = 'v04_backfill'");
+    if (done.rows[0]) return;
+    let n = 0, last = 0;
+    for (;;) {
+      const { rows } = await pool.query(`SELECT id, raw FROM packets WHERE port = 'TEXT_MESSAGE_APP' AND raw IS NOT NULL AND id > $1 ORDER BY id LIMIT 2000`, [last]);
+      if (!rows.length) break;
+      for (const r of rows) {
+        last = Number(r.id);
+        let d;
+        try { d = FR.decode(r.raw).packet?.decoded; } catch { continue; }
+        if (!d || (!d.replyId && !d.emoji)) continue;
+        await pool.query('UPDATE packets SET reply_id = $2, emoji = $3 WHERE id = $1', [r.id, d.replyId >>> 0 || null, d.emoji ? true : null]);
+        n++;
+      }
+    }
+    const wp = await pool.query("SELECT from_num, channel, payload, rx_time FROM packets WHERE port = 'WAYPOINT_APP' AND NOT replay AND payload IS NOT NULL ORDER BY rx_time");
+    for (const r of wp.rows) await storeWaypoint(pool, Number(r.from_num), r.channel, r.payload, r.rx_time).catch(() => {});
+    await pool.query("INSERT INTO meta (key, value) VALUES ('v04_backfill', now()::text) ON CONFLICT (key) DO NOTHING");
+    if (n || wp.rows.length) log(`Nachgetragen: ${n} Antworten/Reaktionen, ${wp.rows.length} Wegpunkt-Pakete`);
   }
 
   async function upsertNode(c, n) {
@@ -275,13 +323,15 @@ function createStore({ pool, core, log, afterIngest = () => {} }) {
           touched.add(p.from);
           // Node zuerst anlegen, damit packet_count hochzählen kann
           await upsertNode(c, core.nodes.get(p.from));
-          if (await storePacket(c, p, f.bytes, receiver)) {
+          // Empfangszeit bei Mesh Control: Sekunden aus dem Frame-Kopf, Millisekunden im Feld seq (siehe session.js)
+          const recvMs = f.ts ? f.ts * 1000 + (f.seq < 1000 ? f.seq : 0) : null;
+          if (await storePacket(c, p, f.bytes, receiver, recvMs)) {
             stored++;
             // Routing-Quittungen zu eigenen Sendungen
             if (p.port === 'ROUTING_APP' && p.data?.requestId) routingNotes.push({ requestId: p.data.requestId, error: p.payload?.errorReason || 'NONE' });
             // Für das Control Panel: alle Textnachrichten (auch Echos eigener Sendungen), für die Live-Anzeige
             if (p.port === 'TEXT_MESSAGE_APP' && !p.replay && p.payload?.text) {
-              panelTexts.push({ from: p.from, to: p.to, channel: p.channel, id: p.id, text: p.payload.text, time: p.time, local: !!p.local });
+              panelTexts.push({ from: p.from, to: p.to, channel: p.channel, id: p.id, text: p.payload.text, time: p.time, local: !!p.local, emoji: !!p.data?.emoji, replyId: p.data?.replyId || 0 });
             }
           }
         }

@@ -20,6 +20,10 @@ CREATE TABLE IF NOT EXISTS panel_out (
 CREATE INDEX IF NOT EXISTS panel_out_to_time ON panel_out (to_num, time);
 CREATE INDEX IF NOT EXISTS panel_out_packet ON panel_out (packet_id);
 
+-- v0.4: Antworten und Reaktionen aus dem Panel
+ALTER TABLE panel_out ADD COLUMN IF NOT EXISTS reply_id BIGINT;
+ALTER TABLE panel_out ADD COLUMN IF NOT EXISTS emoji    BOOLEAN;
+
 -- Bis wann ein Gespräch gelesen ist (für die Ungelesen-Zähler; gilt für alle Geräte gleich)
 CREATE TABLE IF NOT EXISTS panel_read (
   conv     TEXT PRIMARY KEY,                      -- "ch:0" oder "dm:<Node-Nummer>"

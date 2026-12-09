@@ -1,5 +1,6 @@
 // Tests der Funktionen aus v0.2 (Weiterleitung für die Handy-App, Export, Benachrichtigungen, PWA-Dateien, Versionsabfrage)
-// und v0.3 (Auswertung, Traceroutes, Abdeckung, Suche, Datenbank-Backup).
+// und v0.3 (Auswertung, Traceroutes, Abdeckung, Suche, Datenbank-Backup)
+// und v0.4 (Aufbewahrung, Warnungen, Antworten/Reaktionen, Wegpunkte, Konfiguration sichern/wiederherstellen).
 // Läuft nach panel-test.js gegen denselben Server und dieselbe Mock-Node (siehe test/run.sh).
 'use strict';
 const net = require('net');
@@ -225,6 +226,211 @@ async function until(fn, ms = 15000) { const end = Date.now() + ms; for (;;) { c
     r = await call('POST', '/api/backup/create', {});
     check('Ohne pg_dump: verständliche Ablehnung', r.status === 503 && /pg_dump/.test(r.json?.error || ''), r.text);
   }
+
+  console.log('\n[7] Aufbewahrungsdauer (v0.4)');
+  r = await call('GET', '/api/retention');
+  check('Standard: alles unbegrenzt', r.status === 200 && Object.values(r.json?.settings || {}).every((v) => v === 0) && r.json.sizes.total > 0, r.text.slice(0, 200));
+  check('… zeigt die Größe je Node', r.json?.sizes?.nodes?.some((n) => n.schema === schema));
+  r = await call('POST', '/api/retention', { packets: 3 });
+  check('Zu kurze Aufbewahrung -> 400', r.status === 400);
+  const old = new Date(now - 400 * 86400e3);
+  await q(`INSERT INTO packets (from_num, packet_id, to_num, channel, port, rx_time, hops, payload) VALUES ($1,9200001,4294967295,0,'TELEMETRY_APP',$2,0,'{}'),
+    ($1,9200002,4294967295,0,'TEXT_MESSAGE_APP',$2,0,'{"text":"uralt"}') ON CONFLICT DO NOTHING`, [A, old]);
+  await q("INSERT INTO telemetry (num, time, kind, data) VALUES ($1,$2,'deviceMetrics','{\"batteryLevel\":50}') ON CONFLICT DO NOTHING", [A, old]);
+  r = await call('POST', '/api/retention', { packets: 30 });
+  check('Aufbewahrung speichern', r.json?.settings?.packets === 30 && r.json.settings.messages === 0, JSON.stringify(r.json?.settings));
+  r = await call('POST', '/api/retention/run', {});
+  const left = (await q('SELECT packet_id FROM packets WHERE packet_id IN (9200001, 9200002)')).rows.map((x) => Number(x.packet_id));
+  check('Aufräumen löscht alte Pakete, behält Nachrichten', !left.includes(9200001) && left.includes(9200002) && r.json?.lastRun?.deleted?.packets >= 1, JSON.stringify({ left, run: r.json?.lastRun }));
+  check('… Messwerte bleiben (unbegrenzt)', (await q('SELECT 1 FROM telemetry WHERE num = $1 AND time = $2', [A, old])).rowCount === 1);
+  await call('POST', '/api/retention', { packets: 0 });
+
+  console.log('\n[8] Warnungen (v0.4)');
+  const ahits = [];
+  const afake = http.createServer((qq, s) => { let b = ''; qq.on('data', (c) => { b += c; }); qq.on('end', () => { ahits.push({ title: qq.headers.title, tags: qq.headers.tags, body: b }); s.end('{}'); }); });
+  await new Promise((res) => afake.listen(0, '127.0.0.1', res));
+  await call('POST', '/api/notify', { dm: false, channels: false, ntfy: { enabled: true, url: `http://127.0.0.1:${afake.address().port}`, topic: 'mc-alerts' } });
+  r = await call('GET', '/api/alerts');
+  check('Warnungen: Standard aus', r.status === 200 && r.json?.rules?.offline?.enabled === false && Array.isArray(r.json.log), r.text.slice(0, 200));
+  r = await call('POST', '/api/alerts', { battery: { percent: 150 } });
+  check('Ungültiger Schwellwert -> 400', r.status === 400);
+  r = await call('POST', '/api/alerts', { offline: { scope: 'irgendwas' } });
+  check('Ungültige Auswahl -> 400', r.status === 400);
+  await q('UPDATE nodes SET last_heard = $2 WHERE num = $1', [A, new Date(now - 3 * 3600e3)]);
+  await q("INSERT INTO telemetry (num, time, kind, data) VALUES ($1,$2,'deviceMetrics','{\"batteryLevel\":12,\"voltage\":3.41}') ON CONFLICT DO NOTHING", [B, new Date(now - 600e3)]);
+  r = await call('POST', '/api/alerts', { offline: { enabled: true, hours: 1, scope: 'selected', nodes: [A] }, battery: { enabled: true, percent: 20, scope: 'selected', nodes: [B] }, newNode: { enabled: true }, repeatHours: 12 });
+  check('Regeln speichern', r.json?.rules?.offline?.enabled && r.json.rules.offline.nodes.join() === String(A) && r.json.rules.battery.percent === 20, JSON.stringify(r.json?.rules));
+  r = await call('POST', '/api/alerts/check', {});
+  const fr = r.json?.fired || [];
+  check('Node nicht gehört -> Warnung', fr.some((f) => f.rule === 'offline' && f.target === A), JSON.stringify(fr));
+  check('Akku schwach -> Warnung mit Wert', fr.some((f) => f.rule === 'battery' && f.target === B && /12/.test(f.text)), JSON.stringify(fr));
+  check('… im Verlauf gespeichert', r.json?.log?.some((l) => l.rule === 'offline') && r.json.log.some((l) => l.rule === 'battery'));
+  const agot = await until(() => ahits.length >= 2, 5000);
+  check('… über ntfy zugestellt (Tag warning)', !!agot && ahits.every((x) => x.tags === 'warning'), JSON.stringify(ahits));
+  r = await call('POST', '/api/alerts/check', {});
+  check('Zweite Prüfung: keine Wiederholung', !(r.json?.fired || []).some((f) => f.rule === 'offline' || f.rule === 'battery'), JSON.stringify(r.json?.fired));
+  // neue Node: erst nach dem ersten Lauf (Startmarke) gehörte Nodes zählen
+  await q(`INSERT INTO packets (from_num, packet_id, to_num, channel, port, rx_time, snr, rssi, hops, payload) VALUES (2123456789, 9200100, 4294967295, 0, 'TELEMETRY_APP', now(), 3, -100, 1, '{}')`);
+  await q('UPDATE nodes SET last_heard = now() WHERE num = $1', [A]);
+  r = await call('POST', '/api/alerts/check', {});
+  const fr2 = r.json?.fired || [];
+  check('Neue Node -> Warnung', fr2.some((f) => f.rule === 'newNode' && f.target === 2123456789 && /1 Hop|1 hops|über 1|via 1/.test(f.text)), JSON.stringify(fr2));
+  check('Node wieder da -> Meldung', fr2.some((f) => f.rule === 'back' && f.target === A), JSON.stringify(fr2));
+  await call('POST', '/api/alerts', { offline: { enabled: false }, battery: { enabled: false }, newNode: { enabled: false } });
+  await call('POST', '/api/notify', { ntfy: { enabled: false } });
+  afake.close();
+  r = await fetch(BASE + '/api/alerts');
+  check('Warnungen ohne Anmeldung gesperrt', r.status === 401);
+
+  console.log('\n[9] Antworten und Reaktionen (v0.4)');
+  r = await call('POST', '/api/panel/send', { to: 0xffffffff, channel: 0, text: 'Wer ist heute am Gipfel?' });
+  const orig = r.json;
+  check('Nachricht gesendet', r.status === 200 && orig?.packetId > 0, r.text);
+  await sleep(2700);
+  r = await call('POST', '/api/panel/send', { to: 0xffffffff, channel: 0, text: '👍', emoji: true });
+  check('Reaktion ohne Bezug -> 400', r.status === 400);
+  r = await call('POST', '/api/panel/send', { to: 0xffffffff, channel: 0, text: '👍', emoji: true, replyId: orig.packetId });
+  check('Reaktion gesendet', r.status === 200 && r.json?.emoji === true, r.text);
+  const recR = await until(async () => (await (await fetch(MOCK + '/_received')).json()).find((x) => x.text === '👍'), 8000);
+  check('… kommt mit emoji und replyId bei der Node an', recR?.emoji === 1 && recR?.replyId === orig.packetId, JSON.stringify(recR));
+  await sleep(2700);
+  r = await call('POST', '/api/panel/send', { to: 0xffffffff, channel: 0, text: 'Ich, ab 10 Uhr', replyId: orig.packetId });
+  check('Antwort gesendet', r.status === 200, r.text);
+  // Reaktion und Antwort aus dem Funknetz auf unsere Nachricht
+  await fetch(MOCK + '/_text', { method: 'POST', body: JSON.stringify({ text: '❤️', emoji: true, replyId: orig.packetId }) });
+  await fetch(MOCK + '/_text', { method: 'POST', body: JSON.stringify({ text: 'Ich komme auch', replyId: orig.packetId }) });
+  const thread = await until(async () => {
+    const t = (await call('GET', '/api/panel/messages?conv=ch:0')).json;
+    const o = t?.messages?.find((x) => x.packetId === orig.packetId);
+    return o?.reactions?.length >= 2 && t.messages.some((x) => x.text === 'Ich komme auch') ? t : null;
+  }, 10000);
+  const om = thread?.messages?.find((x) => x.packetId === orig.packetId);
+  check('Reaktionen hängen an der Nachricht (eigene und fremde)', om?.reactions?.some((x) => x.emoji === '👍' && x.mine) && om.reactions.some((x) => x.emoji === '❤️' && !x.mine && x.fromName === 'Mock Tester'), JSON.stringify(om?.reactions));
+  check('… und stehen nicht als eigene Nachricht im Verlauf', thread && !thread.messages.some((x) => x.emoji && x.replyId === orig.packetId));
+  check('Antworten zeigen die zitierte Nachricht', thread?.messages?.filter((x) => x.reply?.text === 'Wer ist heute am Gipfel?').length === 2, JSON.stringify(thread?.messages?.map((x) => [x.text, x.reply])));
+
+  console.log('\n[10] Wegpunkte (v0.4)');
+  r = await call('POST', '/api/panel/waypoint', { lat: 47.65, lon: 9.17, name: 'x'.repeat(40) });
+  check('Zu langer Name -> 400', r.status === 400);
+  r = await call('POST', '/api/panel/waypoint', { lat: 47.65, lon: 9.17, name: 'Gipfelkreuz', description: 'Treffpunkt', icon: '⛰️', expireHours: 24, channel: 0 });
+  const wid = r.json?.id;
+  check('Wegpunkt gesendet', r.status === 200 && wid > 0, r.text);
+  const recW = await until(async () => (await (await fetch(MOCK + '/_received')).json()).find((x) => x.port === 8 && x.waypoint?.id === wid), 8000);
+  check('… kommt als Wegpunkt-Paket bei der Node an', recW && recW.to === 0xffffffff && recW.waypoint.name === 'Gipfelkreuz' && recW.waypoint.icon === '⛰'.codePointAt(0) && recW.waypoint.expire > now / 1000, JSON.stringify(recW));
+  r = await call('GET', '/api/panel/waypoints');
+  const wme = r.json?.waypoints?.find((x) => x.id === wid);
+  check('… steht in der Liste (eigener, änderbar)', wme && wme.mine && wme.editable && wme.icon === '⛰' && Math.abs(wme.lat - 47.65) < 1e-6, JSON.stringify(wme));
+  r = await call('POST', '/api/panel/waypoint', { lat: 47.66, lon: 9.18, name: 'Zu schnell' });
+  check('Zweiter Wegpunkt sofort danach -> 429', r.status === 429);
+  // Wegpunkt einer anderen Node, gesperrt
+  await fetch(MOCK + '/_waypoint', { method: 'POST', body: JSON.stringify({ id: 4242, latitudeI: 476600000, longitudeI: 91900000, name: 'Hütte', icon: 0x1f3e0, lockedTo: 3000000042 }) });
+  const fw = await until(async () => (await call('GET', '/api/panel/waypoints')).json?.waypoints?.find((x) => x.id === 4242), 8000);
+  check('Fremder Wegpunkt aus dem Funknetz erscheint', fw && fw.name === 'Hütte' && fw.icon === '🏠' && fw.fromName === 'Mock Tester', JSON.stringify(fw));
+  check('… gesperrt: nicht änderbar', fw && fw.editable === false);
+  await sleep(10200);
+  r = await call('POST', '/api/panel/waypoint', { id: 4242, lat: 47.7, lon: 9.2, name: 'Meins' });
+  check('Gesperrten Wegpunkt ändern -> 403', r.status === 403);
+  r = await call('POST', '/api/panel/waypoint-delete', { id: wid });
+  check('Eigenen Wegpunkt löschen', r.status === 200, r.text);
+  const recD = await until(async () => (await (await fetch(MOCK + '/_received')).json()).find((x) => x.port === 8 && x.waypoint?.id === wid && x.waypoint.expire === 1), 8000);
+  check('… geht mit abgelaufenem Datum ins Netz', !!recD);
+  r = await call('GET', '/api/panel/waypoints');
+  check('… und ist aus der Liste verschwunden', !r.json?.waypoints?.some((x) => x.id === wid) && r.json.waypoints.some((x) => x.id === 4242));
+
+  console.log('\n[11] Konfiguration sichern und wiederherstellen (v0.4)');
+  r = await call('GET', '/api/panel/config-export');
+  const cfgFile = r.json;
+  check('Konfiguration als Datei', r.status === 200 && /attachment; filename="mesh-control-config-/.test(r.headers.get('content-disposition')) && cfgFile?.format === 'mesh-control-node-config', r.text.slice(0, 200));
+  check('… ohne Geheimnisse (WLAN, Schlüssel, Passwörter)', !/GEHEIM|R0VIRUlN/.test(r.text) && cfgFile?.config?.network?.wifiEnabled === true, r.text.match(/GEHEIM[^"]*/)?.[0]);
+  check('… mit Kanälen, ohne Kanalschlüssel', cfgFile?.channels?.length >= 2 && cfgFile.channels.every((c) => !('psk' in (c.settings || {}))));
+  r = await call('GET', '/api/panel/config-export?keys=1');
+  check('Mit Kanalschlüsseln auf Wunsch', r.json?.channelKeys === true && r.json.channels.some((c) => c.settings?.psk === 'R0VIRUlNLUtBTkFMLVBTSw==') && !/GEHEIM/.test(r.text));
+  const keyed = r.json;
+  r = await call('POST', '/api/panel/config-restore', { file: { format: 'etwas-anderes' } });
+  check('Fremde Datei -> 400', r.status === 400);
+  r = await call('POST', '/api/panel/config-restore', { file: cfgFile });
+  check('Gleiche Datei: keine Unterschiede', r.status === 200 && r.json?.sameNode === true && r.json.sections.length === 0, JSON.stringify(r.json?.sections));
+  const mod = JSON.parse(JSON.stringify(keyed));
+  mod.config.position.positionBroadcastSecs = 1200;
+  mod.config.network.wifiEnabled = false;
+  mod.modules.telemetry.deviceUpdateInterval = 3600;
+  mod.config.device.nodeInfoBroadcastSecs = 60; // unter dem Minimum: wird übersprungen
+  mod.channels.find((c) => c.index === 1).settings.name = 'Privat2';
+  r = await call('POST', '/api/panel/config-restore', { file: JSON.stringify(mod) });
+  const secs = r.json?.sections || [];
+  const sp = secs.find((s) => s.key === 'config.position');
+  check('Vergleich zeigt geänderte Werte', sp?.changes?.some((c) => c.k === 'positionBroadcastSecs' && String(c.old) === '900' && String(c.new) === '1200'), JSON.stringify(secs).slice(0, 400));
+  check('… WLAN/Netzwerk wird nie übernommen', secs.find((s) => s.key === 'config.network')?.noRestore === true);
+  check('… ungültige Werte werden übersprungen', secs.find((s) => s.key === 'config.device')?.skipped?.some((x) => x.k === 'nodeInfoBroadcastSecs'));
+  check('… Kanal mit neuem Namen', secs.find((s) => s.key === 'channel.1')?.changes?.some((c) => c.new === 'Privat2'));
+  r = await call('POST', '/api/panel/config-restore', { file: mod, sections: ['config.network'], apply: true, confirm: 'danger' });
+  check('Nur Netzwerk ausgewählt -> 400', r.status === 400, r.text);
+  r = await call('POST', '/api/panel/config-restore', { file: mod, sections: ['config.position', 'module.telemetry', 'channel.1'], apply: true });
+  check('Ohne Bestätigung -> 428', r.status === 428, r.text);
+  r = await call('POST', '/api/panel/config-restore', { file: mod, sections: ['config.position', 'module.telemetry', 'channel.1'], apply: true, confirm: true });
+  check('Wiederherstellen gesendet (eine Transaktion, Neustart)', r.status === 200 && r.json?.restart === true, r.text);
+  const ms = await until(async () => { const s2 = await (await fetch(MOCK + '/_state')).json(); return s2.config.position.positionBroadcastSecs === 1200 && s2.channels[1]?.settings?.name === 'Privat2' ? s2 : null; }, 15000);
+  check('… Node hat die Werte übernommen', !!ms && ms.moduleConfig.telemetry.deviceUpdateInterval === 3600 && ms.config.network.wifiEnabled === true);
+  check('… Kanalschlüssel blieb erhalten', ms?.channels?.[1]?.settings?.psk === 'R0VIRUlNLUtBTkFMLVBTSw==', JSON.stringify(ms?.channels?.[1]));
+  const ver = await until(async () => { const a = (await call('GET', '/api/panel/audit?limit=5')).json; const e = a?.find((x) => x.action === 'config-restore'); return e && e.status !== 'sent' ? e : null; }, 40000);
+  check('… und die Kontrolle bestätigt die Werte', ver?.status === 'verified', JSON.stringify(ver));
+  const recTx = (await (await fetch(MOCK + '/_received')).json()).filter((x) => x.admin);
+  const bi = recTx.findLastIndex((x) => x.admin.beginEditSettings), ci = recTx.findLastIndex((x) => x.admin.commitEditSettings);
+  check('… in einer Transaktion (begin … commit)', bi >= 0 && ci > bi && recTx.slice(bi, ci).some((x) => x.admin.setChannel), `${bi}/${ci}`);
+
+  console.log('\n[12] "Nicht ansprechbar", Infos zur Nachricht, GPS-Verlauf');
+  const UN = 0x7e57c0df; // endet auf 0xDF: dient auch als Weiterleiter
+  const ni = (user) => fetch(MOCK + '/_nodeinfo', { method: 'POST', body: JSON.stringify({ from: UN, user: { id: '!7e57c0df', longName: 'Relay RAK', shortName: 'RAK', ...user } }) });
+  await ni({ isUnmessagable: true, role: 'ROUTER' });
+  const un1 = await until(async () => { const x = (await call('GET', '/api/panel/nodes')).json?.nodes?.find((y) => y.num === UN); return x?.is_unmessagable ? x : null; }, 8000);
+  check('NodeInfo mit "nicht ansprechbar" landet in der Node-Liste', !!un1);
+  r = await call('POST', '/api/panel/send', { to: UN, text: 'Hallo Router' });
+  check('Direktnachricht an "nicht ansprechbar" -> 409', r.status === 409 && /nicht ansprechbar/.test(r.json?.error || ''), r.text);
+  check('… und geht nicht an die Node', !(await (await fetch(MOCK + '/_received')).json()).some((x) => x.text === 'Hallo Router'));
+  await ni({}); // ältere Firmware: Feld fehlt ganz
+  const un2 = await until(async () => { const x = (await call('GET', '/api/panel/nodes')).json?.nodes?.find((y) => y.num === UN); return x && x.is_unmessagable === false ? x : null; }, 8000);
+  check('NodeInfo ohne das Feld setzt es in der Datenbank zurück', !!un2);
+  await sleep(2600);
+  r = await call('POST', '/api/panel/send', { to: UN, text: 'Jetzt geht es' });
+  check('… danach sind Direktnachrichten wieder möglich', r.status === 200, r.text);
+  // Weitergeleitete Nachricht: Infos mit Weiterleiter und Empfangszeit auf die Millisekunde
+  const t0 = Date.now();
+  await fetch(MOCK + '/_text', { method: 'POST', body: JSON.stringify({ text: 'Über den Relay', hops: 1, relay: 0xdf }) });
+  const rm = await until(async () => (await call('GET', '/api/panel/messages?conv=ch:0')).json?.messages?.find((x) => x.text === 'Über den Relay'), 8000);
+  r = await call('GET', `/api/panel/message-info?key=${rm?.key}`);
+  const mi = r.json || {};
+  check('Info: Weiterleiter mit Name und Byte', mi.relayByte === 0xdf && mi.relay?.num === UN && mi.relay?.name === 'Relay RAK' && mi.hops === 1, r.text);
+  const rx = mi.receivedAt ? new Date(mi.receivedAt).getTime() : 0;
+  check('Info: Empfangszeit auf die Millisekunde', rx >= t0 - 50 && rx <= t0 + 5000 && /\.\d{3}Z$/.test(mi.receivedAt), String(mi.receivedAt));
+  check('Info: Zeit laut Node, Signal und Paket-ID', mi.nodeTime && mi.snr === 5 && mi.rssi === -90 && mi.packetId > 0);
+  r = await call('GET', `/api/panel/message-info?key=${orig.key}`);
+  check('Info zu einer eigenen Nachricht (Panel)', r.json?.dir === 'out' && r.json.packetId === orig.packetId && r.json.sentAt, r.text);
+  r = await call('GET', '/api/panel/message-info?key=x1');
+  check('Info: ungültiger Schlüssel -> 400', r.status === 400);
+  // GPS-Verlauf: Positionen von A mit genauen Koordinaten, neueste zuerst, seitenweise
+  for (let i = 0; i < 3; i++) await q("INSERT INTO positions (num, time, lat, lon, alt, precision, sats, source) VALUES ($1,$2,$3,9.1801234,400,0,7,'packet') ON CONFLICT DO NOTHING", [A, new Date(now - (i + 1) * 600e3), 47.6601234 + i / 1000]);
+  r = await call('GET', `/api/panel/position-history?num=${A}&limit=2`);
+  const gp = r.json;
+  check('GPS-Verlauf: neueste zuerst, genaue Koordinaten', gp?.points?.length === 2 && gp.points[0].t >= gp.points[1].t && gp.total >= 2 && Number.isFinite(gp.points[0].lat), r.text.slice(0, 300));
+  r = await call('GET', `/api/panel/position-history?num=${A}&limit=2&before=${new Date(gp.points[1].t).toISOString()}`);
+  check('… nächste Seite schließt lückenlos an', r.json?.points?.every((x) => x.t < gp.points[1].t));
+  r = await call('GET', '/api/panel/position-history');
+  check('… ohne Node -> 400', r.status === 400);
+
+  console.log('\n[13] Anfrage: Quittung, dann absichtlich keine Antwort (NO_RESPONSE)');
+  r = await call('POST', '/api/panel/request', { to: UN, kind: 'user' });
+  check('Anfrage gesendet', r.status === 200, r.text);
+  const reqRow = await until(async () => (await q("SELECT packet_id FROM panel_out WHERE id = $1 AND packet_id IS NOT NULL", [r.json?.id])).rows[0], 5000);
+  const rid = Number(reqRow?.packet_id);
+  const statusOf = async () => (await q('SELECT status, detail FROM panel_out WHERE id = $1', [r.json.id])).rows[0];
+  await fetch(MOCK + '/_routing', { method: 'POST', body: JSON.stringify({ from: UN, requestId: rid, error: 'NONE' }) });
+  const s1 = await until(async () => { const s = await statusOf(); return s?.status === 'acked' ? s : null; }, 8000);
+  check('Routing-Quittung: empfangen, noch ohne Vermerk', s1 && s1.detail == null, JSON.stringify(s1));
+  await fetch(MOCK + '/_routing', { method: 'POST', body: JSON.stringify({ from: UN, requestId: rid, error: 'NO_RESPONSE' }) });
+  const s2 = await until(async () => { const s = await statusOf(); return s?.detail === 'NO_RESPONSE' ? s : null; }, 8000);
+  check('NO_RESPONSE nach der Quittung wird vermerkt', s2?.status === 'acked', JSON.stringify(await statusOf()));
+  r = await call('GET', `/api/panel/nodes/${UN}`);
+  check('… und steht in "Meine Anfragen"', r.json?.requests?.some((x) => x.kind === 'request' && x.detail === 'NO_RESPONSE'));
   await db.end();
 
   console.log(`\nErgebnis: ${pass} ok, ${fail} Fehler`);

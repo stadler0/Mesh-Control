@@ -69,22 +69,25 @@ function createNotifier({ adminPool, log, publicUrl }) {
   }
 
   // ---- Senden ----------------------------------------------------------------------------------------------------------
-  async function sendNtfy({ title, body, conv }) {
+  // Ziel beim Antippen der Meldung: ein Gespräch (conv) oder eine feste Seite (url, z. B. /panel#/node/123)
+  const linkOf = ({ conv, url }) => url || (conv ? `/panel#/chat/${encodeURIComponent(conv)}` : null);
+  async function sendNtfy({ title, body, conv, url, tags }) {
     const n = settings.ntfy;
     if (!n.enabled || !n.topic) return false;
-    const headers = { Title: encodeHeader(title), Tags: 'satellite_antenna' };
+    const headers = { Title: encodeHeader(title), Tags: tags || 'satellite_antenna' };
     if (n.token) headers.Authorization = n.token.includes(':') ? `Basic ${Buffer.from(n.token).toString('base64')}` : `Bearer ${n.token}`;
-    if (publicUrl && conv) headers.Click = `${publicUrl.replace(/\/+$/, '')}/panel#/chat/${encodeURIComponent(conv)}`;
+    const link = linkOf({ conv, url });
+    if (publicUrl && link) headers.Click = `${publicUrl.replace(/\/+$/, '')}${link}`;
     const r = await fetch(`${n.url}/${n.topic}`, { method: 'POST', headers, body, signal: AbortSignal.timeout(10000) });
     if (!r.ok) throw new Error(`ntfy antwortet ${r.status}`);
     return true;
   }
-  async function sendPush({ title, body, conv }) {
+  async function sendPush({ title, body, conv, url, tag }) {
     const { rows } = await adminPool.query('SELECT endpoint, sub FROM app_push_subs');
     let ok = 0;
     for (const r of rows) {
       try {
-        await webpush.sendNotification(r.sub, JSON.stringify({ title, body, tag: conv || 'mesh-control', url: conv ? `/panel#/chat/${encodeURIComponent(conv)}` : '/panel' }), { TTL: 3600 });
+        await webpush.sendNotification(r.sub, JSON.stringify({ title, body, tag: tag || conv || 'mesh-control', url: linkOf({ conv, url }) || '/panel' }), { TTL: 3600 });
         ok++;
       } catch (e) {
         // Abo abgelaufen oder vom Browser zurückgezogen: entfernen
@@ -131,7 +134,10 @@ function createNotifier({ adminPool, log, publicUrl }) {
     }
   }
 
-  return { init, view, save, subscribe, unsubscribe, test, onTexts };
+  // Warnungen (alerts.js): gehen immer raus, unabhängig von den Schaltern für Direkt- und Kanalnachrichten
+  const alert = (msg) => deliver({ ...msg, tags: 'warning', tag: `alert-${msg.url || ''}` });
+
+  return { init, view, save, subscribe, unsubscribe, test, onTexts, alert };
 }
 
 // HTTP-Header dürfen nur Latin-1 enthalten; ntfy versteht RFC 2047 für UTF-8-Titel

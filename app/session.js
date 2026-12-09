@@ -21,7 +21,7 @@ function encodeBatch(batch) {
   const buf = Buffer.alloc(size);
   let off = 0;
   for (const f of batch) {
-    buf.writeUInt32LE(0, off); // seq 0 = keine Reihenfolgeprüfung
+    buf.writeUInt32LE(f.ms || 0, off); // Feld "seq" trägt hier die Millisekunden der Empfangszeit (0–999); store.js prüft keine Reihenfolge
     buf.writeUInt32LE(f.ts, off + 4);
     buf.writeUInt16LE(f.bytes.length, off + 8);
     f.bytes.copy(buf, off + 10);
@@ -72,7 +72,8 @@ async function createSession({ adminPool, dbUrl, num, root, log, onTexts }) {
     num, schema, pool, core, panel,
     addFrame(bytes) {
       if (closed) return;
-      pending.push({ ts: Math.floor(Date.now() / 1000), bytes });
+      const now = Date.now();
+      pending.push({ ts: Math.floor(now / 1000), ms: now % 1000, bytes });
       if (pending.length > 50000) pending.splice(0, pending.length - 50000);
     },
     async status(data) {

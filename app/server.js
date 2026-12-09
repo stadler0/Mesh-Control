@@ -19,6 +19,8 @@ const { createRelay } = require('./relay.js');
 const { createNotifier } = require('./notify.js');
 const { createUpdateCheck } = require('./updates.js');
 const { createBackup } = require('./backup.js');
+const { createRetention } = require('./retention.js');
+const { createAlerts } = require('./alerts.js');
 
 types.setTypeParser(20, (v) => Number(v)); // BIGINT -> Zahl (Node-Nummern sind 32 Bit)
 
@@ -48,6 +50,8 @@ const manager = createManager({ adminPool, dbUrl: DB_URL, root, log, hooks: {
   linkDown: () => relay?.dropAll(),
   texts: (list, session) => notifier.onTexts(list, session),
 } });
+const retention = createRetention({ adminPool, log });
+const alerts = createAlerts({ adminPool, log, notifier, getSession: () => manager.session(), getLang: () => getLang() });
 
 // ---------------------------------------------------------------------------
 // Antworten
@@ -296,6 +300,14 @@ async function route(req, res) {
   if (p === '/api/backup/download' && req.method === 'GET') {
     return backup.download(url.searchParams.get('name'), res, { 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': CSP });
   }
+  // Aufbewahrungsdauer (alle Nodes)
+  if (p === '/api/retention' && req.method === 'GET') return send(res, 200, await retention.view());
+  if (p === '/api/retention' && req.method === 'POST') return send(res, 200, await retention.save(await readJson(req, 4096)));
+  if (p === '/api/retention/run' && req.method === 'POST') { await retention.run(); return send(res, 200, await retention.view()); }
+  // Warnungen
+  if (p === '/api/alerts' && req.method === 'GET') return send(res, 200, await alerts.view());
+  if (p === '/api/alerts' && req.method === 'POST') return send(res, 200, await alerts.save(await readJson(req, 32768)));
+  if (p === '/api/alerts/check' && req.method === 'POST') { const r = await alerts.check(); return send(res, 200, { ...(await alerts.view()), fired: r.fired }); }
   if (p.startsWith('/api/panel/')) {
     const panel = manager.panel();
     if (!panel) {
@@ -325,6 +337,8 @@ async function start() {
   await manager.init();
   await notifier.init();
   await backup.init();
+  retention.init();
+  await alerts.init();
   if (RELAY_PORT > 0) {
     relay = createRelay({ port: RELAY_PORT, root, log, getLink: () => manager.link(),
       isAllowed: (ip) => !LAN_ONLY || PRIVATE.test(ip) });

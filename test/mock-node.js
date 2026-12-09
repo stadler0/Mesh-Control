@@ -16,6 +16,8 @@ const Routing = root.lookupType('meshtastic.Routing');
 const Admin = root.lookupType('meshtastic.AdminMessage');
 const PortNum = root.lookupEnum('meshtastic.PortNum');
 const Telemetry = root.lookupType('meshtastic.Telemetry');
+const Waypoint = root.lookupType('meshtastic.Waypoint');
+let sendToClient = null; // zuletzt verbundener Client (für /_waypoint und /_text)
 let noEnv = false; // /_noenv: die Node beantwortet Umweltabfragen nicht mehr, /_env: wieder normal
 
 const ME = Number(process.env.MOCK_NUM || 0x7e570001), SENDER = 3000000042, BROADCAST = 0xffffffff;
@@ -65,6 +67,42 @@ http.createServer((req, res) => {
     });
     return;
   }
+  // Test-Hilfe: ein Paket "aus dem Funknetz" an den verbundenen Client schicken (Wegpunkt oder Text mit Antwort/Reaktion)
+  // Test-Hilfe: Routing-Antwort einer Node auf eine Anfrage (z. B. erst Quittung NONE, dann NO_RESPONSE wie echte Firmware)
+  if (req.method === 'POST' && req.url === '/_routing') {
+    const ch = [];
+    req.on('data', (c) => ch.push(c));
+    req.on('end', () => {
+      try {
+        const b = JSON.parse(Buffer.concat(ch).toString() || '{}');
+        if (!sendToClient) throw new Error('kein Client');
+        sendToClient({ packet: { from: b.from || SENDER, to: ME, id: 500001 + Math.floor(Math.random() * 1e6), rxTime: Math.floor(Date.now() / 1000), rxSnr: 4, rxRssi: -95, hopStart: 3, hopLimit: 3,
+          decoded: { portnum: 5, payload: Buffer.from(Routing.encode(Routing.fromObject({ errorReason: b.error || 'NONE' })).finish()), requestId: b.requestId } } });
+        res.writeHead(200); res.end('ok');
+      } catch (e) { res.writeHead(400); res.end(e.message); }
+    });
+    return;
+  }
+  if (req.method === 'POST' && (req.url === '/_waypoint' || req.url === '/_text' || req.url === '/_nodeinfo')) {
+    const ch = [];
+    req.on('data', (c) => ch.push(c));
+    req.on('end', () => {
+      try {
+        const b = JSON.parse(Buffer.concat(ch).toString() || '{}');
+        if (!sendToClient) throw new Error('kein Client');
+        const User = root.lookupType('meshtastic.User');
+        const decoded = req.url === '/_waypoint' ? { portnum: 8, payload: Buffer.from(Waypoint.encode(Waypoint.fromObject(b)).finish()) }
+          : req.url === '/_nodeinfo' ? { portnum: 4, payload: Buffer.from(User.encode(User.fromObject(b.user || {})).finish()) }
+          : { portnum: 1, payload: Buffer.from(b.text || ''), replyId: b.replyId || 0, emoji: b.emoji ? 1 : 0 };
+        // hops: wie viele Weiterleitungen (hopStart 3); relay: letztes Byte des Weiterleiters
+        const hops = b.hops || 0;
+        sendToClient({ packet: { from: b.from || SENDER, to: b.to ?? BROADCAST, id: 600001 + Math.floor(Math.random() * 1e6), channel: 0, rxTime: Math.floor(Date.now() / 1000), rxSnr: 5, rxRssi: -90,
+          hopStart: 3, hopLimit: 3 - hops, relayNode: b.relay || 0, decoded } });
+        res.writeHead(200); res.end('ok');
+      } catch (e) { res.writeHead(400); res.end(e.message); }
+    });
+    return;
+  }
   if (req.url === '/_noenv') { noEnv = true; res.writeHead(200); return res.end('ok'); }
   if (req.url === '/_env') { noEnv = false; res.writeHead(200); return res.end('ok'); }
   if (req.url === '/_hang') { hangReport = true; res.writeHead(200); return res.end('ok'); }
@@ -83,6 +121,7 @@ net.createServer((s) => {
     const b = Buffer.from(FromRadio.encode(FromRadio.fromObject(o)).finish());
     s.write(Buffer.concat([Buffer.from([0x94, 0xc3, b.length >> 8, b.length & 255]), b]));
   };
+  sendToClient = out;
   const textIn = (id, text, to) => out({ packet: { from: SENDER, to, id, rxTime: Math.floor(Date.now() / 1000), rxSnr: 4.25, rxRssi: -104, hopStart: 3, hopLimit: 2, decoded: { portnum: 1, payload: Buffer.from(text) } } });
   const ackFrom = (from, to, requestId, err = 0) => out({ packet: { from, to, id: 800001 + Math.floor(Math.random() * 1e6), rxTime: Math.floor(Date.now() / 1000), rxSnr: 3, rxRssi: -99, hopStart: 3, hopLimit: 3,
     decoded: { portnum: 5, payload: Buffer.from(Routing.encode({ errorReason: err }).finish()), requestId } } });
@@ -124,6 +163,9 @@ net.createServer((s) => {
         const portNo = typeof p.decoded.portnum === 'string' ? PortNum.values[p.decoded.portnum] : p.decoded.portnum; // toObject liefert Namen
         const rec = { to: p.to, channel: p.channel, id: p.id, hopLimit: p.hopLimit, wantAck: p.wantAck, port: portNo, wantResponse: p.decoded.wantResponse };
         if (portNo === 1) rec.text = payload.toString('utf8');
+        if (p.decoded.replyId) rec.replyId = p.decoded.replyId;
+        if (p.decoded.emoji) rec.emoji = p.decoded.emoji;
+        if (portNo === 8) rec.waypoint = root.lookupType('meshtastic.Waypoint').toObject(root.lookupType('meshtastic.Waypoint').decode(payload), { longs: Number });
         if (portNo === 6) {
           const a = Admin.toObject(Admin.decode(payload), OBJ);
           rec.admin = a;

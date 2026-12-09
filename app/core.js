@@ -223,6 +223,15 @@
       return out;
     }
 
+    // Letzter Weiterleiter: bester Kandidat und ob er nur geraten ist. Eindeutig ist er, wenn nur eine Node passt oder genau eine
+    // der passenden Nodes ein direkter Funk-Nachbar ist (nur so eine kann das Paket direkt an uns gegeben haben).
+    relayPick(relayByte, excludeNum) {
+      const cand = this.relayCandidates(relayByte, excludeNum);
+      if (!cand.length) return { node: null, guess: false, count: 0 };
+      const direct = cand.filter((n) => n.hopsAway === 0 && !n.viaMqtt);
+      return { node: cand[0], guess: cand.length > 1 && direct.length !== 1, count: cand.length };
+    }
+
     // ---- Frames -------------------------------------------------------------
 
     // Ein Frame vom ESP: seq, Empfangszeit (Unix s, 0 = unbekannt), FromRadio-Bytes
@@ -317,14 +326,17 @@
       this.emit('node', n);
     }
 
+    // Eine User-Nachricht (NODEINFO_APP oder NodeDB beim Verbinden) ist immer vollständig: fehlt is_unmessagable (optional bool,
+    // ältere Firmware lässt es weg), heißt das "nicht gesetzt" = false. Sonst bliebe ein früheres true für immer hängen.
     applyUser(n, u) {
-      n.user = { ...n.user, ...u };
+      const unmsg = !!u.isUnmessagable;
+      n.user = { ...n.user, ...u, isUnmessagable: unmsg };
+      n.unmessagable = unmsg;
       if (u.longName) n.longName = u.longName;
       if (u.shortName) n.shortName = u.shortName;
       if (u.hwModel) n.hwModel = u.hwModel;
       n.role = u.role || 'CLIENT';
       if (u.publicKey) n.publicKey = u.publicKey;
-      if (u.isUnmessagable) n.unmessagable = true;
     }
 
     // ---- Datenbank ----------------------------------------------------------
@@ -808,11 +820,14 @@
 
     hopLimit() { return this.config.lora?.hopLimit || 3; }
 
-    encodePacket({ to, channel = 0, portnum, payload, wantAck = false, wantResponse = false, hopLimit }) {
+    // replyId: Antwort auf dieses Paket; emoji: der Text ist eine Reaktion (Emoji) auf replyId
+    encodePacket({ to, channel = 0, portnum, payload, wantAck = false, wantResponse = false, hopLimit, replyId = 0, emoji = false }) {
       const id = this.newPacketId();
+      const decoded = { portnum, payload, wantResponse };
+      if (replyId) decoded.replyId = replyId >>> 0;
+      if (emoji) decoded.emoji = 1;
       const packet = {
-        to: to >>> 0, channel, id, wantAck, hopLimit: hopLimit ?? this.hopLimit(),
-        decoded: { portnum, payload, wantResponse },
+        to: to >>> 0, channel, id, wantAck, hopLimit: hopLimit ?? this.hopLimit(), decoded,
       };
       const bytes = this.T.ToRadio.encode(this.T.ToRadio.create({ packet })).finish();
       return { id, bytes };
