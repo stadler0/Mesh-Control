@@ -15,7 +15,7 @@ node test/core-test.js || exit 1
 node test/settings-test.js || exit 1
 
 MOCK_PORT=$MPORT MOCK_HTTP_PORT=$MHTTP MOCK_REBOOT=0 node test/mock-node.js > "$LOG/mock.log" 2>&1 & MOCK=$!
-(cd app && PORT=$PORT ADMIN_PASSWORD=$PW PANEL_RESYNC_MS=6000 PANEL_RESYNC_GAP_MS=3000 ENV_POLL_SECS=30 NODE_HTTP_PORT=$MHTTP RELAY_PORT=$RPORT UPDATE_CHECK=false BACKUP_DIR="$LOG/backups" node server.js > "$LOG/server.log" 2>&1) & SRV=$!
+(cd app && PORT=$PORT ADMIN_PASSWORD=$PW PANEL_RESYNC_MS=6000 PANEL_RESYNC_GAP_MS=3000 ENV_POLL_SECS=30 NODE_HTTP_PORT=$MHTTP RELAY_PORT=$RPORT UPDATE_CHECK=false METRICS_TOKEN=test-metrics-token BACKUP_DIR="$LOG/backups" node server.js > "$LOG/server.log" 2>&1) & SRV=$!
 trap 'kill $MOCK $SRV 2>/dev/null' EXIT
 for _ in $(seq 1 40); do curl -sf "http://127.0.0.1:$PORT/api/health" >/dev/null && break; sleep 0.5; done
 
@@ -28,6 +28,10 @@ PANEL_URL="http://127.0.0.1:$PORT" MOCK_URL="http://127.0.0.1:$MHTTP" PANEL_PASS
 RC=$?
 if [ $RC -eq 0 ]; then
   PANEL_URL="http://127.0.0.1:$PORT" MOCK_URL="http://127.0.0.1:$MHTTP" PANEL_PASSWORD=$PW RELAY_PORT=$RPORT node test/features-test.js
+  RC=$?
+fi
+if [ $RC -eq 0 ]; then
+  PANEL_URL="http://127.0.0.1:$PORT" MOCK_URL="http://127.0.0.1:$MHTTP" PANEL_PASSWORD=$PW RELAY_PORT=$RPORT METRICS_TOKEN=test-metrics-token node test/v05-test.js
   RC=$?
 fi
 [ $RC -ne 0 ] && { echo "--- Server-Log (Ende) ---"; tail -40 "$LOG/server.log"; }

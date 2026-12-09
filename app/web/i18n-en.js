@@ -565,4 +565,76 @@ I18N.load({
   '{0}: Die Node hat die Anfrage erhalten, aber nicht geantwortet. {1}': '{0}: The node received the request but did not answer. {1}',
   '{0}: fehlgeschlagen{1}.': '{0}: failed{1}.',
   'empfangen, antwortet absichtlich nicht': 'received, deliberately not answering',
+  // ---- v0.5: Erreichbarkeit, Ratenbegrenzung, Automatisierung, Verbindungen, Berichte, Prometheus ----
+  'Ansprechbar': 'Messageable', 'Nicht erreichbar': 'Not reachable', 'nicht gehört seit': 'not heard for', 'Nicht erreichbar ab': 'Not reachable after',
+  '{0} Std.': '{0} h', '{0} Tagen': '{0} days', 'Seit mehr als {0} Std. nicht gehört.': 'Not heard for more than {0} h.',
+  'Die letzte Sendung an diese Node kam nicht an ({0}, {1}), und seitdem wurde sie nicht mehr gehört.': 'The last message to this node was not delivered ({0}, {1}), and it has not been heard since.',
+  'Ratenbegrenzung': 'Rate limit', 'an · {0} zurückgehalten, {1} abgelehnt': 'on · {0} held back, {1} refused',
+  'Damit keine App die Node überlastet: Texte höchstens alle 2 s (zu schnelle werden kurz zurückgehalten), Traceroutes alle 30 s, Position und Telemetrie alle 10 s (zu schnelle lehnt Mesh Control ab, wie die Firmware). Abschalten mit RELAY_RATE_LIMIT=false.':
+    'So that no app overloads the node: texts at most every 2 s (faster ones are held back briefly), traceroutes every 30 s, position and telemetry every 10 s (faster ones are refused by Mesh Control, like the firmware does). Turn off with RELAY_RATE_LIMIT=false.',
+  // Automatisierung
+  'Automatisierung': 'Automation', 'Automatische Antworten': 'Automatic replies', 'Geplante Nachrichten': 'Scheduled messages',
+  'Mesh Control antwortet selbst auf Stichworte (z. B. „ping“) und sendet geplante Nachrichten über die verbundene Node. Automatische Nachrichten sind im Chat als „Bot“ markiert und zählen zum Stundenlimit des Panels.':
+    'Mesh Control replies to keywords by itself (e.g. “ping”) and sends scheduled messages through the connected node. Automatic messages are marked “Bot” in the chat and count towards the panel’s hourly limit.',
+  'Wenn eine Nachricht zu einer Regel passt (Groß-/Kleinschreibung egal), antwortet Mesh Control. Auf Kanälen geht die Antwort als „Antwort auf“ an den ganzen Kanal und belegt Sendezeit: nur Kanäle wählen, auf denen das erwünscht ist.':
+    'When a message matches a rule (case does not matter), Mesh Control replies. On channels the reply goes to the whole channel as a reply and uses airtime: only pick channels where that is welcome.',
+  'Antworten auf': 'Reply to', 'Je Absender und Regel höchstens alle': 'At most once per sender and rule every', 'Keine Regeln.': 'No rules.', 'Regel hinzufügen': 'Add rule',
+  'genau': 'exact', 'am Anfang': 'at the start', 'enthält': 'contains', 'Stichwort': 'Keyword', 'Vergleich': 'Match', 'Antwort': 'Reply', 'Vorschau': 'Preview', 'Vorschau: {0}': 'Preview: {0}',
+  'Platzhalter:': 'Placeholders:',
+  '{name} Absender · {short} Kürzel · {snr} · {rssi} · {hops} Weg · {time} · {date} · {node} eigene Node · {online} Nodes online (2 Std.)':
+    '{name} sender · {short} short name · {snr} · {rssi} · {hops} route · {time} · {date} · {node} own node · {online} nodes online (2 h)',
+  'Zur eingestellten Uhrzeit an den gewählten Wochentagen (Zeitzone {0}). War Mesh Control zu der Zeit mehr als 15 Minuten nicht erreichbar, entfällt die Nachricht für diesen Tag.':
+    'At the set time on the chosen weekdays (time zone {0}). If Mesh Control was unavailable for more than 15 minutes at that time, the message is skipped for that day.',
+  'Keine geplanten Nachrichten.': 'No scheduled messages.', 'Geplante Nachricht hinzufügen': 'Add scheduled message', 'Text': 'Text',
+  'Jetzt senden': 'Send now', 'Sendet die Nachricht jetzt einmal über Funk': 'Sends the message once over the radio now', 'Erst speichern': 'Save first', 'Wird gesendet: {0}': 'Sending: {0}',
+  'Mo': 'Mon', 'Di': 'Tue', 'Mi': 'Wed', 'Do': 'Thu', 'Fr': 'Fri', 'Sa': 'Sat', 'So': 'Sun',
+  'Kanal: {0}': 'Channel: {0}', 'Direkt: {0}': 'Direct: {0}', 'Geplant': 'Scheduled',
+  '{0} von höchstens {1} automatischen Nachrichten in der letzten Stunde': '{0} of at most {1} automatic messages in the last hour',
+  'Zuletzt gesendet': 'Recently sent', 'nicht gesendet: {0}': 'not sent: {0}', 'Noch nichts gesendet.': 'Nothing sent yet.',
+  // Karte › Verbindungen
+  'Verbindungen': 'Links', '{0} Verbindungen': '{0} links', '{0} Verbindung': '{0} link',
+  'Alle Quellen': 'All sources', 'Nachbar-Infos': 'Neighbour info', 'direkt gehört': 'heard directly', 'Quelle': 'Source', 'Quelle der Verbindungen': 'Source of the links',
+  'Verbindungen nicht verfügbar': 'Links not available', 'Keine Verbindungen in diesem Zeitraum': 'No links in this period', 'Keine Verbindungen in diesem Zeitraum.': 'No links in this period.',
+  'Grundlage sind Nachbar-Infos (Modul „Nachbar-Info“ der Nodes), direkt gehörte Pakete und Traceroutes. Wähle sonst einen längeren Zeitraum.':
+    'Based on neighbour info (the nodes’ “Neighbor Info” module), packets heard directly and traceroutes. Otherwise pick a longer period.',
+  'SNR bester {0} dB, Mittel {1} dB': 'SNR best {0} dB, average {1} dB', 'SNR bester {0} dB': 'SNR best {0} dB', '{0}× gemeldet · {1}': 'reported {0}× · {1}', '{0} · zuletzt {1}': '{0} · last {1}',
+  '{0} Verbindungen · Schlüssel-Node': '{0} links · key node', '{0} Verbindung · Schlüssel-Node': '{0} link · key node', '{0} Verbindungen · ohne Position': '{0} links · no position', '{0} Verbindung · ohne Position': '{0} link · no position',
+  'Schlüssel-Node': 'Key node', 'Ohne diese Node zerfällt das bekannte Netz in getrennte Teile.': 'Without this node the known mesh falls apart into separate parts.', 'SNR ?': 'SNR ?',
+  'Farbe: bester SNR der Verbindung, Dicke: wie oft gemeldet, gestrichelt: nur aus Traceroutes bekannt. Antippen einer Node zeigt ihre Verbindungen.':
+    'Colour: best SNR of the link, width: how often it was reported, dashed: known from traceroutes only. Tap a node to show its links.',
+  '{0} von {1} Verbindungen fehlen auf der Karte, weil eine Node keine bekannte Position hat.': '{0} of {1} links are missing on the map because a node has no known position.',
+  // Auswertung › Berichte
+  'Übersicht': 'Overview', 'Berichte': 'Reports', 'Ansicht': 'View', 'Lade Bericht …': 'Loading report …', 'Problem-Nodes': 'Problem nodes', 'Nodes mit Akkudaten': 'Nodes with battery data',
+  'Akku unter 20 %, mindestens 3 Tage in Folge ohne volle Ladung, sinkende Tageshöchstspannung, selten gehört (unter 30 % der Stunden) oder nicht erreichbar.':
+    'Battery below 20 %, at least 3 days in a row without a full charge, falling daily peak voltage, rarely heard (under 30 % of hours) or not reachable.',
+  'Keine Auffälligkeiten in diesem Zeitraum.': 'Nothing unusual in this period.',
+  'Akku {0} %': 'Battery {0} %', '{0} Tage ohne volle Ladung': '{0} days without a full charge', 'Spannung sinkt ({0} V/Tag)': 'Voltage dropping ({0} V/day)',
+  'nur in {0} % der Stunden gehört': 'heard in only {0} % of hours', 'seit über {0} Std. nicht gehört': 'not heard for more than {0} h', 'letzte Sendung nicht zugestellt ({0})': 'last message not delivered ({0})',
+  'Solarladung und Akku': 'Solar charging and battery',
+  'Je Tag (Zeitzone {0}) die höchste und niedrigste Spannung. Grün: an diesem Tag voll geladen (Akku ab {1} % oder Spannung ab {2} V). Der heutige Tag zählt noch nicht mit.':
+    'Highest and lowest voltage per day (time zone {0}). Green: fully charged that day (battery at least {1} % or voltage at least {2} V). Today does not count yet.',
+  'Tage voll': 'Days full', 'ohne volle Ladung': 'without full charge', 'Ladung pro Tag': 'Charge per day', 'Trend': 'Trend',
+  '{0} Tage in Folge': '{0} days in a row', '{0} Tag in Folge': '{0} day in a row', '{0} V/Tag': '{0} V/day', 'Spannung je Tag': 'Voltage per day',
+  'Keine Akku- oder Spannungswerte in diesem Zeitraum. Nodes am Netzteil sind nicht dabei.': 'No battery or voltage readings in this period. Nodes on mains power are not included.',
+  'Erreichbarkeit': 'Reachability', 'Erreichbar': 'Reachable', 'Stunden': 'Hours', 'neu': 'new',
+  'Anteil der Stunden mit mindestens einem Paket, gerechnet ab dem ersten Paket im Zeitraum. Nodes, die erst seit weniger als einem Tag zu hören sind, stehen am Ende.':
+    'Share of hours with at least one packet, counted from the first packet in the period. Nodes heard for less than a day are listed at the end.',
+  'Keine Pakete in diesem Zeitraum.': 'No packets in this period.',
+  'Direkt (ohne Weiterleitung, nicht über MQTT) gehörte Nodes. Entfernung zur eigenen Node, nur mit genauer Position.': 'Nodes heard directly (not relayed, not via MQTT). Distance to your node, only with a precise position.',
+  'mit Position': 'with position', 'Am weitesten': 'Farthest', 'SNR (bester)': 'SNR (best)',
+  'Keine direkt gehörte Node mit Position (oder die eigene Node hat keine Position).': 'No directly heard node with a position (or your node has no position).',
+  'Abdeckungskarte öffnen': 'Open coverage map', 'Bericht per Benachrichtigung': 'Report by notification',
+  'Eine kurze Zusammenfassung mit den Problem-Nodes über ntfy oder Push (Einrichtung unter Verbindung › Benachrichtigungen).': 'A short summary with the problem nodes via ntfy or push (set up under Connection › Notifications).',
+  'Bericht senden': 'Send report', 'Rhythmus': 'Interval', 'wöchentlich (letzte 7 Tage)': 'weekly (last 7 days)', 'täglich (letzte 24 Std.)': 'daily (last 24 h)', 'Wochentag': 'Weekday',
+  'Montag': 'Monday', 'Dienstag': 'Tuesday', 'Mittwoch': 'Wednesday', 'Donnerstag': 'Thursday', 'Freitag': 'Friday', 'Samstag': 'Saturday', 'Sonntag': 'Sunday',
+  'Bericht gesendet.': 'Report sent.', 'Zuletzt gesendet {0}': 'Last sent {0}', 'Zeitzone {0}': 'Time zone {0}',
+  // Prometheus
+  'Prometheus:': 'Prometheus:', '(Header „Authorization: Bearer <METRICS_TOKEN>“).': '(header “Authorization: Bearer <METRICS_TOKEN>”).',
+  'Prometheus/Grafana: mit METRICS_TOKEN in der .env gibt es Messwerte unter /metrics.': 'Prometheus/Grafana: set METRICS_TOKEN in .env to get metrics at /metrics.',
+  // Meldungen des Servers (v0.5)
+  'Ungültige Dauer.': 'Invalid duration.', 'Es ist keine Node verbunden.': 'No node is connected.', 'Geplante Nachricht nicht gefunden.': 'Scheduled message not found.',
+  'Uhrzeit im Format HH:MM angeben.': 'Enter the time as HH:MM.', 'Mindestens einen Wochentag wählen.': 'Pick at least one weekday.', 'Ungültiges Ziel einer geplanten Nachricht.': 'Invalid target of a scheduled message.',
+  '{0}: darf nicht leer sein.': '{0}: must not be empty.', '{0}: höchstens {1} Byte.': '{0}: at most {1} bytes.', 'Wartezeit: erlaubt sind 10 bis 86400 Sekunden.': 'Wait time: 10 to 86400 seconds allowed.',
+  'Höchstens {0} Regeln.': 'At most {0} rules.', 'Höchstens {0} geplante Nachrichten.': 'At most {0} scheduled messages.', 'Ungültige Kanäle.': 'Invalid channels.',
+  'Ungültiger Rhythmus.': 'Invalid interval.', 'Ungültiger Wochentag.': 'Invalid weekday.', 'Ungültige Stunde.': 'Invalid hour.',
 });

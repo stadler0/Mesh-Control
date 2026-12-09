@@ -339,7 +339,8 @@ function createStore({ pool, core, log, afterIngest = () => {} }) {
             if (p.port === 'ROUTING_APP' && p.data?.requestId) routingNotes.push({ requestId: p.data.requestId, error: p.payload?.errorReason || 'NONE' });
             // Für das Control Panel: alle Textnachrichten (auch Echos eigener Sendungen), für die Live-Anzeige
             if (p.port === 'TEXT_MESSAGE_APP' && !p.replay && p.payload?.text) {
-              panelTexts.push({ from: p.from, to: p.to, channel: p.channel, id: p.id, text: p.payload.text, time: p.time, local: !!p.local, emoji: !!p.data?.emoji, replyId: p.data?.replyId || 0 });
+              panelTexts.push({ from: p.from, to: p.to, channel: p.channel, id: p.id, text: p.payload.text, time: p.time, local: !!p.local, emoji: !!p.data?.emoji, replyId: p.data?.replyId || 0,
+                snr: p.snr ?? null, rssi: p.rssi ?? null, hops: p.hops ?? null, viaMqtt: !!p.viaMqtt, recv: recvMs });
             }
           }
         }

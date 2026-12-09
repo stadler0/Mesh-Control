@@ -1,5 +1,36 @@
 # Changelog
 
+## v0.5.0 (2026-12-09)
+
+### Features
+- **Reachability per node:** nodes that have not been heard for a set time (2 h to 7 days, default 24 h) or whose last
+  direct message, request or traceroute failed with a radio error (and that have not been heard since) are marked
+  "not reachable" in the node list, the overview, the full view and on the map (red ring). New node list filters
+  "Messageable" and "Not reachable"; "not messageable" nodes get a dashed ring on the map
+- **Network graph** (new map view "Links"): who hears whom, from neighbour info, packets your node heard directly and
+  traceroute segments. Colour = best SNR, width = how often reported; key nodes (without them the mesh falls apart) are
+  highlighted; tap a node to see its links; filter by source
+- **Automation** (new tab above Settings): automatic replies to keywords (exact, at the start or contained) in direct
+  messages and chosen channels, with placeholders such as `{snr}`, `{hops}`, `{name}`; on channels the answer is sent as a
+  reply. Scheduled messages at a set time on chosen weekdays to a channel or a node. Protection against loops and floods:
+  never answers own messages, reactions or old messages, a wait time per sender and rule, at most 30 automatic messages
+  per hour. Automatic messages are marked "Bot" in the chat
+- **Reports** (Analytics › Reports): solar charging per node and day (days without a full charge, voltage trend, charge
+  per day), reachability of each node (share of hours heard), coverage (nodes heard directly, the farthest ones) and
+  problem nodes, for 7, 30 or 120 days. Optionally sent weekly or daily via ntfy/push
+- **Rate limit for the relay:** apps connected through the TCP relay may send text at most every 2 s (held back briefly),
+  traceroutes every 30 s, position and telemetry every 10 s (refused with `RATE_LIMIT_EXCEEDED`, like the firmware).
+  Requests to your own node are not limited
+- **Prometheus metrics** at `/metrics` (enabled with `METRICS_TOKEN`): connection, nodes, packets, channel utilisation,
+  airtime, noise floor and per node battery, voltage, SNR, RSSI, hops and last heard
+
+### Fixes
+- Node list: a filter click right after a live update no longer fails (the list was emptied while it was open)
+
+### Configuration
+- New (optional): `METRICS_TOKEN`, `RELAY_RATE_LIMIT` (default `true`). The database gets new tables `app_auto_log`
+  automatically.
+
 ## v0.4.1 (2026-12-09)
 
 ### Fixes

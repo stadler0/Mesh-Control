@@ -244,7 +244,199 @@ function createInsights({ pool, myNum, nameOf, shortOf }) {
     return { q, results: list.slice(0, lim), more: list.length > lim || inc.rows.length >= lim || out.rows.length >= lim };
   }
 
-  return { dashboard, traceroutes, coverage, search };
+  // ---- Netzwerk-Graph: wer hört wen ---------------------------------------------------------------------------------------
+  // Drei Quellen, alle aus dem gewählten Zeitraum:
+  //   nb      Nachbar-Infos (NEIGHBORINFO_APP): Node A meldet, dass sie B mit SNR x hört
+  //   direct  die eigene Node hat A direkt gehört (0 Hops, kein MQTT): SNR beim Empfang
+  //   trace   Abschnitte von Traceroutes (Hin- und Rückweg) mit dem SNR je Abschnitt
+  // Eine Verbindung ist ungerichtet (A–B); gespeichert wird der beste und der mittlere SNR, die Anzahl der Meldungen und die Quellen.
+  // Schlüssel-Nodes: Nodes, ohne die der Graph in Teile zerfällt (Artikulationspunkte), und die Zahl ihrer Verbindungen.
+  async function links(rangeIn) {
+    const range = rangeIn in MAP_DAYS ? rangeIn : '7d';
+    const days = MAP_DAYS[range] ?? 365; // "Alle": höchstens ein Jahr (Nachbar-Infos alter Nodes sind sonst nur Ballast)
+    const me = myNum();
+    const since = `now() - make_interval(days => ${days})`;
+    const [nb, direct, tr] = await Promise.all([
+      pool.query(`SELECT num, neighbor, avg(snr)::float AS snr, max(snr)::float AS best, count(*)::int AS n, max(time) AS last FROM neighbors
+        WHERE time > ${since} AND time < now() + interval '1 hour' AND num <> neighbor GROUP BY 1, 2`),
+      me ? pool.query(`SELECT from_num AS num, avg(snr)::float AS snr, max(snr)::float AS best, count(*)::int AS n, max(rx_time) AS last FROM packets
+        WHERE hops = 0 AND NOT via_mqtt AND NOT replay AND NOT is_local AND snr IS NOT NULL AND from_num <> $1 AND rx_time > ${since} GROUP BY 1`, [me]) : { rows: [] },
+      pool.query(`SELECT target, time, towards, back, snr_towards, snr_back FROM traceroutes WHERE time > ${since} ORDER BY time DESC LIMIT 1000`),
+    ]);
+    const edges = new Map();
+    const add = (a, b, snr, best, n, last, src) => {
+      a = Number(a) >>> 0; b = Number(b) >>> 0;
+      if (!a || !b || a === b || a === BROADCAST || b === BROADCAST) return;
+      const key = a < b ? `${a}-${b}` : `${b}-${a}`;
+      let e = edges.get(key);
+      if (!e) edges.set(key, e = { a: Math.min(a, b), b: Math.max(a, b), sum: 0, cnt: 0, best: null, n: 0, last: 0, src: new Set() });
+      if (snr != null && Number.isFinite(snr)) { e.sum += snr * n; e.cnt += n; }
+      const bb = best ?? snr;
+      if (bb != null && Number.isFinite(bb) && (e.best == null || bb > e.best)) e.best = bb;
+      e.n += n; e.src.add(src);
+      const t = last ? new Date(last).getTime() : 0;
+      if (t > e.last) e.last = t;
+    };
+    for (const r of nb.rows) add(r.num, r.neighbor, r.snr, r.best, r.n, r.last, 'nb');
+    for (const r of direct.rows) add(r.num, me, r.snr, r.best, r.n, r.last, 'direct');
+    for (const r of tr.rows) {
+      const tgt = Number(r.target);
+      const towards = (r.towards || []).map(Number), back = (r.back || []).map(Number);
+      if (me && towards[0] !== me) towards.unshift(me);
+      if (towards[towards.length - 1] !== tgt) towards.push(tgt);
+      if (back.length || (r.snr_back || []).length) { if (back[0] !== tgt) back.unshift(tgt); if (me && back[back.length - 1] !== me) back.push(me); }
+      // SNR je Abschnitt: snr_towards[i] gehört zu towards[i] -> towards[i+1] (Werte in dB, -128 = unbekannt)
+      const seg = (path, snrs) => { for (let i = 0; i < path.length - 1; i++) { const v = snrs?.[i]; add(path[i], path[i + 1], v != null && v > -100 ? v : null, null, 1, r.time, 'trace'); } };
+      seg(towards, r.snr_towards); if (back.length > 1) seg(back, r.snr_back);
+    }
+    const list = [...edges.values()].map((e) => ({ a: e.a, b: e.b, snr: e.cnt ? round(e.sum / e.cnt, 1) : null, best: round(e.best, 1), n: e.n, last: e.last, src: [...e.src] }));
+    // Grad und Artikulationspunkte (Tarjan, iterativ)
+    const adj = new Map();
+    for (const e of list) { (adj.get(e.a) || adj.set(e.a, []).get(e.a)).push(e.b); (adj.get(e.b) || adj.set(e.b, []).get(e.b)).push(e.a); }
+    const disc = new Map(), low = new Map(), cut = new Set();
+    let timer = 0;
+    for (const root of adj.keys()) {
+      if (disc.has(root)) continue;
+      disc.set(root, timer); low.set(root, timer); timer++;
+      const stack = [[root, null, 0]];
+      let rootKids = 0;
+      while (stack.length) {
+        const top = stack[stack.length - 1];
+        const [u, parent] = top;
+        const nbrs = adj.get(u);
+        if (top[2] < nbrs.length) {
+          const v = nbrs[top[2]++];
+          if (!disc.has(v)) {
+            disc.set(v, timer); low.set(v, timer); timer++;
+            if (u === root) rootKids++;
+            stack.push([v, u, 0]);
+          } else if (v !== parent) low.set(u, Math.min(low.get(u), disc.get(v)));
+        } else {
+          stack.pop();
+          if (parent != null) {
+            low.set(parent, Math.min(low.get(parent), low.get(u)));
+            if (parent !== root && low.get(u) >= disc.get(parent)) cut.add(parent);
+          }
+        }
+      }
+      if (rootKids > 1) cut.add(root);
+    }
+    const nums = [...adj.keys()];
+    const pos = nums.length ? await pool.query(`SELECT num, lat, lon, pos_precision AS precision, last_heard, role FROM nodes WHERE num = ANY($1)`, [nums]) : { rows: [] };
+    const nodes = {};
+    for (const n of nums) nodes[n] = { num: n, name: nameOf(n), short: shortOf(n), degree: adj.get(n).length, cut: cut.has(n), self: n === me };
+    for (const p of pos.rows) {
+      const o = nodes[Number(p.num)];
+      o.role = p.role; o.last_heard = p.last_heard;
+      if (p.lat != null && !(p.lat === 0 && p.lon === 0)) Object.assign(o, { lat: p.lat, lon: p.lon, precision: p.precision || 0 });
+    }
+    return { range, me, edges: list, nodes };
+  }
+
+  // ---- Berichte: Solarladung, Erreichbarkeit, Abdeckung, Problem-Nodes ---------------------------------------------------
+  // Tage nach der Zeitzone des Dienstes (TZ). Der laufende Tag zählt bei "ohne volle Ladung" und beim Trend nicht mit.
+  // Volle Ladung an einem Tag: Akku mindestens FULL_PCT % oder Spannung mindestens FULL_V (Li-Ionen-Zelle).
+  const REPORT_DAYS = { '24h': 1, '7d': 7, '30d': 30, '120d': 120 };
+  const FULL_PCT = 98, FULL_V = 4.15;
+  const tzName = () => (/^[A-Za-z0-9_+\-/]{1,64}$/.test(process.env.TZ || '') ? process.env.TZ : 'UTC');
+  async function report(rangeIn, { home, distance, reachOf } = {}) {
+    const range = REPORT_DAYS[rangeIn] ? rangeIn : '7d';
+    const days = REPORT_DAYS[range];
+    const me = myNum();
+    const tz = tzName();
+    const since = `now() - make_interval(days => ${days})`;
+    const [daily, reach, direct, kpi] = await Promise.all([
+      pool.query(`SELECT num, (date_trunc('day', time AT TIME ZONE $1))::date AS d,
+          min((data->>'voltage')::float) FILTER (WHERE (data->>'voltage')::float > 0) AS vmin,
+          max((data->>'voltage')::float) FILTER (WHERE (data->>'voltage')::float > 0) AS vmax,
+          min((data->>'batteryLevel')::float) FILTER (WHERE (data->>'batteryLevel')::float BETWEEN 0 AND 100) AS bmin,
+          max((data->>'batteryLevel')::float) FILTER (WHERE (data->>'batteryLevel')::float BETWEEN 0 AND 100) AS bmax,
+          bool_or((data->>'batteryLevel')::float > 100) AS mains, count(*)::int AS n
+        FROM telemetry WHERE kind = 'deviceMetrics' AND time > ${since} AND time < now() + interval '1 hour' AND (data ? 'voltage' OR data ? 'batteryLevel')
+        GROUP BY 1, 2 ORDER BY 1, 2`, [tz]),
+      pool.query(`SELECT from_num AS num, count(*)::int AS n, count(DISTINCT date_trunc('hour', rx_time))::int AS hours, min(rx_time) AS first, max(rx_time) AS last,
+          avg(hops)::float AS hops, bool_and(via_mqtt) AS mqtt
+        FROM packets WHERE NOT replay AND NOT is_local AND rx_time > ${since} AND rx_time < now() + interval '1 hour' ${me ? 'AND from_num <> $1' : ''} GROUP BY 1`, me ? [me] : []),
+      pool.query(`SELECT p.from_num AS num, count(*)::int AS n, avg(p.snr)::float AS snr, max(p.snr)::float AS best, n.lat, n.lon, n.pos_precision AS precision
+        FROM packets p LEFT JOIN nodes n ON n.num = p.from_num
+        WHERE p.hops = 0 AND NOT p.via_mqtt AND NOT p.replay AND NOT p.is_local AND p.snr IS NOT NULL AND p.rx_time > ${since} ${me ? 'AND p.from_num <> $1' : ''}
+        GROUP BY p.from_num, n.lat, n.lon, n.pos_precision`, me ? [me] : []),
+      pool.query(`SELECT count(*)::int AS packets, count(DISTINCT from_num)::int AS nodes FROM packets WHERE NOT replay AND NOT is_local AND rx_time > ${since}`),
+    ]);
+    const today = (await pool.query(`SELECT (now() AT TIME ZONE $1)::date AS d`, [tz])).rows[0].d;
+    const dayStr = (d) => (d instanceof Date ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` : String(d).slice(0, 10));
+    const todayStr = dayStr(today);
+
+    // Solar/Akku je Node
+    const byNode = new Map();
+    for (const r of daily.rows) { const n = Number(r.num); (byNode.get(n) || byNode.set(n, []).get(n)).push({ ...r, d: dayStr(r.d) }); }
+    const solar = [];
+    for (const [num, list] of byNode) {
+      const hasBatt = list.some((x) => x.bmax != null || x.vmax != null);
+      if (!hasBatt || list.every((x) => x.mains && x.bmax == null)) continue; // am Netzteil
+      const done = list.filter((x) => x.d !== todayStr);
+      const full = (x) => (x.bmax != null && x.bmax >= FULL_PCT) || (x.vmax != null && x.vmax >= FULL_V);
+      const vm = done.filter((x) => x.vmax != null);
+      // Trend der Tageshöchstspannung (lineare Regression, V pro Tag)
+      let slope = null;
+      if (vm.length >= 3) {
+        const xs = vm.map((x) => Date.parse(x.d) / 86400e3), ys = vm.map((x) => x.vmax);
+        const mx = xs.reduce((a, b) => a + b, 0) / xs.length, my = ys.reduce((a, b) => a + b, 0) / ys.length;
+        const den = xs.reduce((s, x) => s + (x - mx) ** 2, 0);
+        if (den > 0) slope = xs.reduce((s, x, i) => s + (x - mx) * (ys[i] - my), 0) / den;
+      }
+      const swings = done.filter((x) => x.vmax != null && x.vmin != null).map((x) => x.vmax - x.vmin);
+      const bsw = done.filter((x) => x.bmax != null && x.bmin != null).map((x) => x.bmax - x.bmin);
+      const avg = (a) => (a.length ? a.reduce((s, v) => s + v, 0) / a.length : null);
+      // Tage ohne volle Ladung in Folge (bis gestern)
+      let streak = 0;
+      for (let i = done.length - 1; i >= 0 && !full(done[i]); i--) streak++;
+      const last = list[list.length - 1];
+      solar.push({ num, name: nameOf(num), short: shortOf(num), days: list.map((x) => ({ d: x.d, vmin: round(x.vmin, 2), vmax: round(x.vmax, 2), bmin: x.bmin == null ? null : Math.round(x.bmin), bmax: x.bmax == null ? null : Math.round(x.bmax) })),
+        completed: done.length, fullDays: done.filter(full).length, noFullStreak: streak, slope: round(slope, 3), swingV: round(avg(swings), 2), swingPct: round(avg(bsw), 0),
+        lastV: last.vmax != null ? round(last.vmax, 2) : null, lastB: last.bmin != null ? Math.round(last.bmin) : null });
+    }
+    solar.sort((a, b) => (b.noFullStreak - a.noFullStreak) || ((a.slope ?? 0) - (b.slope ?? 0)));
+
+    // Erreichbarkeit: Anteil der Stunden mit mindestens einem Paket, ab dem ersten Paket im Zeitraum
+    const now = Date.now();
+    const reachList = reach.rows.map((r) => {
+      const num = Number(r.num);
+      const spanH = Math.max(1, (now - new Date(r.first).getTime()) / 3600e3);
+      // Stunden-Fenster vom ersten Paket bis jetzt (beide angebrochenen mitgezählt), wie count(DISTINCT date_trunc('hour', …))
+      const slots = Math.max(1, Math.floor(now / 3600e3) - Math.floor(new Date(r.first).getTime() / 3600e3) + 1);
+      return { num, name: nameOf(num), short: shortOf(num), packets: r.n, hours: r.hours, spanHours: slots, pct: Math.min(100, Math.round((r.hours / slots) * 100)),
+        last: new Date(r.last).getTime(), hops: round(r.hops, 1), mqtt: !!r.mqtt, young: spanH < 24 };
+    }).sort((a, b) => (a.young ? 1 : 0) - (b.young ? 1 : 0) || a.pct - b.pct);
+
+    // Abdeckung: direkt gehörte Nodes, die weitesten mit bekannter (genauer) Position
+    const directList = direct.rows.map((r) => {
+      const num = Number(r.num);
+      const o = { num, name: nameOf(num), short: shortOf(num), packets: r.n, snr: round(r.snr, 1), best: round(r.best, 1) };
+      if (home && distance && r.lat != null && !(r.lat === 0 && r.lon === 0) && !(r.precision > 2000)) o.meters = Math.round(distance(home, { lat: r.lat, lon: r.lon }));
+      return o;
+    });
+    const far = directList.filter((x) => x.meters != null).sort((a, b) => b.meters - a.meters).slice(0, 10);
+
+    // Problem-Nodes
+    const problems = [];
+    for (const s of solar) {
+      if (s.lastB != null && s.lastB < 20) problems.push({ num: s.num, name: s.name, kind: 'battery', value: s.lastB });
+      if (s.noFullStreak >= 3) problems.push({ num: s.num, name: s.name, kind: 'nofull', value: s.noFullStreak });
+      if (s.slope != null && s.slope <= -0.02 && s.completed >= 3) problems.push({ num: s.num, name: s.name, kind: 'falling', value: s.slope });
+    }
+    for (const r of reachList) {
+      if (!r.young && !r.mqtt && r.pct < 30 && r.packets >= 3) problems.push({ num: r.num, name: r.name, kind: 'rare', value: r.pct });
+      // "nicht erreichbar" nur bei Nodes, die regelmäßig zu hören waren (mindestens 6 Stunden im Zeitraum, nicht nur über MQTT):
+      // eine Node, die einmal vorbeikam, ist kein Problem
+      const st = reachOf ? reachOf(r.num, r.last) : null;
+      if (st && (st.state === 'failed' || (st.state === 'stale' && !r.mqtt && r.hours >= 6))) problems.push({ num: r.num, name: r.name, kind: st.state === 'failed' ? 'failed' : 'stale', value: st.state === 'failed' ? st.why : st.hours, last: r.last });
+    }
+    return { range, days, tz, me, kpi: { ...kpi.rows[0], directNodes: directList.length }, solar: solar.slice(0, 80), reach: reachList.slice(0, 300),
+      coverage: { direct: directList.length, far, withPos: directList.filter((x) => x.meters != null).length }, problems, full: { pct: FULL_PCT, volt: FULL_V } };
+  }
+
+  return { dashboard, traceroutes, coverage, search, links, report };
 }
 
 module.exports = { createInsights, precisionMeters };

@@ -336,6 +336,12 @@
   #convs { display: flex; flex-direction: column; min-height: 0; }
   mark { background: var(--warn-bg); color: inherit; border-radius: 3px; padding: 0 1px; }
   .msg.hit .text { outline: 2px solid var(--warn); outline-offset: 3px; border-radius: 6px; }
+  .autolist { display: flex; flex-direction: column; gap: 8px; margin: 12px 0 4px; }
+  .autorow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px; border: 1px solid var(--line); border-radius: 10px; min-width: 0; }
+  .autorow input[type=text] { width: auto; min-width: 0; flex: 1 1 120px; } .autorow input.wide { flex: 3 1 220px; }
+  .autorow select, .autorow input[type=time] { width: auto; flex: none; }
+  .autorow .chips { gap: 4px; } .autorow .chip { padding: 2px 8px; }
+  label.chip, .bkrow label.chip { cursor: pointer; flex-direction: row; } label.chip input { margin: 0; width: auto; }
   .bkrow { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: flex-end; margin: 12px 0 4px; } .bkrow label { display: flex; flex-direction: column; gap: 4px; }
   .codebox { background: var(--bg); border: 1px solid var(--line-2); border-radius: 8px; padding: 10px 12px; overflow-x: auto; white-space: pre; }
 
@@ -680,6 +686,11 @@ const battText = (b, v) => (b == null ? '–' : b > 100 ? `Netz${v ? ` · ${fmtN
 // Node hat sich als "nicht ansprechbar" markiert (Router, Repeater, Sensor): keine Direktnachrichten
 const UNMSG_TIP = 'Diese Node ist als „nicht ansprechbar“ markiert (z. B. Router, Repeater oder Sensor). Dort liest niemand Direktnachrichten.';
 const unmsgPill = (n, style) => (n?.is_unmessagable ? h('span', { class: 'pill warn', style, title: UNMSG_TIP }, 'nicht ansprechbar') : null);
+// Erreichbarkeit (vom Server): ok, stale (seit X Std. nicht gehört) oder failed (letzte Sendung kam nicht an, seitdem nichts gehört)
+const isUnreach = (n) => !n?.self && (n?.reach?.state === 'stale' || n?.reach?.state === 'failed');
+const reachTip = (r) => (r?.state === 'failed' ? `Die letzte Sendung an diese Node kam nicht an (${ERR[r.why] || r.why}, ${ago(r.at)}), und seitdem wurde sie nicht mehr gehört.`
+  : r?.state === 'stale' ? `Seit mehr als ${r.hours} Std. nicht gehört.` : '');
+const reachPill = (n, style) => (isUnreach(n) ? h('span', { class: 'pill bad', style, title: reachTip(n.reach) }, 'nicht erreichbar') : null);
 const roleText = (r) => (r ? String(r).replaceAll('_', ' ') : '–');
 
 // Farbiger Kreis mit Kurzname (Farbe aus der Node-Nummer, wie in der App)
@@ -860,7 +871,7 @@ const themeSwitch = () => h('div', { class: 'seg', role: 'group', 'aria-label': 
 
 // =====================================================================================================================
 // Navigation über die Adresse (#/chat, #/chat/<gespräch>, #/nodes, #/node/<nummer>, #/status, #/settings/<abschnitt>)
-const TABS = [['chat', 'Nachrichten', 'chat'], ['nodes', 'Nodes', 'nodes'], ['map', 'Karte', 'pin'], ['stats', 'Auswertung', 'stats'], ['status', 'Status', 'status'], ['settings', 'Einstellungen', 'settings'], ['connect', 'Verbindung', 'link']];
+const TABS = [['chat', 'Nachrichten', 'chat'], ['nodes', 'Nodes', 'nodes'], ['map', 'Karte', 'pin'], ['stats', 'Auswertung', 'stats'], ['status', 'Status', 'status'], ['auto', 'Automatisierung', 'tool'], ['settings', 'Einstellungen', 'settings'], ['connect', 'Verbindung', 'link']];
 const MAIN_TABS = TABS.map(([k]) => k);
 const tabsNow = () => (S.sessionNum ? TABS : TABS.filter(([k]) => k === 'connect'));
 const nav = (path) => { if (location.hash !== '#' + path) location.hash = path; else route(); };
@@ -918,6 +929,7 @@ async function render() {
     if (S.tab === 'node') return await renderNodeFull(page, Number(S.arg));
     if (S.tab === 'status') return await renderStatus(page);
     if (S.tab === 'connect') return await renderConnect(page);
+    if (S.tab === 'auto') { fill(page, ...kidsOf(autoPage())); return; }
     return await renderSettings(page);
   } catch (e) {
     fill(page, h('div', { class: 'empty' }, h('b', {}, 'Laden fehlgeschlagen'), e.message, h('div', { style: 'margin-top:12px' }, h('button', { class: 'btn', onclick: render }, icon('refresh', 'sm'), 'Nochmal versuchen'))));
@@ -1323,11 +1335,18 @@ async function renderNodes(page) {
 const isOnline = (n) => n.self || (n.last_heard && Date.now() - toMs(n.last_heard) < 2 * 3600 * 1000);
 function drawNodes(page) {
   page = page || $('.page');
-  if (!page || S.tab !== 'nodes') return;
-  const filters = [['all', 'Alle'], ['online', 'Online (2 Std.)'], ['direct', 'Direkt gehört'], ['fav', 'Favoriten'], ['pos', 'Mit Position']];
+  if (!page || S.tab !== 'nodes' || !S.nodes) return;
+  const filters = [['all', 'Alle'], ['online', 'Online (2 Std.)'], ['direct', 'Direkt gehört'], ['fav', 'Favoriten'], ['pos', 'Mit Position'],
+    ['msg', 'Ansprechbar'], ['unreach', 'Nicht erreichbar']];
   const f = {
     all: () => true, online: isOnline, direct: (n) => n.hops_away === 0 && !n.via_mqtt && isOnline(n), fav: (n) => n.is_favorite, pos: (n) => n.lat != null,
-  }[S.nf];
+    msg: (n) => !n.self && !n.is_unmessagable, unreach: isUnreach,
+  }[S.nf] || (() => true);
+  // Schwelle "nicht erreichbar" (gilt für diese Node, gespeichert auf dem Server); nur beim passenden Filter sichtbar
+  const reachSel = S.nf === 'unreach' ? h('label', { class: 'small muted', style: 'display:flex;align-items:center;gap:6px' }, 'nicht gehört seit',
+    h('select', { 'aria-label': 'Nicht erreichbar ab', onchange: async (e) => {
+      try { await api('POST', '/api/panel/reach', { hours: Number(e.target.value) }); await loadNodes(); drawNodes(); } catch (er) { toastErr(er); }
+    } }, (S.nodes.reachChoices || [24]).map((x) => h('option', { value: x, selected: x === S.nodes.reachHours }, x < 48 ? `${x} Std.` : `${x / 24} Tagen`)))) : null;
   const q = S.nq.trim().toLowerCase();
   const sorts = {
     heard: (a, b) => toMs(b.last_heard) - toMs(a.last_heard),
@@ -1345,15 +1364,15 @@ function drawNodes(page) {
   page.replaceChildren(
     h('div', { class: 'pagehead' }, h('h2', {}, 'Nodes'), h('span', { class: 'muted' }, `${rows.length} von ${S.nodes.nodes.length}`)),
     h('div', { class: 'tools' }, h('label', { class: 'search' }, icon('search', 'sm'), search),
-      h('div', { class: 'chips' }, filters.map(([k, t]) => h('button', { class: 'chip', 'aria-pressed': String(S.nf === k), onclick: () => { S.nf = k; drawNodes(); } }, t))), sel),
+      h('div', { class: 'chips' }, filters.map(([k, t]) => h('button', { class: 'chip', 'aria-pressed': String(S.nf === k), onclick: () => { S.nf = k; drawNodes(); } }, t))), reachSel, sel),
     h('div', { class: 'card tablewrap' }, rows.length ? h('table', { class: 'nodes' },
       h('thead', {}, h('tr', {}, th('Node'), th('Zuletzt gehört'), th('Weg', 'hide-sm'), th('Signal'), th('Akku', 'hide-sm num'), th('Entfernung', 'hide-sm num'), th('Hardware', 'hide-sm'))),
       h('tbody', {}, rows.map((n) => h('tr', { class: 'row' + (n.self ? ' self' : ''), tabindex: '0', onclick: () => openDetail(n.num), onkeydown: (e) => { if (e.key === 'Enter') openDetail(n.num); } },
         h('td', {}, h('div', { class: 'nm' }, avatar(n.num, n.short_name),
           h('div', { style: 'min-width:0' }, h('b', {}, n.is_favorite ? h('span', { class: 'star', title: 'Favorit' }, '★ ') : null, nodeName(n), n.self ? h('span', { class: 'pill ok', style: 'margin-left:8px' }, 'diese Node') : null,
-            n.is_ignored ? h('span', { class: 'pill mute', style: 'margin-left:8px' }, 'ignoriert') : null, n.is_muted ? h('span', { class: 'pill mute', style: 'margin-left:8px' }, 'stumm') : null, unmsgPill(n, 'margin-left:8px')),
+            n.is_ignored ? h('span', { class: 'pill mute', style: 'margin-left:8px' }, 'ignoriert') : null, n.is_muted ? h('span', { class: 'pill mute', style: 'margin-left:8px' }, 'stumm') : null, unmsgPill(n, 'margin-left:8px'), reachPill(n, 'margin-left:8px')),
           h('span', { class: 'idl' }, `${n.short_name || ''} ${n.node_id || ''}`)))),
-        h('td', {}, h('span', { class: 'dot ' + (isOnline(n) ? 'on' : '') }), agoEl(n.last_heard)),
+        h('td', {}, h('span', { class: 'dot ' + (isOnline(n) ? 'on' : isUnreach(n) ? 'off' : ''), title: reachTip(n.reach) || null }), agoEl(n.last_heard)),
         h('td', { class: 'hide-sm' }, n.self ? '–' : n.via_mqtt ? 'MQTT' : hopsText(n.hops_away)),
         h('td', {}, n.self || n.last_snr == null ? '–' : h('span', { class: 'sig' }, snrCells(n.last_snr), `${fmtN(n.last_snr)} dB`)),
         h('td', { class: 'hide-sm num' }, n.battery == null ? '–' : n.battery > 100 ? 'Netz' : `${n.battery} %`),
@@ -1475,7 +1494,7 @@ async function openDetail(num, refresh) {
     const quick = kinds.filter((r) => ['user', 'position', 'device'].includes(r.kind) || node.self);
     fill(box,
       h('div', { class: 'dhead' }, avatar(num, n.short_name),
-        h('div', { class: 't' }, h('h2', {}, nodeName(n)), h('div', { class: 'muted small' }, `${n.short_name || ''} · ${n.node_id || nodeIdOf(num)}${n.has_key ? ' · Schlüssel bekannt' : ''}`), unmsgPill(n, 'margin-top:4px')),
+        h('div', { class: 't' }, h('h2', {}, nodeName(n)), h('div', { class: 'muted small' }, `${n.short_name || ''} · ${n.node_id || nodeIdOf(num)}${n.has_key ? ' · Schlüssel bekannt' : ''}`), unmsgPill(n, 'margin-top:4px'), reachPill(n, 'margin-top:4px;margin-left:4px')),
         h('button', { class: 'btn icon ghost', 'aria-label': 'Schließen', onclick: () => closeDrawer() }, icon('close'))),
       h('div', { class: 'actions' },
         h('a', { class: 'btn primary small', href: `#/node/${num}` }, icon('expand', 'sm'), 'Vollansicht'),
@@ -1601,7 +1620,7 @@ function drawNodeFull() {
     h('div', { style: 'min-width:0' }, h('h1', {}, n.is_favorite ? h('span', { class: 'star' }, '★ ') : null, nodeName(n)),
       h('div', { class: 'tags' }, h('span', { class: 'pill mute' }, n.short_name || '–'), h('span', { class: 'pill mute' }, n.node_id || nodeIdOf(num)),
         self ? h('span', { class: 'pill ok' }, 'diese Node') : null, n.has_key ? h('span', { class: 'pill info' }, 'Schlüssel bekannt') : null,
-        n.is_ignored ? h('span', { class: 'pill mute' }, 'ignoriert') : null, n.is_muted ? h('span', { class: 'pill mute' }, 'stumm') : null, unmsgPill(n))),
+        n.is_ignored ? h('span', { class: 'pill mute' }, 'ignoriert') : null, n.is_muted ? h('span', { class: 'pill mute' }, 'stumm') : null, unmsgPill(n), reachPill(n))),
     h('div', { class: 'hact' },
       !self && n.is_unmessagable ? h('button', { class: 'btn', disabled: true, title: UNMSG_TIP }, icon('chat', 'sm'), 'Keine Direktnachrichten') : !self ? h('a', { class: 'btn primary', href: '#/chat/' + encodeURIComponent(`dm:${num}`) }, icon('chat', 'sm'), 'Nachricht') : h('a', { class: 'btn', href: '#/settings/owner' }, icon('settings', 'sm'), 'Einstellungen'),
       kindMap.user ? reqBtn(num, kindMap.user, 'btn') : null,
@@ -1976,13 +1995,14 @@ function chart(host, cfg) {
 const HEX_SIZES_V = [100, 250, 500, 1000, 2000];
 const MAP_RANGES = [['24h', '24 Std.'], ['7d', '7 Tage'], ['30d', '30 Tage'], ['120d', '120 Tage'], ['all', 'Alle']];
 S.map = { range: MAP_RANGES.some(([r]) => r === store.get('panel.maprange', '24h')) ? store.get('panel.maprange', '24h') : '24h', data: null, sel: null, track: null, lmap: null, layer: null, trackLayer: null, ovLayer: null, err: null,
-  mode: ['nodes', 'trace', 'cov', 'wp'].includes(store.get('panel.mapmode', 'nodes')) ? store.get('panel.mapmode', 'nodes') : 'nodes',
+  mode: ['nodes', 'net', 'trace', 'cov', 'wp'].includes(store.get('panel.mapmode', 'nodes')) ? store.get('panel.mapmode', 'nodes') : 'nodes',
   tr: { data: null, sel: null, target: null, err: null, stats: null },
+  net: { data: null, sel: null, err: null, stats: null, src: ['nb', 'direct', 'trace'].includes(store.get('panel.netsrc', 'all')) ? store.get('panel.netsrc', 'all') : 'all' },
   wp: { data: null, sel: null, err: null, placing: false },
   cov: (() => { let o = {}; try { o = JSON.parse(store.get('panel.cov', '{}')) || {}; } catch { /* egal */ }
     return { data: null, err: null, sel: null, cells: [], hops: o.hops === 'all' ? 'all' : 'direct', size: HEX_SIZES_V.includes(o.size) ? o.size : 500,
       color: ['count', 'snr', 'rssi'].includes(o.color) ? o.color : 'count', fixed: !!o.fixed }; })() };
-const MAP_MODES = [['nodes', 'Nodes'], ['trace', 'Traceroutes'], ['cov', 'Abdeckung'], ['wp', 'Wegpunkte']];
+const MAP_MODES = [['nodes', 'Nodes'], ['net', 'Verbindungen'], ['trace', 'Traceroutes'], ['cov', 'Abdeckung'], ['wp', 'Wegpunkte']];
 let leafletP = null;
 function loadLeaflet() {
   if (window.L) return Promise.resolve();
@@ -2035,12 +2055,14 @@ async function renderMap(page) {
   m.lmap.on('click', (e) => {
     if (m.mode === 'nodes' && m.sel != null) { m.sel = null; drawMapSide(); drawMarkers(); }
     if (m.mode === 'cov' && m.cov.sel != null) { m.cov.sel = null; drawCov(false); drawCovSide(); }
+    if (m.mode === 'net' && m.net.sel != null) { m.net.sel = null; drawNet(false); drawNetSide(); }
     if (m.mode === 'wp') {
       if (m.wp.placing) { m.wp.placing = false; $('#mapel')?.classList.remove('placing'); wpDialog(null, e.latlng.lat, e.latlng.lng); drawWpSide(); }
       else if (m.wp.sel != null) { m.wp.sel = null; drawWps(false); drawWpSide(); }
     }
   });
-  if (m.mode === 'trace') await loadTraceData(true);
+  if (m.mode === 'net') await loadNetData(true);
+  else if (m.mode === 'trace') await loadTraceData(true);
   else if (m.mode === 'cov') await loadCovData(true);
   else if (m.mode === 'wp') await loadWpData(true);
   else await loadMapData(true);
@@ -2078,6 +2100,7 @@ async function loadMapData(fit, noMap) {
 
 function drawMarkers() {
   const m = S.map;
+  if (m.mode === 'net') return drawNet(false);
   if (m.mode === 'trace') return drawTraces(false);
   if (m.mode === 'cov') return drawCov(false);
   if (m.mode === 'wp') return drawWps(false);
@@ -2090,7 +2113,11 @@ function drawMarkers() {
     const st = ageStyle(n.time, n.self);
     const selected = n.num === m.sel;
     if (n.precision > 0) L.circle([n.lat, n.lon], { radius: n.precision, color: st.fill, weight: 1, opacity: 0.5, fillOpacity: 0.08, interactive: false }).addTo(m.layer);
-    const mk = L.circleMarker([n.lat, n.lon], { radius: selected ? st.radius + 3 : st.radius, color: selected ? cssVar('--btn') : st.stroke, weight: selected ? 4 : st.weight, fillColor: st.fill, fillOpacity: st.op, opacity: 1 });
+    // Rand: rot = nicht erreichbar, gestrichelt = nicht ansprechbar (Router, Repeater, Sensor)
+    const unreach = isUnreach(n);
+    const stroke = selected ? cssVar('--btn') : unreach ? cssVar('--danger') : st.stroke;
+    const mk = L.circleMarker([n.lat, n.lon], { radius: selected ? st.radius + 3 : st.radius, color: stroke, weight: selected ? 4 : unreach || n.is_unmessagable ? 3 : st.weight,
+      dashArray: n.is_unmessagable ? '3 3' : null, fillColor: st.fill, fillOpacity: st.op, opacity: 1 });
     // Beschriftung als DOM-Element (Namen aus dem Funknetz nie als HTML)
     const lbl = h('span', {}, n.short || n.name || nodeIdOf(n.num));
     mk.bindTooltip(lbl, { permanent: true, direction: 'right', offset: [st.radius + 2, 0], className: 'mlabel' + (n.self ? ' self' : '') });
@@ -2101,6 +2128,7 @@ function drawMarkers() {
 
 function drawMapSide() {
   const m = S.map;
+  if (m.mode === 'net') return drawNetSide();
   if (m.mode === 'trace') return drawTraceSide();
   if (m.mode === 'cov') return drawCovSide();
   if (m.mode === 'wp') return drawWpSide();
@@ -2110,7 +2138,8 @@ function drawMapSide() {
   const n = list.find((x) => x.num === m.sel);
   const trackOn = m.track === n?.num;
   fill(info, n ? h('div', { class: 'card mapinfo' },
-    h('div', { class: 'dhead' }, avatar(n.num, n.short), h('div', { class: 't' }, h('h3', {}, n.name || nodeIdOf(n.num)), h('div', { class: 'small muted' }, `${n.short || ''} · ${nodeIdOf(n.num)}${n.self ? ' · diese Node' : ''}`)),
+    h('div', { class: 'dhead' }, avatar(n.num, n.short), h('div', { class: 't' }, h('h3', {}, n.name || nodeIdOf(n.num)), h('div', { class: 'small muted' }, `${n.short || ''} · ${nodeIdOf(n.num)}${n.self ? ' · diese Node' : ''}`),
+      unmsgPill(n, 'margin-top:4px'), reachPill(n, 'margin-top:4px;margin-left:4px')),
       h('button', { class: 'btn icon ghost', 'aria-label': 'Auswahl schließen', onclick: () => { m.sel = null; drawMarkers(); drawMapSide(); } }, icon('close', 'sm'))),
     h('dl', { class: 'kv', style: 'margin-top:10px' },
       h('dt', {}, 'Position'), h('dd', {}, agoEl(n.time), n.source ? h('div', { class: 'small faint' }, posSource(n.source)) : null),
@@ -2128,7 +2157,9 @@ function drawMapSide() {
       h('button', { class: 'btn small', disabled: !m.lmap, onclick: () => (trackOn ? hideTrack() : showTrack(n.num, true)) }, icon('route', 'sm'), trackOn ? 'Spur ausblenden' : 'Spur anzeigen')))
     : h('div', { class: 'card mapinfo' }, h('div', { class: 'legend' },
       h('span', {}, h('i', { style: `background:${cssVar('--accent')}` }), 'unter 24 Std.'), h('span', {}, h('i', { style: `background:${cssVar('--faint')};opacity:.6` }), 'älter'),
-      h('span', {}, h('i', { style: `background:${cssVar('--accent')};outline:2px solid var(--text)` }), 'diese Node')),
+      h('span', {}, h('i', { style: `background:${cssVar('--accent')};outline:2px solid var(--text)` }), 'diese Node'),
+      h('span', {}, h('i', { style: `background:${cssVar('--faint')};outline:2px solid var(--danger)` }), 'nicht erreichbar'),
+      h('span', {}, h('i', { style: `background:${cssVar('--faint')};outline:2px dashed var(--text)` }), 'nicht ansprechbar')),
     h('p', { class: 'small muted', style: 'margin:8px 0 0' }, 'Antippen eines Punkts zeigt Details. Kreise um einen Punkt zeigen eine ungenaue Position.')));
   fill(listEl, list.length ? list.map((x) => h('button', { 'aria-current': String(x.num === m.sel), onclick: () => {
     m.sel = x.num; drawMarkers(); drawMapSide();
@@ -2394,6 +2425,112 @@ function drawTraceSide() {
     : h('p', { class: 'muted small', style: 'padding:10px' }, tr.err || 'Keine Traceroutes in diesem Zeitraum.'));
 }
 
+// ---- Karte: Verbindungen (wer hört wen) -------------------------------------------------------------------------------------
+// Linien zwischen Nodes aus Nachbar-Infos, direkt Gehörtem und Traceroutes. Farbe = SNR (bester Wert), Dicke = wie oft gemeldet.
+// Schlüssel-Nodes (ohne sie zerfällt das Netz in Teile) sind hervorgehoben. Antippen einer Node zeigt nur ihre Verbindungen.
+const NET_SRC = [['all', 'Alle Quellen'], ['nb', 'Nachbar-Infos'], ['direct', 'Direkt gehört'], ['trace', 'Traceroutes']];
+const NET_SRC_TEXT = { nb: 'Nachbar-Info', direct: 'direkt gehört', trace: 'Traceroute' };
+async function loadNetData(fit) {
+  const m = S.map, net = m.net;
+  try { net.data = await api('GET', `/api/panel/links?range=${m.range}`); net.err = null; } catch (e) { net.data = null; net.err = e.message; }
+  if (S.tab !== 'map' || m.mode !== 'net') return;
+  if (net.sel != null && !net.data?.nodes[net.sel]) net.sel = null;
+  drawNet(fit);
+  drawNetSide();
+}
+function netEdges() {
+  const net = S.map.net, d = net.data;
+  if (!d) return [];
+  return d.edges.filter((e) => net.src === 'all' || e.src.includes(net.src));
+}
+function drawNet(fit) {
+  const m = S.map, net = m.net, d = net.data;
+  if (!m.lmap) return;
+  m.ovLayer.clearLayers();
+  const edges = netEdges();
+  const pos = (n) => (d?.nodes[n]?.lat != null ? [d.nodes[n].lat, d.nodes[n].lon] : null);
+  const cnt = $('#mapcount');
+  if (cnt) cnt.textContent = net.err ? 'Fehler' : `${edges.length} ${edges.length === 1 ? 'Verbindung' : 'Verbindungen'}`;
+  const over = $('#mapover');
+  if (over) {
+    if (net.err) fill(over, h('div', {}, h('b', {}, 'Verbindungen nicht verfügbar'), h('p', { class: 'muted small', style: 'margin:6px 0 0' }, net.err)));
+    else if (!edges.length) fill(over, h('div', {}, h('b', {}, 'Keine Verbindungen in diesem Zeitraum'), h('p', { class: 'muted small', style: 'margin:6px 0 0' }, 'Grundlage sind Nachbar-Infos (Modul „Nachbar-Info“ der Nodes), direkt gehörte Pakete und Traceroutes. Wähle sonst einen längeren Zeitraum.')));
+    else fill(over);
+  }
+  if (!d) return;
+  let missing = 0;
+  const used = new Set();
+  const shown = net.sel != null ? edges.filter((e) => e.a === net.sel || e.b === net.sel) : edges;
+  const maxN = Math.max(1, ...shown.map((e) => e.n));
+  for (const e of [...shown].sort((x, y) => x.n - y.n)) {
+    const pa = pos(e.a), pb = pos(e.b);
+    if (!pa || !pb) { missing++; continue; }
+    used.add(e.a); used.add(e.b);
+    const snr = e.best ?? e.snr;
+    const line = L.polyline([pa, pb], { color: snrColor(snr), weight: 1.5 + 5 * Math.sqrt(e.n / maxN), opacity: net.sel != null ? 0.95 : 0.75, lineCap: 'round',
+      dashArray: e.src.length === 1 && e.src[0] === 'trace' ? '6 6' : null });
+    line.bindTooltip(h('div', {},
+      h('b', { translate: 'no' }, `${shortLabel(d.nodes, e.a)} ↔ ${shortLabel(d.nodes, e.b)}`),
+      h('div', {}, snr == null ? 'SNR unbekannt' : `SNR bester ${fmtN(e.best)} dB${e.snr != null ? `, Mittel ${fmtN(e.snr)} dB` : ''}`),
+      h('div', {}, `${e.n}× gemeldet · ${e.src.map((s) => NET_SRC_TEXT[s]).join(', ')}`),
+      h('div', {}, `${dist(Math.round(L.latLng(pa).distanceTo(L.latLng(pb))))} · zuletzt ${ago(e.last)}`)), { sticky: true });
+    line.addTo(m.ovLayer);
+  }
+  if (net.sel != null && pos(net.sel)) used.add(net.sel);
+  net.stats = { missing, total: shown.length };
+  for (const n of used) {
+    const o = d.nodes[n], self = n === d.me, sel = n === net.sel;
+    const mk = L.circleMarker(pos(n), { radius: self ? 9 : o.cut ? 8 : 5 + Math.min(3, o.degree / 3), color: sel ? cssVar('--btn') : self || o.cut ? cssVar('--text') : cssVar('--surface'),
+      weight: sel ? 4 : self || o.cut ? 3 : 2, fillColor: self ? cssVar('--accent') : o.cut ? cssVar('--warn') : cssVar('--s2'), fillOpacity: 0.95 });
+    mk.bindTooltip(h('span', { translate: 'no' }, shortLabel(d.nodes, n)), { permanent: true, direction: 'right', offset: [8, 0], className: 'mlabel' + (self ? ' self' : '') });
+    mk.on('click', (ev) => { L.DomEvent.stopPropagation(ev); net.sel = net.sel === n ? null : n; drawNet(false); drawNetSide(); });
+    mk.addTo(m.ovLayer);
+  }
+  if (fit && used.size) {
+    const b = L.latLngBounds([...used].map(pos));
+    if (used.size === 1) m.lmap.setView(b.getCenter(), 13); else m.lmap.fitBounds(b.pad(0.15), { maxZoom: 15 });
+  }
+}
+function drawNetSide() {
+  const m = S.map, net = m.net, d = net.data;
+  const info = $('#mapinfo'), listEl = $('#maplist');
+  if (!info || !listEl) return;
+  const edges = netEdges();
+  const deg = new Map();
+  for (const e of edges) { deg.set(e.a, (deg.get(e.a) || 0) + 1); deg.set(e.b, (deg.get(e.b) || 0) + 1); }
+  const srcSel = h('select', { 'aria-label': 'Quelle der Verbindungen', onchange: (e) => { net.src = e.target.value; store.set('panel.netsrc', net.src); net.sel = null; drawNet(true); drawNetSide(); } },
+    NET_SRC.map(([v, t]) => h('option', { value: v, selected: net.src === v }, t)));
+  const o = net.sel != null ? d?.nodes[net.sel] : null;
+  const mine = o ? edges.filter((e) => e.a === net.sel || e.b === net.sel).map((e) => ({ ...e, other: e.a === net.sel ? e.b : e.a })).sort((x, y) => (y.best ?? -99) - (x.best ?? -99)) : [];
+  fill(info, h('div', { class: 'card mapinfo' },
+    h('label', { class: 'blk', style: 'margin:0' }, h('span', { class: 'small muted' }, 'Quelle'), srcSel),
+    o ? [
+      h('div', { class: 'dhead', style: 'margin-top:12px' }, avatar(net.sel, o.short), h('div', { class: 't' }, h('h3', { translate: 'no' }, o.name),
+        h('div', { class: 'small muted' }, `${mine.length} ${mine.length === 1 ? 'Verbindung' : 'Verbindungen'}${o.cut ? ' · Schlüssel-Node' : ''}`)),
+        h('button', { class: 'btn icon ghost', 'aria-label': 'Auswahl schließen', onclick: () => { net.sel = null; drawNet(false); drawNetSide(); } }, icon('close', 'sm'))),
+      o.cut ? h('p', { class: 'small muted' }, 'Ohne diese Node zerfällt das bekannte Netz in getrennte Teile.') : null,
+      h('ul', { class: 'plain', style: 'margin-top:8px' }, mine.map((e) => h('li', { style: 'display:flex;gap:8px;align-items:center' },
+        h('i', { style: `display:inline-block;width:10px;height:10px;border-radius:50%;background:${snrColor(e.best ?? e.snr)}` }),
+        h('a', { href: `#/node/${e.other}`, translate: 'no' }, longLabel(d.nodes, e.other)),
+        h('span', { class: 'small muted' }, e.best != null ? `${fmtN(e.best)} dB` : 'SNR ?'),
+        h('span', { class: 'small faint' }, e.src.map((s) => NET_SRC_TEXT[s]).join(', '))))),
+      h('div', { class: 'actions', style: 'margin-bottom:0' }, h('a', { class: 'btn small', href: `#/node/${net.sel}` }, icon('expand', 'sm'), 'Vollansicht')),
+    ] : null,
+    h('div', { class: 'legend', style: 'margin-top:12px' },
+      [[-15, 'unter −15 dB'], [-5, '−5 dB'], [5, '+5 dB'], [10, 'ab +10 dB']].map(([v, t]) => h('span', {}, h('i', { style: `background:${snrColor(v)}` }), t)),
+      h('span', {}, h('i', { style: `background:${cssVar('--warn')};outline:2px solid var(--text)` }), 'Schlüssel-Node')),
+    h('p', { class: 'small muted', style: 'margin:8px 0 0' }, 'Farbe: bester SNR der Verbindung, Dicke: wie oft gemeldet, gestrichelt: nur aus Traceroutes bekannt. Antippen einer Node zeigt ihre Verbindungen.'),
+    net.stats?.missing ? h('p', { class: 'small muted', style: 'margin:6px 0 0' }, `${net.stats.missing} von ${net.stats.total} Verbindungen fehlen auf der Karte, weil eine Node keine bekannte Position hat.`) : null));
+  // Liste: Nodes nach Zahl der Verbindungen, Schlüssel-Nodes zuerst
+  const list = [...deg.entries()].map(([n, k]) => ({ n, k, o: d.nodes[n] })).sort((a, b) => (b.o.cut ? 1 : 0) - (a.o.cut ? 1 : 0) || b.k - a.k).slice(0, 200);
+  fill(listEl, list.length ? list.map((x) => h('button', { 'aria-current': String(x.n === net.sel), onclick: () => {
+    net.sel = net.sel === x.n ? null : x.n; drawNet(false); drawNetSide();
+    if (x.o.lat != null && m.lmap) m.lmap.setView([x.o.lat, x.o.lon], Math.max(m.lmap.getZoom(), 12));
+  } }, avatar(x.n, x.o.short), h('b', { translate: 'no' }, x.o.name), h('span', { class: 's' }, `${x.k} ${x.k === 1 ? 'Verbindung' : 'Verbindungen'}${x.o.lat == null ? ' · ohne Position' : ''}`),
+    h('span', { class: 'd' }, x.o.cut ? h('span', { class: 'pill warn' }, 'Schlüssel') : x.n === d.me ? 'diese Node' : '')))
+    : h('p', { class: 'muted small', style: 'padding:10px' }, net.err || 'Keine Verbindungen in diesem Zeitraum.'));
+}
+
 // ---- Karte: Wabenkarte der Empfangsorte (Abdeckung) ------------------------------------------------------------------------
 // Sechseck-Raster über den Orten, an denen Nodes beim Senden ihrer Position waren, als die eigene Node sie gehört hat.
 // Farbe nach Anzahl der Messungen oder mittlerem SNR/RSSI. Waben mit weniger als 3 Messungen sind blass und gestrichelt.
@@ -2545,11 +2682,17 @@ const PORT_LABEL = {
 };
 const portLabel = (p) => PORT_LABEL[p] || (p || '?').replace(/_APP$/, '').replaceAll('_', ' ').toLowerCase();
 S.dash = { range: DASH_RANGES.some(([r]) => r === store.get('panel.dashrange', '24h')) ? store.get('panel.dashrange', '24h') : '24h', data: null, err: null };
+const REP_RANGES = [['7d', '7 Tage'], ['30d', '30 Tage'], ['120d', '120 Tage']];
+S.rep = { view: store.get('panel.statsview', 'net') === 'report' ? 'report' : 'net', range: REP_RANGES.some(([r]) => r === store.get('panel.reprange', '7d')) ? store.get('panel.reprange', '7d') : '7d', data: null, err: null, cfg: null };
+const statsViewSeg = (page) => h('div', { class: 'seg', role: 'group', 'aria-label': 'Ansicht' }, [['net', 'Übersicht'], ['report', 'Berichte']].map(([v, t]) =>
+  h('button', { 'aria-pressed': String(S.rep.view === v), onclick: () => { S.rep.view = v; store.set('panel.statsview', v); renderStats(page); } }, t)));
 
 async function renderStats(page) {
+  if (S.query?.get('view') === 'report') { S.rep.view = 'report'; S.query.delete('view'); }
+  if (S.rep.view === 'report') return renderReport(page);
   const dsh = S.dash;
   const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Zeitraum' }, DASH_RANGES.map(([r, t]) => h('button', { 'aria-pressed': String(dsh.range === r), onclick: () => { dsh.range = r; store.set('panel.dashrange', r); renderStats(page); } }, t)));
-  fill(page, h('div', { class: 'pagehead' }, h('h2', {}, 'Auswertung'), h('span', { class: 'grow' }), seg), h('div', { class: 'skel' }, 'Lade Auswertung …'));
+  fill(page, h('div', { class: 'pagehead' }, h('h2', {}, 'Auswertung'), statsViewSeg(page), h('span', { class: 'grow' }), seg), h('div', { class: 'skel' }, 'Lade Auswertung …'));
   try { dsh.data = await api('GET', `/api/panel/dashboard?range=${dsh.range}`); dsh.err = null; } catch (e) { dsh.data = null; dsh.err = e.message; }
   if (S.tab !== 'stats') return;
   drawStats(page, seg);
@@ -2557,7 +2700,7 @@ async function renderStats(page) {
 
 function drawStats(page, seg) {
   const d = S.dash.data;
-  if (!d) { fill(page, h('div', { class: 'pagehead' }, h('h2', {}, 'Auswertung'), h('span', { class: 'grow' }), seg), h('div', { class: 'empty' }, h('b', {}, 'Laden fehlgeschlagen'), S.dash.err || '')); return; }
+  if (!d) { fill(page, h('div', { class: 'pagehead' }, h('h2', {}, 'Auswertung'), statsViewSeg(page), h('span', { class: 'grow' }), seg), h('div', { class: 'empty' }, h('b', {}, 'Laden fehlgeschlagen'), S.dash.err || '')); return; }
   const k = d.kpi;
   const bucketMs = d.bucketSecs * 1000;
   const from = d.from, to = d.to;
@@ -2583,7 +2726,7 @@ function drawStats(page, seg) {
   const hasCnt = cntPts.length > 1;
 
   fill(page,
-    h('div', { class: 'pagehead' }, h('h2', {}, 'Auswertung'), h('span', { class: 'pill mute' }, `${DASH_RANGES.find(([r]) => r === d.range)?.[1]} · Mittel je ${dur(d.bucketSecs)}`), h('span', { class: 'grow' }), seg),
+    h('div', { class: 'pagehead' }, h('h2', {}, 'Auswertung'), statsViewSeg(page), h('span', { class: 'pill mute' }, `${DASH_RANGES.find(([r]) => r === d.range)?.[1]} · Mittel je ${dur(d.bucketSecs)}`), h('span', { class: 'grow' }), seg),
     h('div', { class: 'kpis' },
       tile(String(k.packets), 'Pakete empfangen', k.mqtt ? `davon ${k.mqtt} über MQTT` : null),
       tile(String(k.nodes), 'Nodes gehört', `${k.directNodes} direkt`),
@@ -2626,6 +2769,96 @@ function drawStats(page, seg) {
             h('td', {}, String(n.n)), h('td', {}, n.snr == null ? '–' : `${fmtN(n.snr)} dB`), h('td', {}, n.rssi == null ? '–' : `${fmtN(n.rssi, 0)} dBm`),
             h('td', {}, n.mqttOnly ? 'über MQTT' : hopsText(n.hops)), h('td', {}, agoEl(n.last))))))
           : h('p', { class: 'muted small' }, 'Keine Pakete im Zeitraum.'))));
+}
+
+// ---- Auswertung › Berichte: Solarladung, Erreichbarkeit, Abdeckung, Problem-Nodes, Bericht per Benachrichtigung --------
+async function renderReport(page) {
+  const rp = S.rep;
+  const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Zeitraum' }, REP_RANGES.map(([r, t]) => h('button', { 'aria-pressed': String(rp.range === r),
+    onclick: () => { rp.range = r; store.set('panel.reprange', r); renderReport(page); } }, t)));
+  const head = () => h('div', { class: 'pagehead' }, h('h2', {}, 'Auswertung'), statsViewSeg(page), h('span', { class: 'grow' }), seg);
+  fill(page, head(), h('div', { class: 'skel' }, 'Lade Bericht …'));
+  try {
+    const [d, c] = await Promise.all([api('GET', `/api/panel/report?range=${rp.range}`), api('GET', '/api/report')]);
+    rp.data = d; rp.cfg = c; rp.err = null;
+  } catch (e) { rp.data = null; rp.err = e.message; }
+  if (S.tab !== 'stats' || rp.view !== 'report') return;
+  drawReport(page, head);
+}
+const PROB_TEXT = {
+  battery: (p) => `Akku ${p.value} %`, nofull: (p) => `${p.value} Tage ohne volle Ladung`, falling: (p) => `Spannung sinkt (${fmtN(p.value, 3)} V/Tag)`,
+  rare: (p) => `nur in ${p.value} % der Stunden gehört`, stale: (p) => `seit über ${p.value} Std. nicht gehört`, failed: (p) => `letzte Sendung nicht zugestellt (${ERR[p.value] || p.value})`,
+};
+const PROB_CLASS = { battery: 'bad', failed: 'bad', nofull: 'warn', falling: 'warn', stale: 'warn', rare: 'mute' };
+// Kleine Balken je Tag: höchste (oben) und niedrigste Spannung (unten), skaliert auf 3,3–4,25 V
+function voltBars(days) {
+  const W = 6, H = 34, lo = 3.3, hi = 4.25;
+  const y = (v) => H - Math.max(0, Math.min(1, (v - lo) / (hi - lo))) * H;
+  const list = days.slice(-30);
+  return sv('svg', { width: list.length * (W + 2), height: H, viewBox: `0 0 ${list.length * (W + 2)} ${H}`, role: 'img', 'aria-label': 'Spannung je Tag' },
+    list.map((x, i) => (x.vmax == null ? null : sv('rect', { x: i * (W + 2), y: y(x.vmax), width: W, height: Math.max(2, y(x.vmin ?? x.vmax) - y(x.vmax) + 2), rx: 1.5,
+      fill: x.vmax >= 4.15 || x.bmax >= 98 ? cssVar('--accent') : cssVar('--warn') }, sv('title', {}, `${x.d}: ${fmtN(x.vmin, 2)}–${fmtN(x.vmax, 2)} V${x.bmax != null ? ` · ${x.bmin}–${x.bmax} %` : ''}`)))));
+}
+function drawReport(page, head) {
+  const rp = S.rep, d = rp.data;
+  if (!d) { fill(page, head(), h('div', { class: 'empty' }, h('b', {}, 'Laden fehlgeschlagen'), rp.err || '')); return; }
+  const tile = (v, l, sub) => h('div', { class: 'kpi' }, h('span', { class: 'v' }, v), h('span', { class: 'l' }, l), sub ? h('span', { class: 's' }, sub) : null);
+  const card = (title, ic, sub, ...kids) => h('section', { class: 'card pad wide' }, h('h3', {}, icon(ic, 'sm'), title), sub ? h('p', { class: 'small muted', style: 'margin:-6px 0 10px' }, sub) : null, kids);
+  const nodeLink = (num, name) => h('a', { href: `#/node/${num}`, translate: 'no' }, name || nodeIdOf(num));
+  // Problem-Nodes: je Node alle Befunde in einer Zeile
+  const byNode = new Map();
+  for (const p of d.problems) (byNode.get(p.num) || byNode.set(p.num, { num: p.num, name: p.name, list: [] }).get(p.num)).list.push(p);
+  const probs = [...byNode.values()].sort((a, b) => b.list.length - a.list.length);
+  const cfgC = rp.cfg?.config;
+  const sel = (opts, val, on, label) => { const e = h('select', { 'aria-label': label }, opts.map(([v, t]) => h('option', { value: v, selected: String(v) === String(val) }, t))); e.addEventListener('change', () => on(e.value)); return e; };
+  const rc = cfgC ? { ...cfgC } : null;
+  const enabled = rc ? h('input', { type: 'checkbox', role: 'switch', checked: rc.enabled }) : null;
+  enabled?.addEventListener('change', () => { rc.enabled = enabled.checked; });
+  fill(page, head(),
+    h('div', { class: 'kpis' },
+      tile(String(d.kpi.packets), 'Pakete empfangen'), tile(String(d.kpi.nodes), 'Nodes gehört', `${d.kpi.directNodes} direkt`),
+      tile(String(probs.length), 'Problem-Nodes'), tile(String(d.solar.length), 'Nodes mit Akkudaten')),
+    h('div', { class: 'sgrid', style: 'margin-top:14px' },
+      card('Problem-Nodes', 'info', 'Akku unter 20 %, mindestens 3 Tage in Folge ohne volle Ladung, sinkende Tageshöchstspannung, selten gehört (unter 30 % der Stunden) oder nicht erreichbar.',
+        probs.length ? h('ul', { class: 'plain' }, probs.map((x) => h('li', { style: 'display:flex;flex-wrap:wrap;gap:6px;align-items:center' }, avatar(x.num, null), nodeLink(x.num, x.name),
+          x.list.map((p) => h('span', { class: `pill ${PROB_CLASS[p.kind] || 'mute'}` }, PROB_TEXT[p.kind](p))))))
+          : h('p', { class: 'muted small' }, 'Keine Auffälligkeiten in diesem Zeitraum.')),
+      card('Solarladung und Akku', 'power', `Je Tag (Zeitzone ${d.tz}) die höchste und niedrigste Spannung. Grün: an diesem Tag voll geladen (Akku ab ${d.full.pct} % oder Spannung ab ${fmtN(d.full.volt, 2)} V). Der heutige Tag zählt noch nicht mit.`,
+        d.solar.length ? h('div', { class: 'tview', style: 'max-height:none' }, h('table', { class: 'stats' },
+          h('tr', {}, h('th', {}, 'Node'), h('th', {}, 'Tage voll'), h('th', {}, 'ohne volle Ladung'), h('th', {}, 'Ladung pro Tag'), h('th', {}, 'Trend'), h('th', {}, 'Verlauf')),
+          d.solar.map((x) => h('tr', {},
+            h('td', {}, nodeLink(x.num, x.name)),
+            h('td', {}, `${x.fullDays} von ${x.completed}`),
+            h('td', {}, x.noFullStreak ? h('span', { class: `pill ${x.noFullStreak >= 3 ? 'warn' : 'mute'}` }, `${x.noFullStreak} ${x.noFullStreak === 1 ? 'Tag' : 'Tage'} in Folge`) : '–'),
+            h('td', {}, x.swingV != null ? `${fmtN(x.swingV, 2)} V` : '–', x.swingPct != null ? h('span', { class: 'small muted' }, ` · ${x.swingPct} %`) : null),
+            h('td', {}, x.slope == null ? '–' : h('span', { style: x.slope <= -0.02 ? 'color:var(--danger)' : null }, `${x.slope > 0 ? '+' : ''}${fmtN(x.slope, 3)} V/Tag`)),
+            h('td', {}, voltBars(x.days))))))
+          : h('p', { class: 'muted small' }, 'Keine Akku- oder Spannungswerte in diesem Zeitraum. Nodes am Netzteil sind nicht dabei.')),
+      card('Erreichbarkeit', 'nodes', 'Anteil der Stunden mit mindestens einem Paket, gerechnet ab dem ersten Paket im Zeitraum. Nodes, die erst seit weniger als einem Tag zu hören sind, stehen am Ende.',
+        d.reach.length ? h('div', { class: 'tview' }, h('table', { class: 'stats' },
+          h('tr', {}, h('th', {}, 'Node'), h('th', {}, 'Erreichbar'), h('th', {}, 'Stunden'), h('th', {}, 'Pakete'), h('th', {}, 'Hops'), h('th', {}, 'Zuletzt')),
+          d.reach.map((x) => h('tr', {},
+            h('td', {}, nodeLink(x.num, x.name), x.mqtt ? h('span', { class: 'tag', style: 'margin-left:6px' }, 'MQTT') : null),
+            h('td', { style: 'min-width:140px' }, h('div', { class: 'hb', style: 'grid-template-columns:1fr auto' }, h('span', { class: 'hbar' }, h('i', { style: `width:${Math.max(1.5, x.pct)}%;background:${x.pct < 30 ? cssVar('--danger') : x.pct < 70 ? cssVar('--warn') : cssVar('--accent')}` })),
+              h('span', { class: 'hn' }, x.young ? 'neu' : `${x.pct} %`))),
+            h('td', {}, `${x.hours} / ${x.spanHours}`), h('td', {}, String(x.packets)), h('td', {}, x.hops == null ? '–' : fmtN(x.hops, 1)), h('td', {}, agoEl(x.last))))))
+          : h('p', { class: 'muted small' }, 'Keine Pakete in diesem Zeitraum.')),
+      card('Abdeckung', 'pin', 'Direkt (ohne Weiterleitung, nicht über MQTT) gehörte Nodes. Entfernung zur eigenen Node, nur mit genauer Position.',
+        h('dl', { class: 'kv' }, h('dt', {}, 'Direkt gehört'), h('dd', {}, `${d.coverage.direct} Nodes`), h('dt', {}, 'mit Position'), h('dd', {}, `${d.coverage.withPos} Nodes`)),
+        d.coverage.far.length ? h('table', { class: 'stats' }, h('tr', {}, h('th', {}, 'Am weitesten'), h('th', {}, 'Entfernung'), h('th', {}, 'SNR (bester)'), h('th', {}, 'Pakete')),
+          d.coverage.far.map((x) => h('tr', {}, h('td', {}, nodeLink(x.num, x.name)), h('td', {}, dist(x.meters)), h('td', {}, x.best == null ? '–' : `${fmtN(x.best)} dB`), h('td', {}, String(x.packets)))))
+          : h('p', { class: 'muted small' }, 'Keine direkt gehörte Node mit Position (oder die eigene Node hat keine Position).'),
+        h('div', { class: 'actions', style: 'margin-bottom:0' }, h('button', { class: 'btn small', onclick: () => { S.map.mode = 'cov'; store.set('panel.mapmode', 'cov'); nav('/map'); } }, icon('pin', 'sm'), 'Abdeckungskarte öffnen'))),
+      rc ? card('Bericht per Benachrichtigung', 'history', 'Eine kurze Zusammenfassung mit den Problem-Nodes über ntfy oder Push (Einrichtung unter Verbindung › Benachrichtigungen).',
+        h('div', { class: 'bkrow' },
+          h('label', { style: 'flex-direction:row;align-items:center;gap:8px' }, h('span', { class: 'switch' }, enabled), h('span', {}, 'Bericht senden')),
+          h('label', {}, h('span', { class: 'small muted' }, 'Rhythmus'), sel([['week', 'wöchentlich (letzte 7 Tage)'], ['day', 'täglich (letzte 24 Std.)']], rc.every, (v) => { rc.every = v; }, 'Rhythmus')),
+          h('label', {}, h('span', { class: 'small muted' }, 'Wochentag'), sel([[1, 'Montag'], [2, 'Dienstag'], [3, 'Mittwoch'], [4, 'Donnerstag'], [5, 'Freitag'], [6, 'Samstag'], [0, 'Sonntag']], rc.weekday, (v) => { rc.weekday = Number(v); }, 'Wochentag')),
+          h('label', {}, h('span', { class: 'small muted' }, 'Uhrzeit'), sel(Array.from({ length: 24 }, (_, i) => [i, `${String(i).padStart(2, '0')}:00`]), rc.hour, (v) => { rc.hour = Number(v); }, 'Uhrzeit'))),
+        h('div', { class: 'actions', style: 'margin-bottom:0' },
+          h('button', { class: 'btn primary small', onclick: async () => { try { rp.cfg = await api('POST', '/api/report', rc); toast('Gespeichert.'); } catch (e) { toastErr(e); } } }, 'Speichern'),
+          h('button', { class: 'btn small', onclick: async () => { try { await api('POST', '/api/report', rc); const r = await api('POST', '/api/report/send', {}); rp.cfg = r; toast('Bericht gesendet.'); drawReport(page, head); } catch (e) { toastErr(e); } } }, 'Jetzt senden'),
+          h('span', { class: 'small muted' }, rp.cfg.last ? `Zuletzt gesendet ${ago(rp.cfg.last)}` : `Zeitzone ${rp.cfg.tz}`))) : null));
 }
 
 // =====================================================================================================================
@@ -2970,7 +3203,10 @@ function aboutCard() {
     h('div', { class: 'actions' },
       u?.enabled ? h('button', { class: 'btn small', onclick: async () => { try { await api('POST', '/api/about/check', {}); await loadAbout(); drawConnect(); renderHead(); } catch (e) { toastErr(e); } } }, icon('refresh', 'sm'), 'Jetzt prüfen') : null,
       h('a', { class: 'btn small', href: 'https://github.com/stadler0/Mesh-Control/releases', target: '_blank', rel: 'noopener' }, 'Alle Versionen')),
-    h('p', { class: 'small muted', style: 'margin-top:8px' }, 'Update: docker compose pull && docker compose up -d'));
+    h('p', { class: 'small muted', style: 'margin-top:8px' }, 'Update: docker compose pull && docker compose up -d'),
+    h('p', { class: 'small muted', style: 'margin-top:4px' }, a?.metrics
+      ? ['Prometheus: ', h('span', { class: 'mono', translate: 'no' }, `${location.origin}/metrics`), ' (Header „Authorization: Bearer <METRICS_TOKEN>“).']
+      : 'Prometheus/Grafana: mit METRICS_TOKEN in der .env gibt es Messwerte unter /metrics.'));
 }
 
 // Weiterleitung für die Meshtastic-App
@@ -2981,8 +3217,10 @@ function relayCard() {
     r?.port ? [
       h('p', { class: 'muted', style: 'margin-top:8px' }, 'Verbinde die Meshtastic-App per WLAN nicht mit der Node, sondern mit Mesh Control. Beide arbeiten dann gleichzeitig.'),
       h('dl', { class: 'kv' }, h('dt', {}, 'In der App eintragen'), h('dd', {}, h('b', { translate: 'no' }, `${host}${r.port === 4403 ? '' : ':' + r.port}`)),
-        h('dt', {}, 'Verbundene Apps'), h('dd', {}, String(r.clients.length))),
+        h('dt', {}, 'Verbundene Apps'), h('dd', {}, String(r.clients.length)),
+        h('dt', {}, 'Ratenbegrenzung'), h('dd', {}, r.rateLimit === false ? 'aus' : `an · ${r.held || 0} zurückgehalten, ${r.limited || 0} abgelehnt`)),
       h('p', { class: 'small muted' }, 'Nur aus dem lokalen Netz und ohne Passwort, wie bei der Node selbst. Abschalten mit RELAY_PORT=0.'),
+      r.rateLimit !== false ? h('p', { class: 'small muted' }, 'Damit keine App die Node überlastet: Texte höchstens alle 2 s (zu schnelle werden kurz zurückgehalten), Traceroutes alle 30 s, Position und Telemetrie alle 10 s (zu schnelle lehnt Mesh Control ab, wie die Firmware). Abschalten mit RELAY_RATE_LIMIT=false.') : null,
     ] : h('p', { class: 'muted', style: 'margin-top:8px' }, 'Die Weiterleitung ist abgeschaltet (RELAY_PORT=0).'));
 }
 
@@ -3435,6 +3673,95 @@ function drawAlerts() {
         h('span', { class: 'pill mute' }, RULE[l.rule] || l.rule)))) : h('p', { class: 'muted', style: 'margin:0' }, 'Noch keine Warnungen.')));
 }
 
+// ---- Automatisierung: automatische Antworten und geplante Nachrichten ------------------------------------------------
+function autoPage() {
+  const box = h('div', { id: 'autobox' }, h('div', { class: 'skel' }, 'Lade …'));
+  Promise.all([api('GET', '/api/automation'), S.nodes ? null : loadNodes()]).then(([a]) => { S.auto = a; S.autoEdit = JSON.parse(JSON.stringify(a.config)); drawAuto(); })
+    .catch((e) => fill(box, h('div', { class: 'card pad' }, h('p', { class: 'muted' }, e.message))));
+  return [h('div', { class: 'pagehead' }, h('h2', {}, 'Automatisierung')),
+    h('p', { class: 'muted' }, 'Mesh Control antwortet selbst auf Stichworte (z. B. „ping“) und sendet geplante Nachrichten über die verbundene Node. Automatische Nachrichten sind im Chat als „Bot“ markiert und zählen zum Stundenlimit des Panels.'),
+    box];
+}
+const AUTO_MODES = [['exact', 'genau'], ['start', 'am Anfang'], ['contains', 'enthält']];
+const WEEKDAYS = [[1, 'Mo'], [2, 'Di'], [3, 'Mi'], [4, 'Do'], [5, 'Fr'], [6, 'Sa'], [0, 'So']];
+const AUTO_VARS = '{name} Absender · {short} Kürzel · {snr} · {rssi} · {hops} Weg · {time} · {date} · {node} eigene Node · {online} Nodes online (2 Std.)';
+function drawAuto() {
+  const box = $('#autobox');
+  const a = S.auto, C = S.autoEdit;
+  if (!box || !a || !C) return;
+  const R = C.replies;
+  const chName = (i) => a.channels.find((c) => c.index === i)?.name || `Kanal ${i}`;
+  const cb = (checked, on) => { const c = h('input', { type: 'checkbox', checked }); c.addEventListener('change', () => on(c.checked)); return c; };
+  const sw = (obj) => h('span', { class: 'switch' }, cb(obj.enabled, (v) => { obj.enabled = v; }));
+  const txt = (obj, key, attrs = {}) => { const el = h('input', { type: 'text', value: obj[key] || '', ...attrs }); el.addEventListener('input', () => { obj[key] = el.value; }); return el; };
+  const del = (list, i) => h('button', { class: 'btn icon ghost small', type: 'button', 'aria-label': 'Entfernen', title: 'Entfernen', onclick: () => { list.splice(i, 1); drawAuto(); } }, icon('close', 'sm'));
+  const preview = async (text) => { try { const r = await api('POST', '/api/automation/preview', { text }); toast(`Vorschau: ${r.text}`); } catch (e) { toastErr(e); } };
+  const save = async () => {
+    try { S.auto = await api('POST', '/api/automation', C); S.autoEdit = JSON.parse(JSON.stringify(S.auto.config)); toast('Gespeichert.'); drawAuto(); } catch (e) { toastErr(e); }
+  };
+
+  // Antworten
+  const chans = h('div', { class: 'chips' },
+    h('label', { class: 'chip' }, cb(R.dm, (v) => { R.dm = v; }), ' Direktnachrichten'),
+    a.channels.map((c) => h('label', { class: 'chip' }, cb(R.channels.includes(c.index), (v) => { R.channels = v ? [...new Set([...R.channels, c.index])] : R.channels.filter((x) => x !== c.index); }),
+      ' ', h('span', { translate: 'no' }, c.name))));
+  const cd = h('input', { type: 'number', min: 10, max: 86400, value: R.cooldownSecs, style: 'width:100px' });
+  cd.addEventListener('input', () => { R.cooldownSecs = Number(cd.value); });
+  const rules = R.rules.map((r, i) => {
+    const mode = h('select', { 'aria-label': 'Vergleich' }, AUTO_MODES.map(([v, t]) => h('option', { value: v, selected: r.mode === v }, t)));
+    mode.addEventListener('change', () => { r.mode = mode.value; });
+    return h('div', { class: 'autorow' },
+      h('span', { class: 'switch' }, cb(r.enabled, (v) => { r.enabled = v; })),
+      txt(r, 'match', { placeholder: 'Stichwort', 'aria-label': 'Stichwort' }), mode,
+      h('span', { class: 'muted' }, '→'), txt(r, 'reply', { placeholder: 'Antwort', 'aria-label': 'Antwort', maxlength: 200, class: 'wide' }),
+      h('button', { class: 'btn small', type: 'button', onclick: () => preview(r.reply) }, 'Vorschau'), del(R.rules, i));
+  });
+  // Geplant
+  const targets = [...a.channels.map((c) => [`ch:${c.index}`, `Kanal: ${c.name}`]),
+    ...(S.nodes?.nodes || []).filter((n) => !n.self && !n.is_unmessagable).sort((x, y) => nodeName(x).localeCompare(nodeName(y))).slice(0, 300).map((n) => [`dm:${n.num}`, `Direkt: ${nodeName(n)}`])];
+  const scheds = C.schedules.map((p, i) => {
+    const tsel = h('select', { 'aria-label': 'Ziel', style: 'max-width:220px' },
+      (targets.some(([v]) => v === p.to) ? targets : [[p.to, p.to], ...targets]).map(([v, t]) => h('option', { value: v, selected: p.to === v }, t)));
+    tsel.addEventListener('change', () => { p.to = tsel.value; });
+    const at = h('input', { type: 'time', value: p.at, 'aria-label': 'Uhrzeit' });
+    at.addEventListener('input', () => { p.at = at.value; });
+    const days = h('div', { class: 'chips' }, WEEKDAYS.map(([d, t]) => h('button', { class: 'chip', type: 'button', 'aria-pressed': String(p.days.includes(d)),
+      onclick: (e) => { p.days = p.days.includes(d) ? p.days.filter((x) => x !== d) : [...p.days, d]; e.currentTarget.setAttribute('aria-pressed', String(p.days.includes(d))); } }, t)));
+    const saved = a.config.schedules.some((x) => x.id === p.id);
+    return h('div', { class: 'autorow', style: 'flex-wrap:wrap' },
+      h('span', { class: 'switch' }, cb(p.enabled, (v) => { p.enabled = v; })), at, days, tsel,
+      txt(p, 'text', { placeholder: 'Text', 'aria-label': 'Text', maxlength: 200, class: 'wide' }),
+      h('button', { class: 'btn small', type: 'button', disabled: !saved, title: saved ? 'Sendet die Nachricht jetzt einmal über Funk' : 'Erst speichern',
+        onclick: async () => { try { const r = await api('POST', '/api/automation/run', { id: p.id }); toast(`Wird gesendet: ${r.text}`); } catch (e) { toastErr(e); } } }, 'Jetzt senden'),
+      del(C.schedules, i));
+  });
+  const KIND = { reply: 'Antwort', schedule: 'Geplant' };
+  fill(box,
+    h('section', { class: 'card pad', style: 'margin-bottom:12px' },
+      h('div', { style: 'display:flex;gap:10px;align-items:center' }, sw(R), h('h3', { style: 'margin:0' }, 'Automatische Antworten')),
+      h('p', { class: 'muted small', style: 'margin:6px 0' }, 'Wenn eine Nachricht zu einer Regel passt (Groß-/Kleinschreibung egal), antwortet Mesh Control. Auf Kanälen geht die Antwort als „Antwort auf“ an den ganzen Kanal und belegt Sendezeit: nur Kanäle wählen, auf denen das erwünscht ist.'),
+      h('div', { class: 'bkrow' }, h('span', { class: 'small muted' }, 'Antworten auf'), chans),
+      h('div', { class: 'bkrow' }, h('label', {}, h('span', { class: 'small muted' }, 'Je Absender und Regel höchstens alle'), h('span', { style: 'display:flex;gap:6px;align-items:center' }, cd, h('span', { class: 'small muted' }, 's')))),
+      h('div', { class: 'autolist' }, rules.length ? rules : h('p', { class: 'muted small' }, 'Keine Regeln.')),
+      h('div', { class: 'actions' }, h('button', { class: 'btn small', type: 'button', disabled: R.rules.length >= 20,
+        onclick: () => { R.rules.push({ id: Math.random().toString(36).slice(2, 10), enabled: true, match: '', mode: 'exact', reply: '' }); drawAuto(); } }, icon('plus', 'sm'), 'Regel hinzufügen')),
+      h('p', { class: 'small faint', style: 'margin:0' }, 'Platzhalter: ', h('span', { class: 'mono' }, AUTO_VARS))),
+    h('section', { class: 'card pad', style: 'margin-bottom:12px' },
+      h('h3', { style: 'margin:0' }, 'Geplante Nachrichten'),
+      h('p', { class: 'muted small', style: 'margin:6px 0' }, `Zur eingestellten Uhrzeit an den gewählten Wochentagen (Zeitzone ${a.tz}). War Mesh Control zu der Zeit mehr als 15 Minuten nicht erreichbar, entfällt die Nachricht für diesen Tag.`),
+      h('div', { class: 'autolist' }, scheds.length ? scheds : h('p', { class: 'muted small' }, 'Keine geplanten Nachrichten.')),
+      h('div', { class: 'actions', style: 'margin-bottom:0' }, h('button', { class: 'btn small', type: 'button', disabled: C.schedules.length >= 20,
+        onclick: () => { C.schedules.push({ id: Math.random().toString(36).slice(2, 10), enabled: true, at: '08:00', days: [1, 2, 3, 4, 5, 6, 0], to: targets[0]?.[0] || 'ch:0', text: '' }); drawAuto(); } }, icon('plus', 'sm'), 'Geplante Nachricht hinzufügen'))),
+    h('section', { class: 'card pad', style: 'margin-bottom:12px' },
+      h('div', { class: 'actions', style: 'margin:0' }, h('button', { class: 'btn primary', onclick: save }, 'Speichern'),
+        h('span', { class: 'small muted' }, `${a.sentLastHour} von höchstens ${a.maxPerHour} automatischen Nachrichten in der letzten Stunde`))),
+    h('section', { class: 'card pad' }, h('h3', {}, icon('history', 'sm'), 'Zuletzt gesendet'),
+      a.log.length ? h('ul', { class: 'plain' }, a.log.map((l) => h('li', { style: 'display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px' },
+        h('div', {}, h('span', { translate: 'no' }, l.text), l.ok ? null : h('div', { class: 'small', style: 'color:var(--danger)' }, `nicht gesendet: ${l.detail || ''}`),
+          h('div', { class: 'small faint' }, `${dateTime(l.time)} · `, h('span', { translate: 'no' }, l.target?.startsWith('ch:') ? chName(Number(l.target.slice(3))) : (S.nodes?.nodes.find((n) => `dm:${n.num}` === l.target) ? nodeName(S.nodes.nodes.find((n) => `dm:${n.num}` === l.target)) : l.target)))),
+        h('span', { class: 'pill mute' }, KIND[l.kind] || l.kind)))) : h('p', { class: 'muted', style: 'margin:0' }, 'Noch nichts gesendet.')));
+}
+
 // ---- Aufbewahrung der Daten (alle Nodes) ------------------------------------------------------------------------------
 const RET_KINDS = [['messages', 'Nachrichten', 'Text- und Direktnachrichten, auch die aus dem Panel gesendeten.'],
   ['packets', 'Andere Pakete', 'Alle übrigen empfangenen Pakete (Rohdaten), Sendeaufträge und Ereignisse.'],
@@ -3796,7 +4123,8 @@ function connectLive() {
   es.addEventListener('node', () => {
     clearTimeout(nodesTimer);
     nodesTimer = setTimeout(async () => {
-      if (S.tab === 'nodes' && Date.now() - S.nodesAt > 4000) { await loadNodes(); drawNodes(); }
+      // Liste gerade erst geladen: nicht leeren (sonst fehlt sie beim nächsten Klick), beim nächsten Ereignis kommt sie neu
+      if (S.tab === 'nodes') { if (Date.now() - S.nodesAt > 4000) { await loadNodes(); drawNodes(); } }
       else if (S.tab === 'node' && S.full) { await loadNodes(); drawNodeFull(); }
       else if (S.nodes) S.nodes = null;
     }, 2500);

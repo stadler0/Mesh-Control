@@ -15,6 +15,7 @@ const MAX_TEXTS_PER_HOUR = 60;        // Obergrenze Panel (der Bot hat seine eig
 const AIR_STOP = 9.5;                 // Sendeanteil der letzten Stunde in %, ab dem das Panel nicht mehr sendet (EU_868: 10 %)
 const QUEUE_TTL_MS = 45000;           // so lange darf ein Auftrag auf die Bridge warten
 const ADMIN_GAP_MS = 800;
+const AUTO_CLIENT = 'automation';     // Absender-Kennung automatischer Sendungen (automation.js), in panel_out.client
 const RESYNC_AFTER_MS = Number(process.env.PANEL_RESYNC_MS || 15000); // so lange warten, bis wir die Konfiguration der Node selbst neu anfordern
 const RESYNC_MIN_GAP_MS = Number(process.env.PANEL_RESYNC_GAP_MS || 15000); // Mindestabstand zwischen zwei Neu-Anforderungen (jede löst bei der Node einen kompletten Abgleich aus)
 const VERIFY_AFTER_MS = ADMIN_GAP_MS * 3 + 1500;                      // frühestens nach dem letzten Admin-Paket kontrollieren
@@ -87,6 +88,7 @@ function createPanel({ pool, core, log, scrub, mesh }) {
       // Aufträge, die beim Neustart noch offen waren, kamen nie an
       const r = await pool.query("UPDATE panel_out SET status = 'failed', detail = 'Dienst wurde neu gestartet', status_time = now() WHERE status = 'pending' RETURNING id");
       if (r.rowCount) log(`Panel: ${r.rowCount} offene Aufträge als fehlgeschlagen markiert`);
+      await loadReach();
       ready = true;
       // Die Verbindung fordert die Konfiguration bei jedem Aufbau selbst an (connection.js), hier also nichts nachfordern
       log('Panel bereit');
@@ -324,7 +326,7 @@ function createPanel({ pool, core, log, scrub, mesh }) {
     const cmp = newer ? '>' : '<', ord = newer ? 'ASC' : 'DESC';
     let inc, out;
     const IN_COLS = "id, from_num, to_num, channel, packet_id, rx_time AS time, payload->>'text' AS text, snr, rssi, hops, via_mqtt, is_local, reply_id, emoji";
-    const OUT_COLS = 'id, time, text, packet_id, status, detail, reply_id, emoji';
+    const OUT_COLS = 'id, time, text, packet_id, status, detail, reply_id, emoji, client';
     if (m[1] === 'ch') {
       inc = await pool.query(`SELECT ${IN_COLS}
         FROM packets WHERE port = 'TEXT_MESSAGE_APP' AND NOT replay AND to_num = $1 AND channel = $2 AND rx_time ${cmp} $3 ORDER BY rx_time ${ord} LIMIT $4`, [BROADCAST, id, ts, lim]);
@@ -348,7 +350,7 @@ function createPanel({ pool, core, log, scrub, mesh }) {
         packetId: Number(r.packet_id), replyId: Number(r.reply_id) || null, emoji: !!r.emoji,
       });
     }
-    for (const r of out.rows) list.push({ key: `o${r.id}`, dir: 'out', source: 'panel', time: r.time, text: r.text, status: r.status, detail: r.detail, packetId: Number(r.packet_id), replyId: Number(r.reply_id) || null, emoji: !!r.emoji });
+    for (const r of out.rows) list.push({ key: `o${r.id}`, dir: 'out', source: r.client === AUTO_CLIENT ? 'bot' : 'panel', time: r.time, text: r.text, status: r.status, detail: r.detail, packetId: Number(r.packet_id), replyId: Number(r.reply_id) || null, emoji: !!r.emoji });
     list.sort((a, b) => new Date(a.time) - new Date(b.time));
     const full = inc.rows.length >= lim || out.rows.length >= lim;
     let hasMore = false, hasNewer = false;
@@ -485,7 +487,7 @@ function createPanel({ pool, core, log, scrub, mesh }) {
     const pkt = core.encodePacket({ to, channel: ch, portnum: 1, payload: new TextEncoder().encode(text), wantAck: true, replyId, emoji });
     const row = await insertOut({ kind: 'text', to, channel: ch, text, packetId: pkt.id, hopLimit: core.hopLimit(), client, replyId, emoji });
     enqueue({ id: pkt.id, b64: Buffer.from(pkt.bytes).toString('base64'), gapMs: 1500, label: emoji ? 'Reaktion' : 'Text' });
-    const msg = { key: `o${row.id}`, dir: 'out', source: 'panel', time: row.time, text, status: 'pending', packetId: Number(row.packet_id), conv: convOf(to, ch), replyId: replyId || null, emoji };
+    const msg = { key: `o${row.id}`, dir: 'out', source: client === AUTO_CLIENT ? 'bot' : 'panel', time: row.time, text, status: 'pending', packetId: Number(row.packet_id), conv: convOf(to, ch), replyId: replyId || null, emoji };
     emit('sent', { id: row.id, packetId: Number(row.packet_id), conv: msg.conv, status: 'pending' });
     return msg;
   }
@@ -570,6 +572,47 @@ function createPanel({ pool, core, log, scrub, mesh }) {
     return { id: row.id, status: 'pending' };
   }
 
+  // ---- Erreichbarkeit ---------------------------------------------------------------------------------------------------
+  // "nicht erreichbar": seit reachHours nicht gehört, oder die letzte Sendung an die Node (Direktnachricht, Anfrage,
+  // Traceroute) kam mit einem Funkfehler zurück und seitdem wurde nichts mehr von ihr gehört.
+  // Nur echte Zustellfehler zählen (kein Neustart des Dienstes, keine abgelaufene Warteschlange, keine Verschlüsselungsfehler).
+  const REACH_FAIL = ['MAX_RETRANSMIT', 'NO_ROUTE', 'TIMEOUT', 'GOT_NAK'];
+  const REACH_HOURS = [2, 6, 12, 24, 48, 72, 168];
+  let reachHours = 24;
+  async function loadReach() {
+    const r = await pool.query("SELECT value FROM meta WHERE key = 'reach_hours'");
+    const v = Number(r.rows[0]?.value);
+    if (REACH_HOURS.includes(v)) reachHours = v;
+  }
+  async function saveReach({ hours }) {
+    hours = Number(hours);
+    if (!REACH_HOURS.includes(hours)) throw httpErr(400, 'Ungültige Dauer.');
+    await pool.query("INSERT INTO meta (key, value) VALUES ('reach_hours', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", [String(hours)]);
+    reachHours = hours;
+    return { hours, choices: REACH_HOURS };
+  }
+  // Letzter Zustellfehler je Node (nur, wenn die letzte abgeschlossene Sendung an sie fehlschlug)
+  async function lastFails() {
+    const { rows } = await pool.query(`SELECT DISTINCT ON (to_num) to_num, time, status, detail FROM panel_out
+      WHERE to_num <> $1 AND kind IN ('text', 'request', 'traceroute') AND status IN ('acked', 'failed') ORDER BY to_num, time DESC`, [BROADCAST]);
+    return new Map(rows.filter((r) => r.status === 'failed' && REACH_FAIL.includes(r.detail)).map((r) => [Number(r.to_num), { at: r.time.getTime(), why: r.detail }]));
+  }
+  function reachOf(num, lastHeard, fails, self) {
+    if (self) return { state: 'ok' };
+    const heard = lastHeard ? new Date(lastHeard).getTime() : 0;
+    const f = fails.get(num);
+    if (f && f.at > heard) return { state: 'failed', at: f.at, why: f.why };
+    if (!heard || Date.now() - heard > reachHours * 3600e3) return { state: 'stale', hours: reachHours };
+    return { state: 'ok' };
+  }
+
+  // Bericht (insights.report) mit Heimatposition und Erreichbarkeit; auch für den Wochenbericht (reports.js)
+  async function report(range) {
+    const fails = await lastFails();
+    const heard = new Map((await pool.query('SELECT num, last_heard FROM nodes')).rows.map((r) => [Number(r.num), r.last_heard]));
+    return insights.report(range, { home: core.homePosition(), distance, reachOf: (num) => reachOf(num, heard.get(num), fails, num === myNum()) });
+  }
+
   // ---- Nodes ------------------------------------------------------------------------------------------------------------
   async function nodes() {
     const { rows } = await pool.query(`SELECT num, node_id, long_name, short_name, hw_model, role, firmware, last_heard, hops_away, via_mqtt, last_snr, last_rssi,
@@ -577,11 +620,13 @@ function createPanel({ pool, core, log, scrub, mesh }) {
         (public_key IS NOT NULL) AS has_key, packet_count FROM nodes ORDER BY last_heard DESC NULLS LAST`);
     const home = core.homePosition();
     const me = myNum();
+    const fails = await lastFails();
     return {
-      me,
+      me, reachHours, reachChoices: REACH_HOURS,
       nodes: rows.map((r) => {
         const o = { ...r, num: Number(r.num), self: Number(r.num) === me };
         if (o.self) o.last_heard = selfLastHeard(r.last_heard);
+        o.reach = reachOf(o.num, o.last_heard, fails, o.self);
         if (home && r.lat != null && !o.self) {
           o.meters = Math.round(distance(home, { lat: r.lat, lon: r.lon }));
           o.bearing = Math.round(bearing(home, { lat: r.lat, lon: r.lon }));
@@ -618,6 +663,7 @@ function createPanel({ pool, core, log, scrub, mesh }) {
     const self = num === myNum();
     const node = { ...n.rows[0], num, raw: undefined, public_key: undefined, has_key: !!n.rows[0].public_key, self };
     if (self) node.last_heard = selfLastHeard(node.last_heard);
+    node.reach = reachOf(num, node.last_heard, await lastFails(), self);
     return {
       node, self,
       traces: traces.rows.map((t) => ({ time: t.time, towards: t.towards.map(nm), back: t.back.map(nm), snrTowards: t.snr_towards, snrBack: t.snr_back })),
@@ -690,13 +736,15 @@ function createPanel({ pool, core, log, scrub, mesh }) {
        ORDER BY p.num, p.time DESC`);
     const home = core.homePosition();
     const me = myNum();
+    const fails = await lastFails();
     return {
-      range, home: home ? { lat: home.lat, lon: home.lon } : null,
+      range, home: home ? { lat: home.lat, lon: home.lon } : null, reachHours,
       nodes: rows.map((r) => {
         const num = Number(r.num), self = num === me;
         const o = { num, name: nameOf(num), short: r.short_name || null, lat: r.lat, lon: r.lon, alt: r.alt, precision: r.precision, time: r.time.getTime(),
           source: r.source, role: r.role, hw_model: r.hw_model, last_heard: self ? selfLastHeard(r.last_heard) : r.last_heard, hops_away: r.hops_away,
           snr: r.last_snr, battery: r.battery, via_mqtt: r.via_mqtt, is_unmessagable: !!r.is_unmessagable, self };
+        o.reach = reachOf(num, o.last_heard, fails, self);
         if (home && !self) { o.meters = Math.round(distance(home, r)); o.bearing = Math.round(bearing(home, r)); }
         return o;
       }),
@@ -1416,6 +1464,7 @@ function createPanel({ pool, core, log, scrub, mesh }) {
       if (p === '/api/panel/read' && req.method === 'POST') return json(res, 200, await markRead((await readJson(req)).conv));
       if (p === '/api/panel/send' && req.method === 'POST') return json(res, 200, await sendText(await readJson(req), client));
       if (p === '/api/panel/nodes' && req.method === 'GET') return json(res, 200, await nodes());
+      if (p === '/api/panel/reach' && req.method === 'POST') return json(res, 200, await saveReach(await readJson(req)));
       const nd = /^\/api\/panel\/nodes\/(\d+)$/.exec(p);
       if (nd && req.method === 'GET') return json(res, 200, await nodeDetail(nd[1]));
       if (p === '/api/panel/request' && req.method === 'POST') return json(res, 200, await sendRequest(await readJson(req), client));
@@ -1438,6 +1487,8 @@ function createPanel({ pool, core, log, scrub, mesh }) {
       if (p === '/api/panel/audit' && req.method === 'GET') return json(res, 200, await auditList(url.searchParams.get('limit')));
       if (p === '/api/panel/export' && req.method === 'GET') return await exportData(req, res, url);
       if (p === '/api/panel/dashboard' && req.method === 'GET') return json(res, 200, await insights.dashboard(url.searchParams.get('range')));
+      if (p === '/api/panel/report' && req.method === 'GET') return json(res, 200, await report(url.searchParams.get('range')));
+      if (p === '/api/panel/links' && req.method === 'GET') return json(res, 200, await insights.links(url.searchParams.get('range')));
       if (p === '/api/panel/traceroutes' && req.method === 'GET') return json(res, 200, await insights.traceroutes(url.searchParams.get('range'), url.searchParams.get('target')));
       if (p === '/api/panel/coverage' && req.method === 'GET') {
         const g = (k) => url.searchParams.get(k);
@@ -1522,7 +1573,7 @@ function createPanel({ pool, core, log, scrub, mesh }) {
 
   return {
     init, route, afterIngest, onStatus, attachLink, linkState, dispose, isReady: () => ready, _test: { isLoaded },
-    sendText, activeChannels, isLoaded, BROADCAST, MAX_TEXT_BYTES,
+    sendText, activeChannels, isLoaded, report, BROADCAST, MAX_TEXT_BYTES,
   };
 }
 

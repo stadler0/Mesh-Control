@@ -14,6 +14,9 @@ const pb = require('protobufjs/light');
 
 require('./core.js');
 const { createManager } = require('./manager.js');
+const { createAutomation } = require('./automation.js');
+const { createReports } = require('./reports.js');
+const { createMetrics } = require('./metrics.js');
 const { discover } = require('./discover.js');
 const { createRelay } = require('./relay.js');
 const { createNotifier } = require('./notify.js');
@@ -48,10 +51,14 @@ let relay = null;
 const manager = createManager({ adminPool, dbUrl: DB_URL, root, log, hooks: {
   frame: (bytes) => relay?.broadcast(bytes),
   linkDown: () => relay?.dropAll(),
-  texts: (list, session) => notifier.onTexts(list, session),
+  texts: (list, session) => { notifier.onTexts(list, session); automation?.onTexts(list, session); },
 } });
 const retention = createRetention({ adminPool, log });
 const alerts = createAlerts({ adminPool, log, notifier, getSession: () => manager.session(), getLang: () => getLang() });
+const automation = createAutomation({ adminPool, log, getSession: () => manager.session(), getLang: () => getLang() });
+const reports = createReports({ adminPool, log, notifier, getSession: () => manager.session(), getLang: () => getLang() });
+const metrics = createMetrics({ token: process.env.METRICS_TOKEN || '', getSession: () => manager.session(), getState: () => manager.state(),
+  getRelay: () => relay, version: VERSION, log });
 
 // ---------------------------------------------------------------------------
 // Antworten
@@ -252,6 +259,12 @@ async function route(req, res) {
     return send(res, 200, { ok: true, version: VERSION, connected: !!st.link?.connected, node: st.session?.id || null });
   }
   if (!allowedOrigin(req)) return send(res, 403, { error: 'Nur aus dem lokalen Netz erreichbar (LAN_ONLY).' });
+  // Prometheus: eigener Token statt Anmeldung (nur mit METRICS_TOKEN)
+  if (p === '/metrics') {
+    if (!metrics.enabled) return send(res, 404, { error: 'Nicht aktiviert (METRICS_TOKEN setzen).' });
+    if (!metrics.authorized(req)) return send(res, 401, { error: 'Token fehlt oder ist falsch.' }, undefined, { 'WWW-Authenticate': 'Bearer' });
+    return send(res, 200, await metrics.text(), 'text/plain; version=0.0.4; charset=utf-8');
+  }
 
   if (p === '/' || p === '') return redirect(res, '/panel');
   if (p === '/login' || p === '/login/') return send(res, 200, page('login.html'), 'text/html; charset=utf-8');
@@ -289,7 +302,7 @@ async function route(req, res) {
   if (p === '/api/notify/test' && req.method === 'POST') return send(res, 200, await notifier.test(await getLang()));
   // Version, Update-Hinweis, Weiterleitung
   if (p === '/api/about' && req.method === 'GET') {
-    return send(res, 200, { version: VERSION, update: updates.state(), relay: relay ? relay.state() : { port: 0, clients: [] } });
+    return send(res, 200, { version: VERSION, update: updates.state(), relay: relay ? relay.state() : { port: 0, clients: [] }, metrics: metrics.enabled });
   }
   if (p === '/api/about/check' && req.method === 'POST') { await updates.check(); return send(res, 200, { update: updates.state() }); }
   // Datenbank-Backup
@@ -308,6 +321,15 @@ async function route(req, res) {
   if (p === '/api/alerts' && req.method === 'GET') return send(res, 200, await alerts.view());
   if (p === '/api/alerts' && req.method === 'POST') return send(res, 200, await alerts.save(await readJson(req, 32768)));
   if (p === '/api/alerts/check' && req.method === 'POST') { const r = await alerts.check(); return send(res, 200, { ...(await alerts.view()), fired: r.fired }); }
+  // Automatisierung (automatische Antworten, geplante Nachrichten)
+  if (p === '/api/automation' && req.method === 'GET') return send(res, 200, await automation.view());
+  if (p === '/api/automation' && req.method === 'POST') return send(res, 200, await automation.save(await readJson(req, 65536)));
+  if (p === '/api/automation/run' && req.method === 'POST') return send(res, 200, await automation.runNow((await readJson(req, 4096)).id));
+  if (p === '/api/automation/preview' && req.method === 'POST') return send(res, 200, await automation.preview(await readJson(req, 4096)));
+  // Regelmäßiger Bericht
+  if (p === '/api/report' && req.method === 'GET') return send(res, 200, reports.view());
+  if (p === '/api/report' && req.method === 'POST') return send(res, 200, await reports.save(await readJson(req, 4096)));
+  if (p === '/api/report/send' && req.method === 'POST') return send(res, 200, await reports.sendNow());
   if (p.startsWith('/api/panel/')) {
     const panel = manager.panel();
     if (!panel) {
@@ -339,9 +361,11 @@ async function start() {
   await backup.init();
   retention.init();
   await alerts.init();
+  await automation.init();
+  await reports.init();
   if (RELAY_PORT > 0) {
-    relay = createRelay({ port: RELAY_PORT, root, log, getLink: () => manager.link(),
-      isAllowed: (ip) => !LAN_ONLY || PRIVATE.test(ip) });
+    relay = createRelay({ port: RELAY_PORT, root, log, getLink: () => manager.link(), getMyNum: () => manager.session()?.num ?? null,
+      rateLimit: flag('RELAY_RATE_LIMIT', true), isAllowed: (ip) => !LAN_ONLY || PRIVATE.test(ip) });
   }
   if (AUTH && process.env.ADMIN_PASSWORD && !(await hasPassword())) {
     if (!pwOk(process.env.ADMIN_PASSWORD)) throw new Error('ADMIN_PASSWORD braucht mindestens 8 Zeichen');

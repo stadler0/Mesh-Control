@@ -136,8 +136,10 @@ function createNotifier({ adminPool, log, publicUrl }) {
 
   // Warnungen (alerts.js): gehen immer raus, unabhängig von den Schaltern für Direkt- und Kanalnachrichten
   const alert = (msg) => deliver({ ...msg, tags: 'warning', tag: `alert-${msg.url || ''}` });
+  // Regelmäßiger Bericht (reports.js)
+  const report = (msg) => deliver({ ...msg, tags: 'bar_chart', tag: 'report' });
 
-  return { init, view, save, subscribe, unsubscribe, test, onTexts, alert };
+  return { init, view, save, subscribe, unsubscribe, test, onTexts, alert, report };
 }
 
 // HTTP-Header dürfen nur Latin-1 enthalten; ntfy versteht RFC 2047 für UTF-8-Titel

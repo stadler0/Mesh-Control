@@ -7,20 +7,28 @@ node (TCP interface, port 4403), stores everything in a database and gives you, 
   search, **replies and emoji reactions**, and per-message details (receive time to the millisecond, relaying node, hops)
 - **Nodes**: searchable list with filters, full view per node with readings and up to 120 days of history
   (device, environment, air quality, power, statistics, signal, neighbours), GPS history, requests, traceroute,
-  favourite/ignore/mute
-- **Map**: positions of all nodes with tracks, past traceroutes as lines between the nodes (SNR per hop), a
-  **coverage map** (hexagons showing where your node heard others and how well) and **waypoints** (view, create, edit,
+  favourite/ignore/mute; nodes that are **not reachable** (not heard for a set time, or the last message to them failed)
+  and nodes that are **not messageable** (routers, sensors) are marked in the list, the full view and on the map
+- **Map**: positions of all nodes with tracks, a **network graph** (who hears whom, from neighbour info, directly heard
+  packets and traceroutes, with the key nodes that hold the mesh together), past traceroutes as lines between the nodes
+  (SNR per hop), a **coverage map** (hexagons showing where your node heard others and how well) and **waypoints** (view, create, edit,
   delete), on OpenStreetMap
 - **Alerts** via ntfy/push: node not heard for a while, low battery, voltage dropping over days (solar), new node,
   high airtime
+- **Automation**: automatic replies to keywords (e.g. `ping` → `pong · direct · SNR 6.5 dB`) in direct messages and
+  chosen channels, and scheduled messages at a set time and weekdays
 - **Analytics**: network-wide telemetry dashboard: packets (direct, relayed, MQTT), SNR/RSSI, hop distribution, packet
-  types, channel utilisation and airtime, noise floor, packet counters of your node, most active nodes
+  types, channel utilisation and airtime, noise floor, packet counters of your node, most active nodes. **Reports**: solar
+  charging per day (days without a full charge, voltage trend), reachability of each node, coverage and problem nodes,
+  optionally sent weekly or daily via ntfy/push
 - **Status**: connection, radio, airtime, radio traffic of the last hour, events
 - **Settings**: every node setting (device, LoRa, channels, modules, network, security …) with risk levels, confirmation
   for dangerous changes, verification after writing and a change log. Create channels, import them from a link, share
   and remove them
 - **Connection**: save any number of nodes and switch with one click; each node has its own data store
-- **Phone app at the same time**: the Meshtastic app connects to Mesh Control instead of the node (TCP relay)
+- **Phone app at the same time**: the Meshtastic app connects to Mesh Control instead of the node (TCP relay), with
+  a rate limit so no app can overload the node
+- **Prometheus metrics** at `/metrics` for Grafana (with a token)
 - **Notifications** for new messages via [ntfy](https://ntfy.sh) and browser push
 - **Installable as an app** (PWA), **CSV/JSON export** of messages, readings, positions and nodes, QR codes for channels
 - **Database backup** from the UI: on demand or on a schedule (daily/weekly) with retention, download as a file
@@ -69,6 +77,10 @@ There are other self-hosted web interfaces for Meshtastic. In short, how they di
 | Past traceroutes on the map | ✅ | ✅ | ✅ |
 | Coverage map (where your node hears others) | ✅ hexagons | ✅ grid | ❓ |
 | Network-wide telemetry dashboard | ✅ | partly (favourites) | partly (network averages) |
+| Network graph (who hears whom) | ✅ | ✅ | ✅ |
+| Automatic replies, scheduled messages | ✅ | ✅ | ✅ |
+| Solar/battery report per node | ✅ | ✅ | ❓ |
+| Prometheus metrics (Grafana) | ✅ | ❓ | ❓ |
 | Full-text search in messages | ✅ | ✅ | ❓ |
 | Telemetry history | up to 120 days | up to 7 days | up to 30 days |
 | Request data from other nodes (telemetry, position, node info …) | ✅ | ❓ | ❓ |
@@ -91,8 +103,8 @@ There are other self-hosted web interfaces for Meshtastic. In short, how they di
 ✅ yes · ❌ no · ❓ not found in their documentation
 
 **In short:** Mesh Control focuses on one thing: **managing a WiFi node completely and safely from the browser**, with
-long history, every setting and a verification of each change. If you need many connection types, MQTT, multiple users
-or automation, MeshMonitor or MeshDash will suit you better.
+long history, every setting and a verification of each change. If you need many connection types, MQTT or multiple
+users, MeshMonitor or MeshDash will suit you better.
 
 ## Quick start (Docker)
 
@@ -121,6 +133,28 @@ both work at the same time. Alternatively use the app via Bluetooth or USB.
 
 The relay has no password, just like the node's own TCP interface; with `LAN_ONLY=true` it only accepts private
 networks. Disable it with `RELAY_PORT=0`.
+
+To protect the node, the relay limits what the apps send, shared by all apps (like the firmware's own limits): text at
+most every 2 s (faster ones are held back briefly and then sent), traceroute every 30 s, position and telemetry every
+10 s (faster ones are refused with `RATE_LIMIT_EXCEEDED`, as the firmware does). Requests to your own node are not
+limited. Turn it off with `RELAY_RATE_LIMIT=false`.
+
+### Prometheus and Grafana
+
+Set `METRICS_TOKEN` in `.env` to a long random string. Mesh Control then serves metrics at `/metrics` (connection, nodes
+known/online/direct, packets, channel utilisation, airtime and noise floor of your node, and per node heard in the last
+24 hours: battery, voltage, SNR, RSSI, hops, seconds since last heard). Prometheus sends the token as a bearer token:
+
+```yaml
+scrape_configs:
+  - job_name: mesh-control
+    authorization:
+      credentials: <METRICS_TOKEN>
+    static_configs:
+      - targets: ['mesh-control-host:8080']
+```
+
+`LAN_ONLY` applies here too. Without `METRICS_TOKEN` the endpoint is off.
 
 ### Notifications and app install
 
@@ -162,7 +196,7 @@ docker compose start app
 |---|---|---|
 | `POSTGRES_PASSWORD` | – | Database password (required) |
 | `PORT` | `8080` | Port of the web UI |
-| `MC_VERSION` | `latest` | Image version, e.g. `0.4.1` |
+| `MC_VERSION` | `latest` | Image version, e.g. `0.5.0` |
 | `TZ` | `UTC` | Time zone of the server, e.g. `Europe/Berlin` |
 | `ADMIN_PASSWORD` | – | Preset the UI password (otherwise set it on first visit) |
 | `NODE_HOST` | – | Connect this node on start (otherwise add it in the UI) |
@@ -175,6 +209,8 @@ docker compose start app
 | `UPDATE_CHECK` | `true` | Check GitHub for new versions every 12 hours (sends no data about your installation) |
 | `BACKUP_DIR` | `/data/backups` | Folder for database backups; only needed without Docker (in Docker it is the volume `backups`) |
 | `ALERT_CHECK_SECS` | `300` | How often alerts are checked (seconds); alert rules themselves are set in the UI |
+| `RELAY_RATE_LIMIT` | `true` | Rate limit for apps using the relay (`false` = off) |
+| `METRICS_TOKEN` | – | Enables `/metrics` for Prometheus; requests need `Authorization: Bearer <token>` |
 
 **Network search** (mDNS, `_meshtastic._tcp`) only works if the container sees the host network
 (`network_mode: host`, see the notes in `docker-compose.yml`). Otherwise enter the IP by hand.
@@ -226,7 +262,11 @@ Browser ──HTTP/SSE──> app (Node.js) ──TCP 4403──> Meshtastic nod
 | `app/relay.js` | TCP relay for the Meshtastic phone app |
 | `app/notify.js`, `app/web/sw.js` | notifications (ntfy, web push), service worker |
 | `app/updates.js` | check for new versions on GitHub |
-| `app/insights.js` | analytics dashboard, traceroutes and coverage for the map, message search |
+| `app/insights.js` | analytics dashboard, reports, network graph, traceroutes and coverage for the map, message search |
+| `app/alerts.js` | alert rules (checked every few minutes) |
+| `app/automation.js` | automatic replies and scheduled messages |
+| `app/reports.js` | weekly/daily report via notifications |
+| `app/metrics.js` | Prometheus metrics (`/metrics`) |
 | `app/backup.js` | database backups with pg_dump, schedule and retention |
 | `app/tools/fetch-protos.sh` | downloads the Meshtastic protobufs and generates `app/mesh.json` (not in the repo) |
 
@@ -241,7 +281,8 @@ DATABASE_URL=postgres://user:pass@localhost:5432/meshcontrol_test bash test/run.
 
 Starts a simulated node (`test/mock-node.js`) and the server and checks the settings (117 checks), the panel
 (214 checks: sending, requests, writing and verifying settings, channels, map, history, access control) and the newer
-features (relay, export, notifications, app files, analytics, traceroutes, coverage, search, backups).
+features (relay, export, notifications, app files, analytics, traceroutes, coverage, search, backups, alerts, waypoints,
+reachability, rate limit, automation, network graph, reports, metrics).
 Contributions are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 If Mesh Control is useful to you, you can support its development with a coffee on [Ko-fi](https://ko-fi.com/stadler0). ☕
