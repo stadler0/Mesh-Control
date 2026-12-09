@@ -271,10 +271,16 @@ async function until(fn, ms = 15000) { const end = Date.now() + ms; for (;;) { c
   check('Zweite Prüfung: keine Wiederholung', !(r.json?.fired || []).some((f) => f.rule === 'offline' || f.rule === 'battery'), JSON.stringify(r.json?.fired));
   // neue Node: erst nach dem ersten Lauf (Startmarke) gehörte Nodes zählen
   await q(`INSERT INTO packets (from_num, packet_id, to_num, channel, port, rx_time, snr, rssi, hops, payload) VALUES (2123456789, 9200100, 4294967295, 0, 'TELEMETRY_APP', now(), 3, -100, 1, '{}')`);
+  // Bekannte Node, deren alte Pakete die Aufbewahrung schon gelöscht hat: nur noch in heard_nodes, darf nicht als neu gelten
+  await q('INSERT INTO heard_nodes (num, first_id, first_heard) VALUES (2123456790, 1, $1) ON CONFLICT (num) DO UPDATE SET first_id = 1', [new Date(now - 60 * 86400e3)]);
+  await q(`INSERT INTO packets (from_num, packet_id, to_num, channel, port, rx_time, snr, rssi, hops, payload) VALUES (2123456790, 9200101, 4294967295, 0, 'TELEMETRY_APP', now(), 3, -100, 1, '{}')`);
+  const hn = await q('SELECT first_id FROM heard_nodes WHERE num = $1', [2123456789]);
+  check('Trigger trägt neue Node in heard_nodes ein', hn.rows.length === 1, JSON.stringify(hn.rows));
   await q('UPDATE nodes SET last_heard = now() WHERE num = $1', [A]);
   r = await call('POST', '/api/alerts/check', {});
   const fr2 = r.json?.fired || [];
   check('Neue Node -> Warnung', fr2.some((f) => f.rule === 'newNode' && f.target === 2123456789 && /1 Hop|1 hops|über 1|via 1/.test(f.text)), JSON.stringify(fr2));
+  check('Bekannte Node nach Aufbewahrung -> keine Warnung', !fr2.some((f) => f.rule === 'newNode' && f.target === 2123456790), JSON.stringify(fr2));
   check('Node wieder da -> Meldung', fr2.some((f) => f.rule === 'back' && f.target === A), JSON.stringify(fr2));
   await call('POST', '/api/alerts', { offline: { enabled: false }, battery: { enabled: false }, newNode: { enabled: false } });
   await call('POST', '/api/notify', { ntfy: { enabled: false } });

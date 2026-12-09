@@ -405,3 +405,22 @@ SELECT t.time, t.num, COALESCE(n.long_name, n.node_id) AS node,
        (t.data->>'routerHopsPreserved')::bigint   AS router_hops_preserved
 FROM telemetry t LEFT JOIN nodes n USING (num)
 WHERE t.kind = 'trafficManagementStats';
+
+-- ---------------------------------------------------------------------------
+-- Jede Node, von der je ein Paket gespeichert wurde, mit ihrem ersten Paket. Für die Warnung "neue Node":
+-- die Aufbewahrung (retention.js) löscht alte Pakete, diese Tabelle aber nie, sonst gälte eine selten gehörte Node wieder als neu.
+CREATE TABLE IF NOT EXISTS heard_nodes (
+  num          BIGINT PRIMARY KEY,
+  first_id     BIGINT NOT NULL,        -- packets.id des ersten Pakets
+  first_heard  TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS heard_nodes_first_id ON heard_nodes (first_id);
+
+-- Wird bei jedem neuen Paket gepflegt (auch bei Paketen, die nicht über store.js kommen). search_path ist an das Schema der Node gebunden.
+CREATE OR REPLACE FUNCTION heard_nodes_track() RETURNS trigger LANGUAGE plpgsql SET search_path FROM CURRENT AS $$
+BEGIN
+  INSERT INTO heard_nodes (num, first_id, first_heard) VALUES (NEW.from_num, NEW.id, NEW.rx_time)
+  ON CONFLICT (num) DO UPDATE SET first_id = EXCLUDED.first_id, first_heard = EXCLUDED.first_heard WHERE heard_nodes.first_id > EXCLUDED.first_id;
+  RETURN NULL;
+END $$;
+CREATE OR REPLACE TRIGGER packets_heard_nodes AFTER INSERT ON packets FOR EACH ROW WHEN (NOT NEW.replay) EXECUTE FUNCTION heard_nodes_track();

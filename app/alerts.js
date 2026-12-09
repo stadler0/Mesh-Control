@@ -222,9 +222,11 @@ function createAlerts({ adminPool, log, getSession, notifier, getLang }) {
         const since = state[key]?.id;
         const top = Number((await pool.query('SELECT COALESCE(max(id), 0) AS m FROM packets')).rows[0].m);
         if (since != null) {
-          const { rows } = await pool.query(`SELECT x.from_num, min(x.rx_time) AS first, bool_or(x.via_mqtt) AS mqtt, min(x.hops) AS hops FROM packets x
-            WHERE x.id > $1 AND x.id <= $3 AND NOT x.replay AND NOT x.is_local AND x.from_num <> $2 ${rules.newNode.mqtt ? '' : 'AND NOT x.via_mqtt'}
-              AND NOT EXISTS (SELECT 1 FROM packets y WHERE y.from_num = x.from_num AND y.id <= $1 AND NOT y.replay)
+          // Neu = erstes Paket überhaupt liegt in diesem Fenster. heard_nodes behält das erste Paket auch dann, wenn die Aufbewahrung es gelöscht hat.
+          const { rows } = await pool.query(`SELECT x.from_num, min(x.rx_time) AS first, bool_or(x.via_mqtt) AS mqtt, min(x.hops) AS hops
+            FROM packets x JOIN heard_nodes h ON h.num = x.from_num
+            WHERE h.first_id > $1 AND h.first_id <= $3 AND x.id > $1 AND x.id <= $3
+              AND NOT x.replay AND NOT x.is_local AND x.from_num <> $2 ${rules.newNode.mqtt ? '' : 'AND NOT x.via_mqtt'}
             GROUP BY x.from_num ORDER BY 2 LIMIT 50`, [since, me, top]);
           rows.slice(0, MAX_NEW_PER_RUN).forEach((x) => {
             const n = Number(x.from_num);

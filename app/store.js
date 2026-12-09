@@ -109,6 +109,14 @@ function createStore({ pool, core, log, afterIngest = () => {} }) {
 
   // Einmalig je Datenablage: Antwort-/Reaktionsfelder älterer Textnachrichten aus den Rohdaten nachtragen, Wegpunkte aus alten Paketen übernehmen
   async function backfill() {
+    // Gehörte Nodes (heard_nodes, für die Warnung "neue Node") einmalig aus den vorhandenen Paketen füllen; danach pflegt sie ein Trigger
+    if (!(await pool.query("SELECT 1 FROM meta WHERE key = 'heard_nodes_backfill'")).rows[0]) {
+      const r = await pool.query(`INSERT INTO heard_nodes (num, first_id, first_heard)
+        SELECT from_num, min(id), min(rx_time) FROM packets WHERE NOT replay GROUP BY from_num
+        ON CONFLICT (num) DO UPDATE SET first_id = EXCLUDED.first_id, first_heard = EXCLUDED.first_heard WHERE heard_nodes.first_id > EXCLUDED.first_id`);
+      await pool.query("INSERT INTO meta (key, value) VALUES ('heard_nodes_backfill', now()::text) ON CONFLICT (key) DO NOTHING");
+      if (r.rowCount) log(`Nachgetragen: ${r.rowCount} gehörte Nodes`);
+    }
     const done = await pool.query("SELECT 1 FROM meta WHERE key = 'v04_backfill'");
     if (done.rows[0]) return;
     let n = 0, last = 0;
