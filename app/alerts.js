@@ -49,7 +49,7 @@ const TXT = {
 
 function createAlerts({ adminPool, log, getSession, notifier, getLang }) {
   let rules = JSON.parse(JSON.stringify(DEFAULTS));
-  let state = {};          // "<schema>|<regel>|<num>" -> { active, firedAt } bzw. "<schema>|newNode|wm" -> { t }
+  let state = {};          // "<schema>|<regel>|<num>" -> { active, firedAt } bzw. "<schema>|newNode|wm" -> { id } (höchste Paket-ID beim letzten Lauf)
   let running = false;
   let lastCheck = null;
   let timer = null;
@@ -217,14 +217,15 @@ function createAlerts({ adminPool, log, getSession, notifier, getLang }) {
         }
       }
       if (rules.newNode.enabled) {
+        // Marke = höchste Paket-ID beim letzten Lauf (nicht die Uhrzeit: Pakete werden verzögert gespeichert, und rx_time kommt von der Uhr der Node)
         const key = `${schema}|newNode|wm`;
-        const since = state[key]?.t;
-        state[key] = { t: now };
-        if (since) {
+        const since = state[key]?.id;
+        const top = Number((await pool.query('SELECT COALESCE(max(id), 0) AS m FROM packets')).rows[0].m);
+        if (since != null) {
           const { rows } = await pool.query(`SELECT x.from_num, min(x.rx_time) AS first, bool_or(x.via_mqtt) AS mqtt, min(x.hops) AS hops FROM packets x
-            WHERE x.rx_time > $1 AND NOT x.replay AND NOT x.is_local AND x.from_num <> $2 ${rules.newNode.mqtt ? '' : 'AND NOT x.via_mqtt'}
-              AND NOT EXISTS (SELECT 1 FROM packets y WHERE y.from_num = x.from_num AND y.rx_time <= $1 AND NOT y.replay)
-            GROUP BY x.from_num ORDER BY 2 LIMIT 50`, [new Date(since), me]);
+            WHERE x.id > $1 AND x.id <= $3 AND NOT x.replay AND NOT x.is_local AND x.from_num <> $2 ${rules.newNode.mqtt ? '' : 'AND NOT x.via_mqtt'}
+              AND NOT EXISTS (SELECT 1 FROM packets y WHERE y.from_num = x.from_num AND y.id <= $1 AND NOT y.replay)
+            GROUP BY x.from_num ORDER BY 2 LIMIT 50`, [since, me, top]);
           rows.slice(0, MAX_NEW_PER_RUN).forEach((x) => {
             const n = Number(x.from_num);
             const how = x.mqtt ? T.mqtt : x.hops === 0 ? T.direct : x.hops > 0 ? T.hops(x.hops) : '';
@@ -232,6 +233,7 @@ function createAlerts({ adminPool, log, getSession, notifier, getLang }) {
           });
           if (rows.length > MAX_NEW_PER_RUN) fired.push({ rule: 'newNode', target: null, title: T.newMany[0], text: T.newMany[1](rows.length - MAX_NEW_PER_RUN) });
         }
+        state[key] = { id: top }; // erst nach erfolgreicher Abfrage weitersetzen
       }
       if (rules.airtime.enabled) {
         const r = rules.airtime;

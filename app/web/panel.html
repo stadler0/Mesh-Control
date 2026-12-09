@@ -838,7 +838,7 @@ const S = {
   envpoll: null, sse: false, atBottom: true, newBelow: false, view: 'list',
   mq: '', mres: null, mresErr: null, jump: null, hasNewer: false, backup: null,
   conn: null, sessionNum: null, // Verbindung (/api/connections) und Nummer der verbundenen Node beim Laden der Seite
-  replyTo: null, drafts: {}, // Antwort auf {packetId, text, fromName}; Entwürfe je Gespräch
+  replyTo: null, drafts: {}, // Antwort auf {packetId, text, fromName, mine}; Entwürfe je Gespräch
 };
 const store = { get(k, d) { try { return localStorage.getItem(k) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* egal */ } } };
 const isMobile = () => matchMedia('(max-width: 900px)').matches;
@@ -1073,7 +1073,7 @@ const EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🙏', '👎', '✅',
 const canSendNow = () => !(S.state?.link?.bridgeSeenAgoSecs == null || S.state.link.bridgeSeenAgoSecs >= 60);
 const snippet = (t, n = 80) => { const s = String(t || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
 function startReply(m) {
-  S.replyTo = { packetId: m.packetId, text: m.text, fromName: m.dir === 'out' ? 'Ich' : m.fromName };
+  S.replyTo = { packetId: m.packetId, text: m.text, fromName: m.dir === 'out' ? '' : m.fromName, mine: m.dir === 'out' };
   renderThread();
   $('#ta')?.focus();
 }
@@ -1246,7 +1246,7 @@ function renderThread() {
       ta.value = '';
       delete S.drafts[S.conv];
       S.replyTo = null;
-      if (rt) m.reply = { text: rt.text, fromName: rt.fromName, mine: rt.fromName === 'Ich' };
+      if (rt) m.reply = { text: rt.text, fromName: rt.fromName, mine: !!rt.mine };
       S.msgs.push({ ...m }); S.atBottom = true;
       renderThread(); $('#ta')?.focus();
       loadConvs().then(renderConvList).catch(() => {});
@@ -1268,7 +1268,7 @@ function renderThread() {
       info.kind === 'dm' ? h('a', { class: 'btn small', style: 'margin-left:auto', href: `#/node/${info.num}` }, icon('expand', 'sm'), h('span', { class: 'hide-sm' }, 'Node ansehen')) : null),
     scroller,
     h('div', { class: 'composer' },
-      S.replyTo ? h('div', { class: 'replybar' }, h('b', {}, 'Antwort an'), h('span', { translate: 'no' }, `${S.replyTo.fromName === 'Ich' ? t('Ich') : S.replyTo.fromName}: ${snippet(S.replyTo.text, 100)}`),
+      S.replyTo ? h('div', { class: 'replybar' }, h('b', {}, 'Antwort an'), h('span', { translate: 'no' }, `${S.replyTo.mine ? t('Ich') : S.replyTo.fromName}: ${snippet(S.replyTo.text, 100)}`),
         h('button', { class: 'btn icon ghost small', 'aria-label': 'Antwort abbrechen', onclick: () => { S.replyTo = null; renderThread(); } }, icon('close', 'sm'))) : null,
       h('div', { class: 'row' }, ta, send), h('div', { class: 'info' }, hint, cnt)));
   if (S.hasNewer) scroller.append(h('button', { class: 'btn small more', onclick: loadNewer }, 'Neuere Nachrichten laden'),

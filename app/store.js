@@ -103,7 +103,7 @@ function createStore({ pool, core, log, afterIngest = () => {} }) {
          name = EXCLUDED.name, description = EXCLUDED.description, icon = EXCLUDED.icon, expire = EXCLUDED.expire, locked_to = EXCLUDED.locked_to,
          updated = EXCLUDED.updated, deleted = EXCLUDED.deleted
        WHERE waypoints.updated <= EXCLUDED.updated AND (COALESCE(waypoints.locked_to, 0) = 0 OR waypoints.locked_to = EXCLUDED.from_num)`,
-      [id, from, channel || 0, lat, lon, String(w.name || '').slice(0, 60), String(w.description || '').slice(0, 200), w.icon || null, expire,
+      [id, from, channel || 0, lat, lon, String(w.name || '').slice(0, 60), String(w.description || '').slice(0, 200), Number(w.icon) > 0 && Number(w.icon) <= 0x10ffff ? Number(w.icon) : null, expire,
         w.lockedTo ? Number(w.lockedTo) >>> 0 : null, when || new Date(), deleted]);
   }
 

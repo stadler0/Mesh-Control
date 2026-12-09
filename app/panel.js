@@ -353,21 +353,26 @@ function createPanel({ pool, core, log, scrub, mesh }) {
     const full = inc.rows.length >= lim || out.rows.length >= lim;
     let hasMore = false, hasNewer = false;
     if (newer) { hasNewer = list.length > lim || full; list = list.slice(0, lim); } else { const cut = list.length > lim ? list.length - lim : 0; hasMore = cut > 0 || full; list = list.slice(cut); }
-    await withReactions(list, me);
+    // Reaktionen nur aus demselben Gespräch (Paket-IDs sind nur je Absender eindeutig)
+    const scope = m[1] === 'ch'
+      ? { inSql: 'to_num = $2 AND channel = $3', inArgs: [BROADCAST, id], outSql: 'to_num = $2 AND channel = $3', outArgs: [BROADCAST, id] }
+      : { inSql: '((from_num = $2 AND to_num = $3) OR (is_local AND to_num = $2))', inArgs: [id, me], outSql: 'to_num = $2', outArgs: [id] };
+    await withReactions(list, me, scope);
     return newer ? { conv, messages: list, hasNewer } : { conv, messages: list, hasMore };
   }
 
   // Reaktionen (Emoji mit Bezug auf ein Paket) an die Nachricht hängen, auf die sie sich beziehen, und Antworten mit dem zitierten Text versehen.
   // Reaktionen auf Nachrichten außerhalb des geladenen Ausschnitts bleiben als eigene (kleine) Nachricht stehen.
-  async function withReactions(list, me) {
+  async function withReactions(list, me, scope) {
     const byPid = new Map();
     for (const x of list) if (x.packetId && !x.emoji) byPid.set(x.packetId, x);
     const pids = [...byPid.keys()];
     if (pids.length) {
       const [ri, ro] = await Promise.all([
         pool.query(`SELECT id, from_num, packet_id, reply_id, payload->>'text' AS text, rx_time AS time, is_local FROM packets
-                    WHERE port = 'TEXT_MESSAGE_APP' AND NOT replay AND emoji AND reply_id = ANY($1::bigint[])`, [pids]),
-        pool.query("SELECT id, packet_id, reply_id, text, time, status FROM panel_out WHERE kind = 'text' AND emoji AND reply_id = ANY($1::bigint[])", [pids]),
+                    WHERE port = 'TEXT_MESSAGE_APP' AND NOT replay AND emoji AND reply_id = ANY($1::bigint[]) AND ${scope.inSql}`, [pids, ...scope.inArgs]),
+        pool.query(`SELECT id, packet_id, reply_id, text, time, status FROM panel_out WHERE kind = 'text' AND emoji AND reply_id = ANY($1::bigint[]) AND ${scope.outSql}`,
+          [pids, ...scope.outArgs]),
       ]);
       const ourPids = new Set(ro.rows.map((r) => Number(r.packet_id)));
       const add = (target, r) => { (target.reactions ||= []).push(r); };
@@ -530,7 +535,7 @@ function createPanel({ pool, core, log, scrub, mesh }) {
   core.on('packet', (p) => {
     if (!ready || p.replay || !p.payload || p.payload._error) return;
     if (p.port === 'WAYPOINT_APP' && !pendingEvents.some(([e]) => e === 'waypoint')) pendingEvents.push(['waypoint', { id: Number(p.payload.id) >>> 0 }]);
-    const kinds =p.port === 'TELEMETRY_APP' ? TEL_KINDS.filter((k) => p.payload[k])
+    const kinds = p.port === 'TELEMETRY_APP' ? TEL_KINDS.filter((k) => p.payload[k])
       : p.port === 'NEIGHBORINFO_APP' ? ['neighbors'] : p.port === 'POSITION_APP' ? ['position'] : p.port === 'NODEINFO_APP' ? ['user'] : [];
     for (const kind of kinds) {
       if (kind !== 'user' && !pendingEvents.some(([e, d]) => e === 'telemetry' && d.num === p.from && d.kind === kind)) pendingEvents.push(['telemetry', { num: p.from, kind, t: p.time }]);
@@ -1061,7 +1066,7 @@ function createPanel({ pool, core, log, scrub, mesh }) {
     return {
       id: Number(r.id), from: r.from_num == null ? null : Number(r.from_num), fromName: r.from_num == null ? null : nameOf(Number(r.from_num)),
       mine: Number(r.from_num) === me, channel: r.channel, lat: r.lat, lon: r.lon, name: r.name || '', description: r.description || '',
-      icon: r.icon ? String.fromCodePoint(Number(r.icon)) : null, expire: r.expire ? r.expire.getTime() : null, lockedTo: locked || null,
+      icon: Number(r.icon) > 0 && Number(r.icon) <= 0x10ffff ? String.fromCodePoint(Number(r.icon)) : null, // Wert kommt aus dem Funknetz expire: r.expire ? r.expire.getTime() : null, lockedTo: locked || null,
       editable: !locked || locked === me, updated: r.updated.getTime(), deleted: r.deleted,
     };
   };
