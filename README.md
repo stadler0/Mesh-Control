@@ -162,7 +162,7 @@ docker compose start app
 |---|---|---|
 | `POSTGRES_PASSWORD` | – | Database password (required) |
 | `PORT` | `8080` | Port of the web UI |
-| `MC_VERSION` | `latest` | Image version, e.g. `0.4.0` |
+| `MC_VERSION` | `latest` | Image version, e.g. `0.4.1` |
 | `TZ` | `UTC` | Time zone of the server, e.g. `Europe/Berlin` |
 | `ADMIN_PASSWORD` | – | Preset the UI password (otherwise set it on first visit) |
 | `NODE_HOST` | – | Connect this node on start (otherwise add it in the UI) |

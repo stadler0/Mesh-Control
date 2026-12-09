@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.4.1 (2026-12-09)
+
+### Fixes
+- Alert "new node": nodes whose packets were stored a moment after a check, or whose clock runs behind, are no longer
+  missed
+- Alert "new node": with data retention enabled, rarely heard nodes are no longer reported as new once their old
+  packets have been deleted. Nodes ever heard are now kept in their own table, filled once from the stored packets on
+  first start
+- Waypoints: a waypoint from the mesh with an invalid icon no longer breaks the waypoint list
+- Reactions are only attached to messages in the same conversation (packet IDs are only unique per sender)
+- Replying to a node literally named "Ich" no longer shows the quote as your own message
+
 ## v0.4.0 (2026-12-09)
 
 ### Features
