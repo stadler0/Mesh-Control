@@ -3,12 +3,16 @@
 Self-hosted web panel for **Meshtastic® nodes with WiFi or Ethernet**. The server keeps a permanent connection to your
 node (TCP interface, port 4403), stores everything in a database and gives you, in any browser including phones:
 
-- **Messages**: read and write on channels and direct messages, with delivery status, unread counters and full-text
-  search across all messages
+- **Messages**: read and write on channels and direct messages, with delivery status, unread counters, full-text
+  search, **replies and emoji reactions**, and per-message details (receive time to the millisecond, relaying node, hops)
 - **Nodes**: searchable list with filters, full view per node with readings and up to 120 days of history
-  (device, environment, air quality, power, statistics, signal, neighbours), requests, traceroute, favourite/ignore/mute
-- **Map**: positions of all nodes with tracks, past traceroutes as lines between the nodes (SNR per hop) and a
-  **coverage map** (hexagons showing where your node heard others and how well), on OpenStreetMap
+  (device, environment, air quality, power, statistics, signal, neighbours), GPS history, requests, traceroute,
+  favourite/ignore/mute
+- **Map**: positions of all nodes with tracks, past traceroutes as lines between the nodes (SNR per hop), a
+  **coverage map** (hexagons showing where your node heard others and how well) and **waypoints** (view, create, edit,
+  delete), on OpenStreetMap
+- **Alerts** via ntfy/push: node not heard for a while, low battery, voltage dropping over days (solar), new node,
+  high airtime
 - **Analytics**: network-wide telemetry dashboard: packets (direct, relayed, MQTT), SNR/RSSI, hop distribution, packet
   types, channel utilisation and airtime, noise floor, packet counters of your node, most active nodes
 - **Status**: connection, radio, airtime, radio traffic of the last hour, events
@@ -20,6 +24,9 @@ node (TCP interface, port 4403), stores everything in a database and gives you, 
 - **Notifications** for new messages via [ntfy](https://ntfy.sh) and browser push
 - **Installable as an app** (PWA), **CSV/JSON export** of messages, readings, positions and nodes, QR codes for channels
 - **Database backup** from the UI: on demand or on a schedule (daily/weekly) with retention, download as a file
+- **Node configuration backup**: save all node settings as a file, compare a file with the node and restore selected
+  sections (WiFi credentials, private keys and passwords never go into the file)
+- **Data retention**: choose how long messages, packets, readings and positions are kept
 
 > Unofficial project, not affiliated with the Meshtastic project. Meshtastic® is a registered trademark of Meshtastic LLC.
 
@@ -155,7 +162,7 @@ docker compose start app
 |---|---|---|
 | `POSTGRES_PASSWORD` | – | Database password (required) |
 | `PORT` | `8080` | Port of the web UI |
-| `MC_VERSION` | `latest` | Image version, e.g. `0.3.0` |
+| `MC_VERSION` | `latest` | Image version, e.g. `0.4.0` |
 | `TZ` | `UTC` | Time zone of the server, e.g. `Europe/Berlin` |
 | `ADMIN_PASSWORD` | – | Preset the UI password (otherwise set it on first visit) |
 | `NODE_HOST` | – | Connect this node on start (otherwise add it in the UI) |
@@ -167,6 +174,7 @@ docker compose start app
 | `PUBLIC_URL` | – | Public address, e.g. `https://mesh.example.org` (links in notifications) |
 | `UPDATE_CHECK` | `true` | Check GitHub for new versions every 12 hours (sends no data about your installation) |
 | `BACKUP_DIR` | `/data/backups` | Folder for database backups; only needed without Docker (in Docker it is the volume `backups`) |
+| `ALERT_CHECK_SECS` | `300` | How often alerts are checked (seconds); alert rules themselves are set in the UI |
 
 **Network search** (mDNS, `_meshtastic._tcp`) only works if the container sees the host network
 (`network_mode: host`, see the notes in `docker-compose.yml`). Otherwise enter the IP by hand.

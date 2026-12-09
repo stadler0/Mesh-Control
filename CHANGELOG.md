@@ -1,5 +1,42 @@
 # Changelog
 
+## v0.4.0 (2026-12-09)
+
+### Features
+- **Replies and reactions:** reply to a message (the quoted message is shown) and react with an emoji; replies and
+  reactions from other nodes and apps are shown as well. Older messages get their reply/reaction info from the stored
+  raw packets on first start
+- **Message details** (ⓘ next to each message): receive time to the millisecond, time according to the node, relaying
+  node with hardware and relay byte (e.g. "Meshtastic 3fdf (RAK4631, 0xDF)"), hops, signal, packet ID. Message buttons
+  appear on hover on a computer and on long press on a phone
+- **Waypoints** (new map view): show waypoints from the mesh, create, edit and delete your own (icon, channel, expiry,
+  lock). Deleting works like the Meshtastic apps (sent again with an expired date)
+- **Alerts** via ntfy and browser push, each rule with its own thresholds and node selection (favourites, selected,
+  all): node not heard for X hours (optionally "back again"), low battery, highest daily voltage dropping over days
+  (solar), new node heard for the first time, high airtime or channel utilisation of your node. Minimum repeat interval
+  and a list of recent alerts
+- **Data retention** (Settings › Alerts & data): keep messages, other packets, readings and positions for a chosen time
+  (default: unlimited, as before); clean-up runs hourly for all stored nodes; database size per node
+- **Node configuration backup** (Settings › Maintenance): download all node settings as a JSON file (WiFi credentials,
+  private keys, admin keys and passwords are never included; channel keys only on request), compare a file with the
+  node and restore selected sections in one transaction (at most one restart) with verification. WiFi/network and
+  security are never restored from a file
+- **GPS history** in the node full view: every stored position with exact coordinates and "Show on map"
+- **"Not messageable" nodes** (routers, repeaters, sensors) are marked in the node list, overview and full view; direct
+  messages to them are no longer offered
+
+### Fixes
+- The "not messageable" flag is now cleared when a node stops setting it (older firmware omits the field)
+- Requests: a plain routing acknowledgement and the firmware's deliberate `NO_RESPONSE` are no longer shown as
+  "answered"; the request button stops waiting and explains why the node does not answer
+- The relaying node counts as certain when exactly one candidate is a direct neighbour (it was marked as guessed before)
+- Traceroutes no longer show the start and end node twice
+- A message being typed is no longer lost when a new message arrives
+- Node full view: long names no longer wrap letter by letter when there are many buttons
+
+### Configuration
+- New (optional): `ALERT_CHECK_SECS` (default 300). The database gets new columns and a `waypoints` table automatically.
+
 ## v0.3.0 (2026-12-08)
 
 ### Features
