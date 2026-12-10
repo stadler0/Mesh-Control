@@ -36,7 +36,7 @@ const TXT = {
   },
 };
 
-function createReports({ adminPool, log, getSession, notifier, getLang }) {
+function createReports({ adminPool, log, getSessions, notifier, getLang }) {
   let cfg = { ...DEFAULTS };
   let state = { last: null };
   let timer = null;
@@ -71,8 +71,7 @@ function createReports({ adminPool, log, getSession, notifier, getLang }) {
   }
 
   // Text des Berichts aus panel.report
-  async function build() {
-    const s = getSession();
+  async function build(s, several = false) {
     if (!s) throw httpErr(503, 'Es ist keine Node verbunden.');
     const L = (await getLang().catch(() => 'en')) === 'de' ? 'de' : 'en';
     const T = TXT[L];
@@ -86,19 +85,27 @@ function createReports({ adminPool, log, getSession, notifier, getLang }) {
     const list = [...best.values()].sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
     const lines = list.slice(0, MAX_LINES).map((p) => `• ${T[p.kind](p)}`);
     if (list.length > MAX_LINES) lines.push(T.more(list.length - MAX_LINES));
-    return { title: T.title(week), body: [T.head(k), lines.length ? lines.join('\n') : T.none].join('\n'), url: '/panel#/stats?view=report' };
+    const own = several ? ` · ${s.core.nodeName(s.num)}` : '';
+    return { title: T.title(week) + own, body: [T.head(k), lines.length ? lines.join('\n') : T.none].join('\n'),
+      url: `/panel${s.connId != null ? `?conn=${s.connId}` : ''}#/stats?view=report` };
   }
 
+  // Ein Bericht je verbundener Node
   async function sendNow() {
-    const msg = await build();
-    await notifier.report(msg);
+    const list = getSessions();
+    if (!list.length) throw httpErr(503, 'Es ist keine Node verbunden.');
+    let msg = null;
+    for (const s of list) {
+      msg = await build(s, list.length > 1);
+      await notifier.report(msg);
+    }
     state.last = Date.now();
     await put('report.state', JSON.stringify(state));
     return { ...view(), sent: msg };
   }
 
   async function tick() {
-    if (!cfg.enabled || !getSession()) return;
+    if (!cfg.enabled || !getSessions().length) return;
     const c = clock();
     if (c.hour !== cfg.hour) return;
     if (cfg.every === 'week' && c.wd !== cfg.weekday) return;

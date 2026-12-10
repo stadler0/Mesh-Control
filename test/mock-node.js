@@ -26,7 +26,9 @@ const OBJ = { longs: Number, enums: String, bytes: String, defaults: false };
 
 // Zustand der Node
 const state = {
-  owner: { id: '!' + (ME >>> 0).toString(16).padStart(8, '0'), longName: process.env.MOCK_NAME || 'Test Base', shortName: process.env.MOCK_SHORT || 'TST1' },
+  owner: { id: '!' + (ME >>> 0).toString(16).padStart(8, '0'), longName: process.env.MOCK_NAME || 'Test Base', shortName: process.env.MOCK_SHORT || 'TST1',
+    // MAC 02:00 + Node-Nummer: der Syslog-Name der Firmware ist dann Meshtastic_<letzte 2 Bytes der Nummer>
+    macaddr: Buffer.from([2, 0, (ME >>> 24) & 255, (ME >>> 16) & 255, (ME >>> 8) & 255, ME & 255]).toString('base64') },
   config: {
     device: { role: 'CLIENT_BASE', nodeInfoBroadcastSecs: 10800, tzdef: '' },
     position: { positionBroadcastSecs: 900, positionBroadcastSmartEnabled: true, gpsMode: 'NOT_PRESENT' },

@@ -1,5 +1,38 @@
 # Changelog
 
+## v0.6.0 (2026-12-10)
+
+### Features
+- **Several nodes at the same time:** connect more than one node at once (default up to 8, `MAX_CONNECTIONS`); each keeps
+  its own TCP connection and data store. With two or more, the node name in the header becomes a switch (state of each
+  node, main node marked). The **main node** (star) serves the phone app relay and sends scheduled messages; alerts,
+  reports, automatic replies (sent by the node that received the message) and `/metrics` cover all connected nodes.
+  Links in notifications open the right node. The same address or the same node cannot be connected twice
+- **Device log (syslog):** Mesh Control receives the syslog of WiFi/Ethernet nodes over UDP (`SYSLOG_PORT`, default
+  5514) and shows it under Status › Device log: live, filter by node and severity, search, load older lines, clear.
+  Lines are matched to saved nodes by address or, for nodes behind a relay, by the firmware's device name
+  (`Meshtastic_<end of MAC>`); severity is taken from the firmware's text; kept 7 days (1–90)
+- **Radio weather** (Analytics › Radio weather): propagation conditions from weather data. Sources can be combined: the
+  own node's sensor, sensors of other nodes (automatic within a radius, or chosen ones) and optionally Open-Meteo
+  (height profile 925/850 hPa and 36-hour forecast; free API or commercial access with an API key; optional location
+  for nodes without a position). Shows refractivity N, the refractivity gradient with a scale (ducting, increased,
+  normal, reduced range), temperature inversion, dew point and pressure trend, and compares it with what the node
+  actually received per hour: directly heard nodes, SNR deviation from each node's own average, farthest direct node,
+  with correlations and a table by conditions. Nodes that were on the move (trackers) do not count for those hours.
+  Open-Meteo receives the location rounded to about 1 km
+- **"Probably unattended":** older firmware (before May 2025) does not send the "not messageable" flag. Nodes with an
+  infrastructure role (router, router late, repeater, sensor, tracker, TAK tracker) on such firmware are now marked
+  "probably unattended" in the node list, views and map, and the chat shows a hint. Direct messages stay possible;
+  newer firmware sets the flag itself for these roles
+
+### Configuration
+- New (optional): `MAX_CONNECTIONS` (8), `SYSLOG_PORT` (5514, publish as `5514:5514/udp`, see `docker-compose.yml`),
+  `OPEN_METEO_URL`. New tables `app_syslog` and column `nodes.unmsg_known` are created automatically. The rule "only one
+  active connection" in the database is removed on start.
+- `POST /api/connections/disconnect` without an `id` still disconnects all nodes (as before); new endpoints
+  `/api/connections/<id>/disconnect` and `/api/connections/<id>/primary`. API calls choose a node with the header
+  `X-Conn: <id>` or `?conn=<id>`; without it they use the main node.
+
 ## v0.5.0 (2026-12-09)
 
 ### Features

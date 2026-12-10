@@ -1,6 +1,6 @@
 -- Tabellen der Anwendung selbst (Schema "public"). Die Daten jeder Node liegen in einem eigenen Schema node_<hex> (siehe session.js).
 
--- Gespeicherte Verbindungen zu Nodes (WLAN/Ethernet, TCP-Stream-API). Höchstens eine ist aktiv.
+-- Gespeicherte Verbindungen zu Nodes (WLAN/Ethernet, TCP-Stream-API). Seit v0.6 können mehrere gleichzeitig aktiv sein.
 CREATE TABLE IF NOT EXISTS app_connections (
   id          SERIAL PRIMARY KEY,
   name        TEXT NOT NULL,
@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS app_connections (
   last_seen   TIMESTAMPTZ,
   created     TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-CREATE UNIQUE INDEX IF NOT EXISTS app_connections_one_active ON app_connections (active) WHERE active;
+DROP INDEX IF EXISTS app_connections_one_active;
 
 -- Anmeldung: ein Administrator (Passwort als scrypt-Hash), Sitzungen als zufällige Token (nur der SHA-256-Hash wird gespeichert)
 CREATE TABLE IF NOT EXISTS app_auth (

@@ -8,7 +8,8 @@ node (TCP interface, port 4403), stores everything in a database and gives you, 
 - **Nodes**: searchable list with filters, full view per node with readings and up to 120 days of history
   (device, environment, air quality, power, statistics, signal, neighbours), GPS history, requests, traceroute,
   favourite/ignore/mute; nodes that are **not reachable** (not heard for a set time, or the last message to them failed)
-  and nodes that are **not messageable** (routers, sensors) are marked in the list, the full view and on the map
+  and nodes that are **not messageable** (routers, sensors) are marked in the list, the full view and on the map;
+  infrastructure nodes on older firmware that does not send this flag are marked **probably unattended**
 - **Map**: positions of all nodes with tracks, a **network graph** (who hears whom, from neighbour info, directly heard
   packets and traceroutes, with the key nodes that hold the mesh together), past traceroutes as lines between the nodes
   (SNR per hop), a **coverage map** (hexagons showing where your node heard others and how well) and **waypoints** (view, create, edit,
@@ -20,12 +21,17 @@ node (TCP interface, port 4403), stores everything in a database and gives you, 
 - **Analytics**: network-wide telemetry dashboard: packets (direct, relayed, MQTT), SNR/RSSI, hop distribution, packet
   types, channel utilisation and airtime, noise floor, packet counters of your node, most active nodes. **Reports**: solar
   charging per day (days without a full charge, voltage trend), reachability of each node, coverage and problem nodes,
-  optionally sent weekly or daily via ntfy/push
-- **Status**: connection, radio, airtime, radio traffic of the last hour, events
+  optionally sent weekly or daily via ntfy/push. **Radio weather**: propagation conditions from weather data (own sensor,
+  sensors of other nodes, optionally [Open-Meteo](https://open-meteo.com) with height profile and forecast): refractivity
+  gradient, ducting/temperature inversion, compared with what your node actually received (directly heard nodes, SNR
+  deviation, farthest node)
+- **Status**: connection, radio, airtime, radio traffic of the last hour, events. **Device log**: collects the syslog of
+  your radios (WiFi/Ethernet nodes) for troubleshooting without a USB cable, live, with filters and search
 - **Settings**: every node setting (device, LoRa, channels, modules, network, security …) with risk levels, confirmation
   for dangerous changes, verification after writing and a change log. Create channels, import them from a link, share
   and remove them
-- **Connection**: save any number of nodes and switch with one click; each node has its own data store
+- **Multiple nodes at the same time**: connect several nodes at once (default up to 8), switch the view in the header;
+  each node has its own data store. Alerts, reports, automatic replies and metrics cover all connected nodes
 - **Phone app at the same time**: the Meshtastic app connects to Mesh Control instead of the node (TCP relay), with
   a rate limit so no app can overload the node
 - **Prometheus metrics** at `/metrics` for Grafana (with a token)
@@ -71,7 +77,7 @@ There are other self-hosted web interfaces for Meshtastic. In short, how they di
 | Connection via USB/serial, Bluetooth | ❌ | ✅ (via bridge) | ✅ |
 | MQTT as a source | ❌ | ✅ | ✅ |
 | Save and switch between multiple nodes | ✅ | ✅ | ✅ |
-| Multiple nodes connected at the same time | ❌ | ✅ | ✅ |
+| Multiple nodes connected at the same time | ✅ | ✅ | ✅ |
 | Messages (channels and direct messages) | ✅ | ✅ | ✅ |
 | Map with tracks | ✅ | ✅ | ✅ |
 | Past traceroutes on the map | ✅ | ✅ | ✅ |
@@ -81,6 +87,8 @@ There are other self-hosted web interfaces for Meshtastic. In short, how they di
 | Automatic replies, scheduled messages | ✅ | ✅ | ✅ |
 | Solar/battery report per node | ✅ | ✅ | ❓ |
 | Prometheus metrics (Grafana) | ✅ | ❓ | ❓ |
+| Collect the radios' syslog | ✅ | ❓ | ❓ |
+| Propagation conditions from weather data | ✅ | ❓ | ❓ |
 | Full-text search in messages | ✅ | ✅ | ❓ |
 | Telemetry history | up to 120 days | up to 7 days | up to 30 days |
 | Request data from other nodes (telemetry, position, node info …) | ✅ | ❓ | ❓ |
@@ -139,6 +147,28 @@ most every 2 s (faster ones are held back briefly and then sent), traceroute eve
 10 s (faster ones are refused with `RATE_LIMIT_EXCEEDED`, as the firmware does). Requests to your own node are not
 limited. Turn it off with `RELAY_RATE_LIMIT=false`.
 
+### Several nodes at the same time
+
+Under **Connection** you can connect more than one node; each keeps its own TCP connection and data store. With two or
+more, the node name in the header becomes a switch. One node is the **main node** (star): the phone app relay and
+scheduled messages use it. Alerts, reports, automatic replies (answered by the node that received the message) and
+`/metrics` (label `receiver`) cover all connected nodes.
+
+### Device log (syslog)
+
+ESP32 nodes with WiFi or Ethernet can send their log over UDP. Under **Status › Device log**, Mesh Control shows the
+address to enter in the node's **Settings › Network › Syslog server** (e.g. `192.168.1.20:5514`). Lines are kept for 7
+days by default (at most 200,000), only accepted from the local network with `LAN_ONLY`, and assigned to the saved node
+with the same address.
+
+### Radio weather
+
+**Analytics › Radio weather** estimates how far radio waves travel from the layering of the air (refractivity gradient;
+normal is about −40 N/km, below −79 more range, below −157 ducting is possible). Ground values come from your own
+sensor or sensors of nearby nodes; the height profile and a 36-hour forecast come from Open-Meteo (optional, off by
+default; only the rounded position is sent, at most every 30 minutes; free API without a key, commercial access with
+one). The page compares the weather with what your node actually received each hour.
+
 ### Prometheus and Grafana
 
 Set `METRICS_TOKEN` in `.env` to a long random string. Mesh Control then serves metrics at `/metrics` (connection, nodes
@@ -196,7 +226,7 @@ docker compose start app
 |---|---|---|
 | `POSTGRES_PASSWORD` | – | Database password (required) |
 | `PORT` | `8080` | Port of the web UI |
-| `MC_VERSION` | `latest` | Image version, e.g. `0.5.0` |
+| `MC_VERSION` | `latest` | Image version, e.g. `0.6.0` |
 | `TZ` | `UTC` | Time zone of the server, e.g. `Europe/Berlin` |
 | `ADMIN_PASSWORD` | – | Preset the UI password (otherwise set it on first visit) |
 | `NODE_HOST` | – | Connect this node on start (otherwise add it in the UI) |
@@ -211,6 +241,9 @@ docker compose start app
 | `ALERT_CHECK_SECS` | `300` | How often alerts are checked (seconds); alert rules themselves are set in the UI |
 | `RELAY_RATE_LIMIT` | `true` | Rate limit for apps using the relay (`false` = off) |
 | `METRICS_TOKEN` | – | Enables `/metrics` for Prometheus; requests need `Authorization: Bearer <token>` |
+| `MAX_CONNECTIONS` | `8` | Most nodes connected at the same time |
+| `SYSLOG_PORT` | `5514` | UDP port for the radios' syslog (`0` = off); publish it as `5514:5514/udp` |
+| `OPEN_METEO_URL` | – | Other Open-Meteo endpoint (e.g. a self-hosted one); the API key is set in the UI |
 
 **Network search** (mDNS, `_meshtastic._tcp`) only works if the container sees the host network
 (`network_mode: host`, see the notes in `docker-compose.yml`). Otherwise enter the IP by hand.
@@ -251,7 +284,9 @@ Browser ──HTTP/SSE──> app (Node.js) ──TCP 4403──> Meshtastic nod
 | File | Purpose |
 |---|---|
 | `app/server.js` | HTTP, sign-in, routes |
-| `app/manager.js` | saved connections, switching between nodes |
+| `app/manager.js` | saved connections, several nodes connected at once, main node |
+| `app/syslog.js` | receiving and storing the radios' syslog (UDP) |
+| `app/weather.js` | radio weather: refractivity from sensors and Open-Meteo, comparison with reception |
 | `app/connection.js` | TCP connection to the node (framing, heartbeat, reconnect) |
 | `app/session.js` | data store per node (own Postgres schema) |
 | `app/store.js` | storing packets, nodes, telemetry, configuration |
@@ -282,7 +317,8 @@ DATABASE_URL=postgres://user:pass@localhost:5432/meshcontrol_test bash test/run.
 Starts a simulated node (`test/mock-node.js`) and the server and checks the settings (117 checks), the panel
 (214 checks: sending, requests, writing and verifying settings, channels, map, history, access control) and the newer
 features (relay, export, notifications, app files, analytics, traceroutes, coverage, search, backups, alerts, waypoints,
-reachability, rate limit, automation, network graph, reports, metrics).
+reachability, rate limit, automation, network graph, reports, metrics, several nodes at once, syslog, radio weather,
+"probably unattended").
 Contributions are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 If Mesh Control is useful to you, you can support its development with a coffee on [Ko-fi](https://ko-fi.com/stadler0). ☕

@@ -24,6 +24,8 @@ const { createUpdateCheck } = require('./updates.js');
 const { createBackup } = require('./backup.js');
 const { createRetention } = require('./retention.js');
 const { createAlerts } = require('./alerts.js');
+const { createSyslog } = require('./syslog.js');
+const { createWeather } = require('./weather.js');
 
 types.setTypeParser(20, (v) => Number(v)); // BIGINT -> Zahl (Node-Nummern sind 32 Bit)
 
@@ -36,6 +38,7 @@ const LAN_ONLY = flag('LAN_ONLY', true);     // nur Anfragen aus privaten Adress
 const TRUST_PROXY = flag('TRUST_PROXY', false); // hinter einem Reverse-Proxy: X-Forwarded-For/-Proto auswerten
 const SESSION_DAYS = 30;
 const RELAY_PORT = Number(process.env.RELAY_PORT ?? 4403); // Weiterleitung für die Meshtastic-App (0 = aus)
+const SYSLOG_PORT = Number(process.env.SYSLOG_PORT ?? 5514); // Syslog der Funkgeräte (UDP, 0 = aus)
 const PUBLIC_URL = (process.env.PUBLIC_URL || '').replace(/\/+$/, ''); // z. B. https://mesh.example.org (Links in Benachrichtigungen)
 
 if (!DB_URL) { console.error('DATABASE_URL fehlt'); process.exit(1); }
@@ -51,13 +54,23 @@ let relay = null;
 const manager = createManager({ adminPool, dbUrl: DB_URL, root, log, hooks: {
   frame: (bytes) => relay?.broadcast(bytes),
   linkDown: () => relay?.dropAll(),
+  primaryChanged: () => relay?.dropAll(),
   texts: (list, session) => { notifier.onTexts(list, session); automation?.onTexts(list, session); },
 } });
 const retention = createRetention({ adminPool, log });
-const alerts = createAlerts({ adminPool, log, notifier, getSession: () => manager.session(), getLang: () => getLang() });
-const automation = createAutomation({ adminPool, log, getSession: () => manager.session(), getLang: () => getLang() });
-const reports = createReports({ adminPool, log, notifier, getSession: () => manager.session(), getLang: () => getLang() });
-const metrics = createMetrics({ token: process.env.METRICS_TOKEN || '', getSession: () => manager.session(), getState: () => manager.state(),
+const alerts = createAlerts({ adminPool, log, notifier, getSessions: () => manager.sessions(), getLang: () => getLang() });
+const automation = createAutomation({ adminPool, log, getSession: () => manager.session(), getSessions: () => manager.sessions(), getLang: () => getLang() });
+const reports = createReports({ adminPool, log, notifier, getSessions: () => manager.sessions(), getLang: () => getLang() });
+const syslog = createSyslog({ adminPool, log, port: SYSLOG_PORT, isAllowed: (ip) => !LAN_ONLY || PRIVATE.test(ip), getConnections: () => manager.list(),
+  // Gerätenamen der verbundenen Nodes: "Meshtastic_" + letzte 2 Bytes der MAC (so meldet sich die Firmware im Syslog)
+  getHostTags: () => manager.sessions().map((s) => {
+    const me = s.core.nodes.get(s.num);
+    const mac = me?.user?.macaddr ? Buffer.from(me.user.macaddr, 'base64') : null;
+    const tags = mac && mac.length >= 6 ? [`Meshtastic_${mac.subarray(4, 6).toString('hex')}`] : [];
+    return { conn: s.connId, name: s.core.nodeName(s.num), num: s.num, tags };
+  }) });
+const weather = createWeather({ adminPool, log, getSession: (id) => manager.session(id) });
+const metrics = createMetrics({ token: process.env.METRICS_TOKEN || '', getSessions: () => manager.sessions(), getState: () => manager.state(),
   getRelay: () => relay, version: VERSION, log });
 
 // ---------------------------------------------------------------------------
@@ -225,22 +238,28 @@ async function authRoute(req, res, p) {
 // ---------------------------------------------------------------------------
 // Verbindungen
 
+// Welche der verbundenen Nodes meint die Anfrage? Header X-Conn (fetch) oder ?conn= (EventSource, Links); sonst die Haupt-Node
+const connOf = (req, url) => req.headers['x-conn'] || url.searchParams.get('conn') || null;
+
 async function connectionsRoute(req, res, p, url) {
-  if (p === '/api/connections' && req.method === 'GET') return send(res, 200, { list: await manager.list(), state: manager.state() });
+  if (p === '/api/connections' && req.method === 'GET') return send(res, 200, { list: await manager.list(), state: manager.state(connOf(req, url)) });
   if (p === '/api/discover' && req.method === 'GET') return send(res, 200, await discover(url.searchParams.get('secs')));
   if (req.method !== 'POST') return send(res, 405, { error: 'Nicht erlaubt' });
   if (p === '/api/connections') {
     const d = await readJson(req, 4096);
     const row = await manager.add(d);
     if (d.activate) await manager.activate(row.id);
-    return send(res, 200, { ok: true, id: row.id, state: manager.state() });
+    return send(res, 200, { ok: true, id: row.id, state: manager.state(row.id) });
   }
-  if (p === '/api/connections/disconnect') return send(res, 200, await manager.disconnect());
-  if (p === '/api/connections/reconnect') return send(res, 200, manager.reconnect());
-  const m = /^\/api\/connections\/(\d+)(?:\/(activate|delete))?$/.exec(p);
+  // Ohne "id": alle trennen (so verhielt sich der Knopf vor v0.6, als nur eine Node verbunden sein konnte)
+  if (p === '/api/connections/disconnect') { const d = await readJson(req, 1024); return send(res, 200, await manager.disconnect(d.id ?? null)); }
+  if (p === '/api/connections/reconnect') { const d = await readJson(req, 1024); return send(res, 200, manager.reconnect(d.id ?? connOf(req, url))); }
+  const m = /^\/api\/connections\/(\d+)(?:\/(activate|delete|disconnect|primary))?$/.exec(p);
   if (m) {
     const id = Number(m[1]);
     if (m[2] === 'activate') return send(res, 200, await manager.activate(id));
+    if (m[2] === 'disconnect') return send(res, 200, await manager.disconnect(id));
+    if (m[2] === 'primary') return send(res, 200, await manager.setPrimary(id));
     if (m[2] === 'delete') return send(res, 200, await manager.remove(id));
     await manager.update(id, await readJson(req, 4096));
     return send(res, 200, { ok: true, state: manager.state() });
@@ -256,7 +275,7 @@ async function route(req, res) {
 
   if (p === '/api/health') {
     const st = manager.state();
-    return send(res, 200, { ok: true, version: VERSION, connected: !!st.link?.connected, node: st.session?.id || null });
+    return send(res, 200, { ok: true, version: VERSION, connected: manager.anyConnected(), node: st.session?.id || null, nodes: manager.sessions().length });
   }
   if (!allowedOrigin(req)) return send(res, 403, { error: 'Nur aus dem lokalen Netz erreichbar (LAN_ONLY).' });
   // Prometheus: eigener Token statt Anmeldung (nur mit METRICS_TOKEN)
@@ -302,7 +321,7 @@ async function route(req, res) {
   if (p === '/api/notify/test' && req.method === 'POST') return send(res, 200, await notifier.test(await getLang()));
   // Version, Update-Hinweis, Weiterleitung
   if (p === '/api/about' && req.method === 'GET') {
-    return send(res, 200, { version: VERSION, update: updates.state(), relay: relay ? relay.state() : { port: 0, clients: [] }, metrics: metrics.enabled });
+    return send(res, 200, { version: VERSION, update: updates.state(), relay: relay ? relay.state() : { port: 0, clients: [] }, metrics: metrics.enabled, syslog: syslog.state() });
   }
   if (p === '/api/about/check' && req.method === 'POST') { await updates.check(); return send(res, 200, { update: updates.state() }); }
   // Datenbank-Backup
@@ -330,10 +349,21 @@ async function route(req, res) {
   if (p === '/api/report' && req.method === 'GET') return send(res, 200, reports.view());
   if (p === '/api/report' && req.method === 'POST') return send(res, 200, await reports.save(await readJson(req, 4096)));
   if (p === '/api/report/send' && req.method === 'POST') return send(res, 200, await reports.sendNow());
+  // Syslog der Funkgeräte
+  if (p === '/api/syslog' && req.method === 'GET') {
+    const q = Object.fromEntries(['src', 'level', 'q', 'before', 'after', 'limit'].map((k) => [k, url.searchParams.get(k) || undefined]));
+    return send(res, 200, q.after ? await syslog.lines(q) : await syslog.view(q));
+  }
+  if (p === '/api/syslog/settings' && req.method === 'POST') return send(res, 200, await syslog.save(await readJson(req, 1024)));
+  if (p === '/api/syslog/clear' && req.method === 'POST') return send(res, 200, await syslog.clear((await readJson(req, 1024)).src));
+  // Funkwetter (Ausbreitungsbedingungen aus Wetterdaten), je verbundener Node
+  if (p === '/api/weather' && req.method === 'GET') return send(res, 200, await weather.view(connOf(req, url), url.searchParams.get('range')));
+  if (p === '/api/weather/settings' && req.method === 'POST') return send(res, 200, await weather.save(await readJson(req, 8192)));
   if (p.startsWith('/api/panel/')) {
-    const panel = manager.panel();
+    const conn = connOf(req, url);
+    const panel = manager.panel(conn);
     if (!panel) {
-      const st = manager.state();
+      const st = manager.state(conn);
       return send(res, 503, { error: st.active ? 'Die Node ist noch nicht verbunden.' : 'Es ist keine Node verbunden.', noSession: true, state: st });
     }
     return panel.route(req, res, p, url);
@@ -363,6 +393,8 @@ async function start() {
   await alerts.init();
   await automation.init();
   await reports.init();
+  await syslog.init();
+  await weather.init();
   if (RELAY_PORT > 0) {
     relay = createRelay({ port: RELAY_PORT, root, log, getLink: () => manager.link(), getMyNum: () => manager.session()?.num ?? null,
       rateLimit: flag('RELAY_RATE_LIMIT', true), isAllowed: (ip) => !LAN_ONLY || PRIVATE.test(ip) });
@@ -381,6 +413,7 @@ async function shutdown(sig) {
   log(`${sig} empfangen, beende`);
   server.close();
   await relay?.close().catch(() => {});
+  await syslog.close().catch(() => {});
   await manager.shutdown().catch(() => {});
   await adminPool.end().catch(() => {});
   process.exit(0);

@@ -332,6 +332,9 @@
       const unmsg = !!u.isUnmessagable;
       n.user = { ...n.user, ...u, isUnmessagable: unmsg };
       n.unmessagable = unmsg;
+      // Schickt die Firmware das Feld überhaupt? (seit Mai 2025; ältere Firmware lässt es weg, dann gilt die Rolle als Hinweis)
+      n.unmsgKnown = u.isUnmessagable != null;
+      n.user.unmsgKnown = n.unmsgKnown;
       if (u.longName) n.longName = u.longName;
       if (u.shortName) n.shortName = u.shortName;
       if (u.hwModel) n.hwModel = u.hwModel;

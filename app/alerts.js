@@ -47,7 +47,7 @@ const TXT = {
   },
 };
 
-function createAlerts({ adminPool, log, getSession, notifier, getLang }) {
+function createAlerts({ adminPool, log, getSessions, notifier, getLang }) {
   let rules = JSON.parse(JSON.stringify(DEFAULTS));
   let state = {};          // "<schema>|<regel>|<num>" -> { active, firedAt } bzw. "<schema>|newNode|wm" -> { id } (höchste Paket-ID beim letzten Lauf)
   let running = false;
@@ -144,12 +144,26 @@ function createAlerts({ adminPool, log, getSession, notifier, getLang }) {
     return list.filter((x) => withSelf || x !== me);
   }
 
+  // Alle verbundenen Nodes prüfen (jede mit ihrer eigenen Datenablage; der Zustand ist je Schema getrennt)
   async function check() {
-    const s = getSession();
-    if (!s || running) return { fired: [] };
+    const list = getSessions();
+    if (!list.length || running) return { fired: [] };
     running = true;
     const fired = [];
     try {
+      for (const s of list) {
+        try { fired.push(...await checkOne(s, list.length > 1)); } catch (e) { log(`Warnungen (${s.core.nodeName(s.num)}):`, e.message); }
+      }
+      await adminPool.query("DELETE FROM app_alert_log WHERE time < now() - interval '90 days'");
+      await put('alerts.state', JSON.stringify(state));
+      lastCheck = Date.now();
+      return { fired };
+    } finally { running = false; }
+  }
+
+  async function checkOne(s, several) {
+    const fired = [];
+    {
       const lang = (await getLang().catch(() => 'en')) === 'de' ? 'de' : 'en';
       const T = TXT[lang];
       const loc = lang === 'de' ? 'de-DE' : 'en-GB';
@@ -250,17 +264,18 @@ function createAlerts({ adminPool, log, getSession, notifier, getLang }) {
         }
       }
 
+      // Mehrere Nodes verbunden: im Titel sagen, welche Datenablage das gemeldet hat; der Link öffnet die passende Node
+      const own = several ? ` · ${s.core.nodes.get(me)?.shortName || name(me)}` : '';
+      const q = s.connId != null ? `?conn=${s.connId}` : '';
       for (const f of fired) {
+        f.title += own;
         await adminPool.query('INSERT INTO app_alert_log (node, rule, target, title, text) VALUES ($1,$2,$3,$4,$5)', [me, f.rule, f.target, f.title, f.text]);
         log(`Warnung (${f.rule}): ${f.text}`);
-        notifier.alert({ title: f.title, body: f.text, url: f.target != null && f.target !== me ? `/panel#/node/${f.target}` : '/panel#/status' })
+        notifier.alert({ title: f.title, body: f.text, url: f.target != null && f.target !== me ? `/panel${q}#/node/${f.target}` : `/panel${q}#/status` })
           .catch((e) => log('Warnung nicht zugestellt:', e.message));
       }
-      await adminPool.query("DELETE FROM app_alert_log WHERE time < now() - interval '90 days'");
-      await put('alerts.state', JSON.stringify(state));
-      lastCheck = Date.now();
-      return { fired };
-    } finally { running = false; }
+    }
+    return fired;
   }
 
   return { init, view, save, check };

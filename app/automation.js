@@ -34,7 +34,7 @@ const TXT = {
 const byteLen = (s) => Buffer.byteLength(String(s), 'utf8');
 const norm = (s) => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
 
-function createAutomation({ adminPool, log, getSession, getLang }) {
+function createAutomation({ adminPool, log, getSession, getSessions = () => [getSession()].filter(Boolean), getLang }) {
   let cfg = JSON.parse(JSON.stringify(DEFAULTS));
   let state = { ran: {} };          // ran: Plan-ID -> 'YYYY-MM-DD' (zuletzt gesendet)
   const cooldown = new Map();       // "<regel>|<absender>" -> Zeitpunkt
@@ -155,8 +155,9 @@ function createAutomation({ adminPool, log, getSession, getLang }) {
     try {
       while (queue.length) {
         const it = queue[0];
-        const s = getSession();
-        if (!s) { queue.length = 0; break; }
+        // Antworten gehen über die Node, die die Nachricht empfangen hat; geplante Nachrichten über die Haupt-Node
+        const s = it.s ? (getSessions().includes(it.s) ? it.s : null) : getSession();
+        if (!s) { queue.shift(); continue; }
         if (!underLimit()) {
           queue.shift();
           await logSend(s, it.why, it.target, it.text, false, `Grenze von ${MAX_PER_HOUR} automatischen Nachrichten pro Stunde erreicht`);
@@ -211,7 +212,7 @@ function createAutomation({ adminPool, log, getSession, getLang }) {
       cooldown.set(ck, now);
       (async () => {
         const text = await fill(rule.reply, s, t, await lang());
-        enqueue({ to: dm ? t.from >>> 0 : BROADCAST, channel: dm ? 0 : t.channel || 0, text, replyId: t.id >>> 0, why: 'reply',
+        enqueue({ s, to: dm ? t.from >>> 0 : BROADCAST, channel: dm ? 0 : t.channel || 0, text, replyId: t.id >>> 0, why: 'reply',
           target: dm ? `dm:${t.from >>> 0}` : `ch:${t.channel || 0}` });
       })().catch((e) => log('Automatisierung:', e.message));
     }

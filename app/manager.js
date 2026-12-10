@@ -1,6 +1,8 @@
-// Verbindungsverwaltung: gespeicherte Nodes, aktive Verbindung, Sitzung der verbundenen Node.
-// Ablauf: aktivieren -> TCP-Verbindung (connection.js) -> die Node meldet myInfo (ihre Nummer) -> Sitzung für diese Nummer
-// (eigenes Datenbank-Schema, session.js) -> alle Frames gehen in die Sitzung. Frames vor myInfo werden kurz gepuffert.
+// Verbindungsverwaltung: gespeicherte Nodes und die gerade verbundenen (mehrere gleichzeitig möglich).
+// Je verbundener Node ein "Slot": TCP-Verbindung (connection.js) -> die Node meldet myInfo (ihre Nummer) -> Sitzung für diese
+// Nummer (eigenes Datenbank-Schema, session.js) -> alle Frames gehen in die Sitzung. Frames vor myInfo werden kurz gepuffert.
+// Eine der verbundenen Nodes ist die "Haupt-Node": über sie laufen die Weiterleitung für die Handy-App und geplante Nachrichten,
+// und die Oberfläche zeigt sie, solange man keine andere auswählt.
 'use strict';
 
 const net = require('net');
@@ -8,42 +10,85 @@ const { NodeLink } = require('./connection.js');
 const { createSession } = require('./session.js');
 
 const nodeId = (num) => `!${(num >>> 0).toString(16).padStart(8, '0')}`;
+const MAX_ACTIVE = Number(process.env.MAX_CONNECTIONS || 8);
+const httpErr = (status, message) => Object.assign(new Error(message), { status });
 
 function createManager({ adminPool, dbUrl, root, log, hooks = {} }) {
-  // hooks: frame(bytes) für die Weiterleitung, linkDown(), texts(list, session) für Benachrichtigungen
-  let link = null;
-  let active = null;        // Zeile aus app_connections
-  let session = null;
-  let opening = null;       // Promise, solange eine Sitzung aufgebaut wird
-  let early = [];           // Frames vor der Sitzung
-  let sessionError = null;
+  // hooks: frame(bytes) für die Weiterleitung (nur Haupt-Node), linkDown() (nur Haupt-Node), texts(list, session) für
+  // Benachrichtigungen und Automatisierung (alle Nodes), primaryChanged() (Weiterleitung trennt die Apps)
+  const slots = new Map(); // Verbindungs-ID -> { row, link, session, opening, early, error }
+  let primaryPref = null;  // gewünschte Haupt-Node (app_settings 'primary_conn')
+
+  const ready = (s) => (s?.session && !s.opening ? s.session : null);
+  const sortedSlots = () => [...slots.values()].sort((a, b) => a.row.id - b.row.id);
+
+  // Haupt-Node: die gewählte, solange sie verbunden ist; sonst die erste mit Datenablage, sonst die erste überhaupt
+  function primarySlot() {
+    if (primaryPref != null && slots.has(primaryPref)) return slots.get(primaryPref);
+    const list = sortedSlots();
+    return list.find((s) => ready(s)) || list[0] || null;
+  }
+  const isPrimary = (s) => !!s && primarySlot() === s;
+
+  // Slot für eine Anfrage: gewünschte Verbindung (aus der Oberfläche), sonst die Haupt-Node
+  function slotFor(id) {
+    const n = Number(id);
+    if (id != null && id !== '' && Number.isInteger(n) && slots.has(n)) return slots.get(n);
+    return primarySlot();
+  }
+
+  function slotState(s) {
+    if (!s) return { active: null, link: null, session: null, opening: false, error: null };
+    const snap = s.link ? s.link.snapshot() : null;
+    const sess = ready(s);
+    return {
+      active: { id: s.row.id, name: s.row.name, host: s.row.host, port: s.row.port },
+      link: snap,
+      session: sess ? { num: sess.num, id: nodeId(sess.num), name: sess.core.nodeName(sess.num), short: sess.core.nodes.get(sess.num)?.shortName || null } : null,
+      opening: !!s.opening,
+      error: s.error,
+    };
+  }
+
+  // Kurzfassung aller verbundenen Nodes (Auswahl im Kopf der Oberfläche)
+  function summary() {
+    const p = primarySlot();
+    return sortedSlots().map((s) => {
+      const st = slotState(s);
+      return { id: s.row.id, name: s.row.name, host: s.row.host, port: s.row.port, primary: s === p, connected: !!st.link?.connected,
+        connecting: !!st.link?.connecting, session: st.session, opening: st.opening, error: st.error, link: st.link };
+    });
+  }
+
+  // Zustand für die Oberfläche: die gewünschte (oder Haupt-)Verbindung, dazu alle verbundenen
+  function state(id) {
+    const s = slotFor(id);
+    return { ...slotState(s), primary: primarySlot()?.row.id ?? null, connections: summary(), maxActive: MAX_ACTIVE };
+  }
 
   async function list() {
     const { rows } = await adminPool.query('SELECT id, name, host, port, active, node_num, node_name, last_seen FROM app_connections ORDER BY id');
-    return rows.map((r) => ({ ...r, node_num: r.node_num == null ? null : Number(r.node_num), node_id: r.node_num == null ? null : nodeId(Number(r.node_num)) }));
-  }
-
-  function state() {
-    const snap = link ? link.snapshot() : null;
-    return {
-      active: active ? { id: active.id, name: active.name, host: active.host, port: active.port } : null,
-      link: snap,
-      session: session ? { num: session.num, id: nodeId(session.num), name: session.core.nodeName(session.num) } : null,
-      opening: !!opening,
-      error: sessionError,
-    };
+    const p = primarySlot();
+    return rows.map((r) => {
+      const s = slots.get(r.id);
+      return {
+        ...r, node_num: r.node_num == null ? null : Number(r.node_num), node_id: r.node_num == null ? null : nodeId(Number(r.node_num)),
+        active: !!s, primary: !!s && s === p, connected: !!s?.link?.snapshot().connected, ready: !!ready(s),
+      };
+    });
   }
 
   // ---- Prüfen der Eingaben -------------------------------------------------------------------------------------------------
   const HOST_RE = /^(?=.{1,253}$)([a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)(\.[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*\.?$/;
   function checkInput({ name, host, port }) {
     host = String(host || '').trim();
-    if (!host || !(net.isIP(host) || HOST_RE.test(host))) throw Object.assign(new Error('Bitte eine gültige IP-Adresse oder einen Hostnamen angeben.'), { status: 400 });
+    if (!host || !(net.isIP(host) || HOST_RE.test(host))) throw httpErr(400, 'Bitte eine gültige IP-Adresse oder einen Hostnamen angeben.');
     port = port === undefined || port === '' || port === null ? 4403 : Number(port);
-    if (!Number.isInteger(port) || port < 1 || port > 65535) throw Object.assign(new Error('Ungültiger Port.'), { status: 400 });
+    if (!Number.isInteger(port) || port < 1 || port > 65535) throw httpErr(400, 'Ungültiger Port.');
     name = String(name || '').trim().slice(0, 60) || host;
     return { name, host, port };
   }
+  const sameAddr = (a, b) => a.host.toLowerCase().replace(/\.$/, '') === b.host.toLowerCase().replace(/\.$/, '') && Number(a.port) === Number(b.port);
 
   async function add(input) {
     const c = checkInput(input);
@@ -53,118 +98,155 @@ function createManager({ adminPool, dbUrl, root, log, hooks = {} }) {
 
   async function update(id, input) {
     const c = checkInput(input);
+    for (const s of slots.values()) if (s.row.id !== id && sameAddr(s.row, c)) throw httpErr(409, `Diese Adresse ist bereits als „${s.row.name}“ verbunden.`);
     const { rows } = await adminPool.query('UPDATE app_connections SET name = $2, host = $3, port = $4 WHERE id = $1 RETURNING *', [id, c.name, c.host, c.port]);
-    if (!rows[0]) throw Object.assign(new Error('Verbindung nicht gefunden'), { status: 404 });
-    if (active?.id === id) await activate(id);
+    if (!rows[0]) throw httpErr(404, 'Verbindung nicht gefunden');
+    const s = slots.get(id);
+    if (s) {
+      if (sameAddr(s.row, rows[0])) s.row = rows[0]; // nur der Name geändert: Verbindung bleibt stehen
+      else await activate(id);
+    }
     return rows[0];
   }
 
   async function remove(id) {
-    if (active?.id === id) await disconnect();
+    if (slots.has(id)) await disconnect(id);
     await adminPool.query('DELETE FROM app_connections WHERE id = $1', [id]);
+    if (primaryPref === id) await setPrimary(null);
     return { ok: true };
   }
 
-  // ---- Aktivieren / Trennen ----------------------------------------------------------------------------------------------
-  async function stopAll(reason) {
-    const l = link, s = session;
-    if (s && active) await adminPool.query('UPDATE app_connections SET node_name = $2, last_seen = now() WHERE id = $1', [active.id, s.core.nodeName(s.num)]).catch(() => {});
-    link = null; session = null; early = []; sessionError = null;
-    if (l) hooks.linkDown?.();
-    if (l) await l.stop();
-    if (s) await s.close(reason);
+  // ---- Verbinden / Trennen -----------------------------------------------------------------------------------------------
+  async function stopSlot(s, reason) {
+    const wasPrimary = isPrimary(s);
+    const sess = s.session;
+    if (sess) await adminPool.query('UPDATE app_connections SET node_name = $2, last_seen = now() WHERE id = $1', [s.row.id, sess.core.nodeName(sess.num)]).catch(() => {});
+    slots.delete(s.row.id);
+    s.stopped = true;
+    if (wasPrimary) { hooks.linkDown?.(); hooks.primaryChanged?.(); }
+    if (s.link) await s.link.stop();
+    if (sess) await sess.close(reason);
+    s.session = null; s.early = [];
   }
 
   async function activate(id) {
     const { rows } = await adminPool.query('SELECT * FROM app_connections WHERE id = $1', [id]);
-    if (!rows[0]) throw Object.assign(new Error('Verbindung nicht gefunden'), { status: 404 });
-    await stopAll('switch');
-    // Zwei Schritte: der eindeutige Index "höchstens eine aktiv" prüft je Zeile, ein einzelnes UPDATE würde kurz zwei aktive sehen
-    await adminPool.query('UPDATE app_connections SET active = false WHERE active AND id <> $1', [id]);
+    if (!rows[0]) throw httpErr(404, 'Verbindung nicht gefunden');
+    const old = slots.get(id);
+    if (old) await stopSlot(old, 'switch');
+    for (const s of slots.values()) if (sameAddr(s.row, rows[0])) throw httpErr(409, `Diese Adresse ist bereits als „${s.row.name}“ verbunden.`);
+    if (slots.size >= MAX_ACTIVE) throw httpErr(409, `Höchstens ${MAX_ACTIVE} Nodes gleichzeitig (MAX_CONNECTIONS).`);
     await adminPool.query('UPDATE app_connections SET active = true WHERE id = $1', [id]);
-    active = rows[0];
-    start();
+    start(rows[0]);
+    return state(id);
+  }
+
+  // Ohne ID: alle trennen
+  async function disconnect(id) {
+    const list = id == null ? [...slots.values()] : [slots.get(Number(id))].filter(Boolean);
+    for (const s of list) {
+      await stopSlot(s, 'disconnect');
+      await adminPool.query('UPDATE app_connections SET active = false WHERE id = $1', [s.row.id]);
+    }
     return state();
   }
 
-  async function disconnect() {
-    await stopAll('disconnect');
-    await adminPool.query('UPDATE app_connections SET active = false WHERE active');
-    active = null;
-    return state();
+  async function setPrimary(id) {
+    const before = primarySlot();
+    if (id != null && !slots.has(Number(id))) throw httpErr(409, 'Nur eine verbundene Node kann Haupt-Node sein.');
+    primaryPref = id == null ? null : Number(id);
+    if (id == null) await adminPool.query("DELETE FROM app_settings WHERE key = 'primary_conn'");
+    else await adminPool.query("INSERT INTO app_settings (key, value) VALUES ('primary_conn', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", [String(primaryPref)]);
+    if (primarySlot() !== before) { hooks.linkDown?.(); hooks.primaryChanged?.(); }
+    return state(id);
   }
 
-  function start() {
-    const l = new NodeLink({ host: active.host, port: active.port, root, log: (...a) => log(`[${active.name}]`, ...a) });
-    link = l;
+  function start(row) {
+    const tag = `[${row.name}]`;
+    const l = new NodeLink({ host: row.host, port: row.port, root, log: (...a) => log(tag, ...a) });
+    const s = { row, link: l, session: null, opening: null, early: [], error: null, stopped: false };
+    slots.set(row.id, s);
+    const live = () => !s.stopped && slots.get(row.id) === s;
     l.on('myInfo', (num) => {
-      if (link !== l) return;
-      openFor(num).catch((e) => {
-        sessionError = e.message;
-        log('Datenablage nicht geöffnet:', e.message);
+      if (!live()) return;
+      openFor(s, num).catch((e) => {
+        s.error = e.message;
+        log(tag, 'Datenablage nicht geöffnet:', e.message);
         // Nach 30 s nochmal: die Konfiguration neu anfordern, die Node schickt dann wieder myInfo
-        setTimeout(() => { if (link === l && !session) { early = []; l.requestConfig(); } }, 30000).unref();
+        setTimeout(() => { if (live() && !s.session) { s.early = []; l.requestConfig(); } }, 30000).unref();
       });
     });
     l.on('frame', (bytes) => {
-      if (link !== l) return;
-      hooks.frame?.(bytes);
-      if (session && !opening) session.addFrame(bytes);
-      else if (early.length < 5000) early.push(bytes);
+      if (!live()) return;
+      if (isPrimary(s)) hooks.frame?.(bytes);
+      if (s.session && !s.opening) s.session.addFrame(bytes);
+      else if (s.early.length < 5000) s.early.push(bytes);
     });
     l.on('connected', () => {
-      if (link !== l) return;
-      session?.panel.linkState(true);
-      session?.event('connect', `Verbunden mit ${active.host}:${active.port}`);
-      setTimeout(() => { if (link === l) l.status().catch(() => {}); }, 3000); // Zustand gleich melden, nicht erst nach 60 s
+      if (!live()) return;
+      s.session?.panel.linkState(true);
+      s.session?.event('connect', `Verbunden mit ${row.host}:${row.port}`);
+      setTimeout(() => { if (live()) l.status().catch(() => {}); }, 3000); // Zustand gleich melden, nicht erst nach 60 s
     });
     l.on('disconnected', ({ seconds, error }) => {
-      if (link !== l) return;
-      session?.panel.linkState(false);
-      hooks.linkDown?.();
-      session?.event('disconnect', `Verbindung getrennt nach ${seconds} s${error ? ': ' + error : ''}`, { seconds, error });
+      if (!live()) return;
+      s.session?.panel.linkState(false);
+      if (isPrimary(s)) hooks.linkDown?.();
+      s.session?.event('disconnect', `Verbindung getrennt nach ${seconds} s${error ? ': ' + error : ''}`, { seconds, error });
     });
     // Verbindungsversuch fehlgeschlagen (Node aus, falsche Adresse): steht schon im Log, der nächste Versuch ist geplant.
     // Ohne diesen Empfänger würde Node.js das Ereignis "error" als Absturz behandeln.
     l.on('error', () => {});
     l.on('status', (data) => {
-      if (link !== l || !session) return;
-      session.panel.linkState(data.link.connected);
-      session.status({ report: data.report, reportError: data.reportError, bridge: data.link }).catch((e) => log('Zustand nicht gespeichert:', e.message));
+      if (!live() || !s.session) return;
+      s.session.panel.linkState(data.link.connected);
+      s.session.status({ report: data.report, reportError: data.reportError, bridge: data.link }).catch((e) => log(tag, 'Zustand nicht gespeichert:', e.message));
     });
     l.start();
   }
 
-  async function openFor(num) {
-    if (session?.num === num) return;
-    if (opening) await opening.catch(() => {});
-    if (session?.num === num) return;
-    opening = (async () => {
-      if (session) { const old = session; session = null; await old.close('switch'); }
+  async function openFor(s, num) {
+    if (s.session?.num === num) return;
+    if (s.opening) await s.opening.catch(() => {});
+    if (s.session?.num === num || s.stopped) return;
+    // Dieselbe Node über zwei Adressen (z. B. IP und Hostname): beide würden in dieselbe Datenablage schreiben
+    for (const o of slots.values()) {
+      if (o !== s && (o.session?.num === num)) {
+        s.error = `Diese Node (${nodeId(num)}) ist bereits über „${o.row.name}“ verbunden.`;
+        log(`[${s.row.name}]`, s.error);
+        await s.link.stop();
+        return;
+      }
+    }
+    s.opening = (async () => {
+      if (s.session) { const old = s.session; s.session = null; await old.close('switch'); }
       log(`Node ${nodeId(num)}: öffne Datenablage`);
-      const s = await createSession({ adminPool, dbUrl, num, root, log: (...a) => log(`[${nodeId(num)}]`, ...a), onTexts: (list, sess) => hooks.texts?.(list, sess) });
-      const l = link;
-      if (!l) { await s.close('disconnect'); return; }
-      s.panel.attachLink({
+      const sess = await createSession({ adminPool, dbUrl, num, root, log: (...a) => log(`[${nodeId(num)}]`, ...a), onTexts: (list, x) => hooks.texts?.(list, x) });
+      if (s.stopped) { await sess.close('disconnect'); return; }
+      const l = s.link;
+      sess.connId = s.row.id;
+      sess.connName = () => s.row.name;
+      sess.panel.attachLink({
         send: (items, onResult) => l.sendQueued(items, onResult),
         requestConfig: () => l.requestConfig(),
       });
-      s.panel.linkState(l.snapshot().connected);
-      session = s;
-      for (const b of early.splice(0)) s.addFrame(b);
-      sessionError = null;
-      await adminPool.query('UPDATE app_connections SET node_num = $2, last_seen = now() WHERE id = $1', [active.id, num]).catch(() => {});
+      sess.panel.linkState(l.snapshot().connected);
+      s.session = sess;
+      for (const b of s.early.splice(0)) sess.addFrame(b);
+      s.error = null;
+      await adminPool.query('UPDATE app_connections SET node_num = $2, last_seen = now() WHERE id = $1', [s.row.id, num]).catch(() => {});
     })();
-    try { await opening; } finally { opening = null; }
+    try { await s.opening; } finally { s.opening = null; }
   }
 
-  // Namen der Node in der Liste der Verbindungen nachführen
+  // Namen der Nodes in der Liste der Verbindungen nachführen
   setInterval(() => {
-    if (!session || !active) return;
-    const name = session.core.nodeName(session.num);
-    adminPool.query('UPDATE app_connections SET node_name = $2, last_seen = now() WHERE id = $1', [active.id, name]).catch(() => {});
+    for (const s of slots.values()) {
+      const sess = ready(s);
+      if (sess) adminPool.query('UPDATE app_connections SET node_name = $2, last_seen = now() WHERE id = $1', [s.row.id, sess.core.nodeName(sess.num)]).catch(() => {});
+    }
   }, 30000).unref();
-  setInterval(() => { session?.cleanup().catch((e) => log('Aufräumen:', e.message)); }, 3600 * 1000).unref();
+  setInterval(() => { for (const s of slots.values()) ready(s)?.cleanup().catch((e) => log('Aufräumen:', e.message)); }, 3600 * 1000).unref();
 
   async function init() {
     await adminPool.query(require('fs').readFileSync(require('path').join(__dirname, 'app-schema.sql'), 'utf8'));
@@ -174,18 +256,23 @@ function createManager({ adminPool, dbUrl, root, log, hooks = {} }) {
       const ex = await adminPool.query('SELECT id FROM app_connections WHERE host = $1 AND port = $2', [host, port]);
       if (!ex.rows[0]) await adminPool.query('INSERT INTO app_connections (name, host, port, active) SELECT $1, $1, $2, NOT EXISTS (SELECT 1 FROM app_connections WHERE active)', [host, port]);
     }
-    const { rows } = await adminPool.query('SELECT * FROM app_connections WHERE active');
-    if (rows[0]) { active = rows[0]; start(); }
+    const pref = (await adminPool.query("SELECT value FROM app_settings WHERE key = 'primary_conn'")).rows[0]?.value;
+    primaryPref = pref ? Number(pref) : null;
+    const { rows } = await adminPool.query('SELECT * FROM app_connections WHERE active ORDER BY id');
+    for (const r of rows.slice(0, MAX_ACTIVE)) start(r);
   }
 
-  async function shutdown() { await stopAll('shutdown'); }
+  async function shutdown() { for (const s of [...slots.values()]) await stopSlot(s, 'shutdown').catch(() => {}); }
 
   return {
-    init, list, add, update, remove, activate, disconnect, state, shutdown,
-    panel: () => (session && !opening ? session.panel : null),
-    reconnect: () => { if (link) link.reconnectNow(); return state(); },
-    link: () => link,
-    session: () => (session && !opening ? session : null),
+    init, list, add, update, remove, activate, disconnect, setPrimary, state, shutdown,
+    panel: (id) => ready(slotFor(id))?.panel || null,
+    session: (id) => ready(slotFor(id)),
+    sessions: () => sortedSlots().map(ready).filter(Boolean),
+    primaryId: () => primarySlot()?.row.id ?? null,
+    reconnect: (id) => { const s = slotFor(id); if (s?.link) s.link.reconnectNow(); return state(id); },
+    link: () => primarySlot()?.link || null,
+    anyConnected: () => [...slots.values()].some((s) => s.link?.snapshot().connected),
   };
 }
 

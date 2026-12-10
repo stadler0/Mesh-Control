@@ -16,6 +16,7 @@ const AIR_STOP = 9.5;                 // Sendeanteil der letzten Stunde in %, ab
 const QUEUE_TTL_MS = 45000;           // so lange darf ein Auftrag auf die Bridge warten
 const ADMIN_GAP_MS = 800;
 const AUTO_CLIENT = 'automation';     // Absender-Kennung automatischer Sendungen (automation.js), in panel_out.client
+const UNMSG_ROLES = ['ROUTER', 'ROUTER_LATE', 'REPEATER', 'SENSOR', 'TRACKER', 'TAK_TRACKER']; // siehe unmsgRole()
 const RESYNC_AFTER_MS = Number(process.env.PANEL_RESYNC_MS || 15000); // so lange warten, bis wir die Konfiguration der Node selbst neu anfordern
 const RESYNC_MIN_GAP_MS = Number(process.env.PANEL_RESYNC_GAP_MS || 15000); // Mindestabstand zwischen zwei Neu-Anforderungen (jede löst bei der Node einen kompletten Abgleich aus)
 const VERIFY_AFTER_MS = ADMIN_GAP_MS * 3 + 1500;                      // frühestens nach dem letzten Admin-Paket kontrollieren
@@ -306,6 +307,7 @@ function createPanel({ pool, core, log, scrub, mesh }) {
         const n = core.nodes.get(num);
         c.lastHeard = n?.lastHeard || null;
         c.unmessagable = !!n?.unmessagable;
+        c.unmsgRole = n ? unmsgRole(n.unmessagable, n.unmsgKnown, n.role) : null;
       } else if (!map.get(c.key).kind) { c.kind = 'channel'; c.title = core.channelName(Number(c.key.slice(3))); }
       out.push(c);
     }
@@ -597,6 +599,12 @@ function createPanel({ pool, core, log, scrub, mesh }) {
       WHERE to_num <> $1 AND kind IN ('text', 'request', 'traceroute') AND status IN ('acked', 'failed') ORDER BY to_num, time DESC`, [BROADCAST]);
     return new Map(rows.filter((r) => r.status === 'failed' && REACH_FAIL.includes(r.detail)).map((r) => [Number(r.to_num), { at: r.time.getTime(), why: r.detail }]));
   }
+  // Ältere Firmware (vor Mai 2025) schickt is_unmessagable nicht mit. Neuere setzt es beim Wechsel auf diese Rollen selbst
+  // (NodeDB::installRoleDefaults: ROUTER, ROUTER_LATE, SENSOR, TRACKER, TAK_TRACKER; REPEATER ist veraltet, war aber immer
+  // Infrastruktur). Fehlt das Feld und hat die Node eine dieser Rollen, ist sie vermutlich unbeaufsichtigt: nur ein Hinweis,
+  // Direktnachrichten bleiben erlaubt (das Kennzeichen selbst sperrt sie).
+  function unmsgRole(isUnmsg, known, role) { return !isUnmsg && known === false && UNMSG_ROLES.includes(role) ? role : null; }
+
   function reachOf(num, lastHeard, fails, self) {
     if (self) return { state: 'ok' };
     const heard = lastHeard ? new Date(lastHeard).getTime() : 0;
@@ -616,7 +624,7 @@ function createPanel({ pool, core, log, scrub, mesh }) {
   // ---- Nodes ------------------------------------------------------------------------------------------------------------
   async function nodes() {
     const { rows } = await pool.query(`SELECT num, node_id, long_name, short_name, hw_model, role, firmware, last_heard, hops_away, via_mqtt, last_snr, last_rssi,
-        lat, lon, alt, pos_precision, battery, voltage, ch_util, air_util, uptime, is_favorite, is_ignored, is_muted, key_verified, is_unmessagable,
+        lat, lon, alt, pos_precision, battery, voltage, ch_util, air_util, uptime, is_favorite, is_ignored, is_muted, key_verified, is_unmessagable, unmsg_known,
         (public_key IS NOT NULL) AS has_key, packet_count FROM nodes ORDER BY last_heard DESC NULLS LAST`);
     const home = core.homePosition();
     const me = myNum();
@@ -627,6 +635,7 @@ function createPanel({ pool, core, log, scrub, mesh }) {
         const o = { ...r, num: Number(r.num), self: Number(r.num) === me };
         if (o.self) o.last_heard = selfLastHeard(r.last_heard);
         o.reach = reachOf(o.num, o.last_heard, fails, o.self);
+        o.unmsg_role = o.self ? null : unmsgRole(r.is_unmessagable, r.unmsg_known, r.role);
         if (home && r.lat != null && !o.self) {
           o.meters = Math.round(distance(home, { lat: r.lat, lon: r.lon }));
           o.bearing = Math.round(bearing(home, { lat: r.lat, lon: r.lon }));
@@ -664,6 +673,7 @@ function createPanel({ pool, core, log, scrub, mesh }) {
     const node = { ...n.rows[0], num, raw: undefined, public_key: undefined, has_key: !!n.rows[0].public_key, self };
     if (self) node.last_heard = selfLastHeard(node.last_heard);
     node.reach = reachOf(num, node.last_heard, await lastFails(), self);
+    node.unmsg_role = self ? null : unmsgRole(node.is_unmessagable, node.unmsg_known, node.role);
     return {
       node, self,
       traces: traces.rows.map((t) => ({ time: t.time, towards: t.towards.map(nm), back: t.back.map(nm), snrTowards: t.snr_towards, snrBack: t.snr_back })),
@@ -729,7 +739,7 @@ function createPanel({ pool, core, log, scrub, mesh }) {
     const days = MAP_RANGES[range];
     const { rows } = await pool.query(
       `SELECT DISTINCT ON (p.num) p.num, p.time, p.lat, p.lon, p.alt, p.precision, p.source,
-              n.long_name, n.short_name, n.role, n.hw_model, n.last_heard, n.hops_away, n.last_snr, n.battery, n.via_mqtt, n.is_unmessagable
+              n.long_name, n.short_name, n.role, n.hw_model, n.last_heard, n.hops_away, n.last_snr, n.battery, n.via_mqtt, n.is_unmessagable, n.unmsg_known
        FROM positions p LEFT JOIN nodes n ON n.num = p.num
        WHERE p.lat BETWEEN -90 AND 90 AND p.lon BETWEEN -180 AND 180 AND NOT (p.lat = 0 AND p.lon = 0)
          AND p.time < now() + interval '1 hour' ${days ? `AND p.time > now() - make_interval(days => ${days})` : ''}
@@ -743,7 +753,7 @@ function createPanel({ pool, core, log, scrub, mesh }) {
         const num = Number(r.num), self = num === me;
         const o = { num, name: nameOf(num), short: r.short_name || null, lat: r.lat, lon: r.lon, alt: r.alt, precision: r.precision, time: r.time.getTime(),
           source: r.source, role: r.role, hw_model: r.hw_model, last_heard: self ? selfLastHeard(r.last_heard) : r.last_heard, hops_away: r.hops_away,
-          snr: r.last_snr, battery: r.battery, via_mqtt: r.via_mqtt, is_unmessagable: !!r.is_unmessagable, self };
+          snr: r.last_snr, battery: r.battery, via_mqtt: r.via_mqtt, is_unmessagable: !!r.is_unmessagable, unmsg_role: self ? null : unmsgRole(r.is_unmessagable, r.unmsg_known, r.role), self };
         o.reach = reachOf(num, o.last_heard, fails, self);
         if (home && !self) { o.meters = Math.round(distance(home, r)); o.bearing = Math.round(bearing(home, r)); }
         return o;

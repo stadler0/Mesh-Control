@@ -206,6 +206,8 @@ ALTER TABLE nodes ADD COLUMN IF NOT EXISTS is_favorite  BOOLEAN;
 ALTER TABLE nodes ADD COLUMN IF NOT EXISTS is_ignored   BOOLEAN;
 ALTER TABLE nodes ADD COLUMN IF NOT EXISTS is_muted     BOOLEAN;
 ALTER TABLE nodes ADD COLUMN IF NOT EXISTS key_verified BOOLEAN;
+-- Hat die Node das Feld is_unmessagable mitgeschickt? (NULL = noch keine NodeInfo seit v0.6, false = ältere Firmware ohne das Feld)
+ALTER TABLE nodes ADD COLUMN IF NOT EXISTS unmsg_known  BOOLEAN;
 
 -- Ein Eintrag je Funkgerät, das Pakete liefert (Empfänger)
 CREATE TABLE IF NOT EXISTS radios (

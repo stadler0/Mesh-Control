@@ -13,7 +13,7 @@ const MAX_NODES = 500;
 const esc = (v) => String(v ?? '').replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/"/g, '\\"').slice(0, 100);
 const nodeId = (num) => `!${(num >>> 0).toString(16).padStart(8, '0')}`;
 
-function createMetrics({ token, getSession, getState, getRelay, version, log }) {
+function createMetrics({ token, getSessions, getState, getRelay, version, log }) {
   let cache = { at: 0, text: '' };
 
   // Vergleich in konstanter Zeit
@@ -27,27 +27,43 @@ function createMetrics({ token, getSession, getState, getRelay, version, log }) 
 
   async function build() {
     const out = [];
+    // Metriken sammeln (mehrere Nodes liefern Zeilen zur selben Metrik), am Ende je Metrik HELP/TYPE und alle Zeilen ausgeben
+    const all = new Map();
     const metric = (name, help, type, rows) => {
-      out.push(`# HELP ${name} ${help}`, `# TYPE ${name} ${type}`);
-      for (const [labels, v] of rows) {
-        if (v == null || !Number.isFinite(Number(v))) continue;
-        const l = labels && Object.keys(labels).length ? `{${Object.entries(labels).map(([k, x]) => `${k}="${esc(x)}"`).join(',')}}` : '';
-        out.push(`${name}${l} ${Math.round(Number(v) * 1e4) / 1e4}`); // REAL-Spalten: 4,54 statt 4.539999961853027
-      }
+      if (!all.has(name)) all.set(name, { help, type, rows: [] });
+      all.get(name).rows.push(...rows);
     };
     const st = getState();
-    const s = getSession();
+    const list = getSessions();
     metric('meshcontrol_info', 'Version von Mesh Control', 'gauge', [[{ version }, 1]]);
-    metric('meshcontrol_node_connected', '1, wenn die Verbindung zur Node steht', 'gauge', [[null, st.link?.connected ? 1 : 0]]);
+    // Je gespeicherter, aktiver Verbindung (ohne Label "connection", solange nur eine Node verbunden ist: wie vor v0.6)
+    const conns = st.connections || [];
+    metric('meshcontrol_node_connected', '1, wenn die Verbindung zur Node steht', 'gauge',
+      conns.length > 1 ? conns.map((c) => [{ connection: c.name, ...(c.session ? { node_id: c.session.id } : {}) }, c.connected ? 1 : 0]) : [[null, conns[0]?.connected ? 1 : 0]]);
+    metric('meshcontrol_connections_active', 'Gleichzeitig verbundene Nodes', 'gauge', [[null, conns.length]]);
     const relay = getRelay();
     if (relay) {
       const r = relay.state();
       metric('meshcontrol_relay_clients', 'Über die TCP-Weiterleitung verbundene Apps', 'gauge', [[null, r.clients.length]]);
       metric('meshcontrol_relay_limited_total', 'Von der Ratenbegrenzung abgelehnte Pakete der Apps', 'counter', [[null, r.limited || 0]]);
     }
-    if (!s) return out.join('\n') + '\n';
+    for (const s of list) await nodeMetrics(s, metric);
+    for (const [name, m] of all) {
+      out.push(`# HELP ${name} ${m.help}`, `# TYPE ${name} ${m.type}`);
+      for (const [labels, v] of m.rows) {
+        if (v == null || !Number.isFinite(Number(v))) continue;
+        const l = labels && Object.keys(labels).length ? `{${Object.entries(labels).map(([k, x]) => `${k}="${esc(x)}"`).join(',')}}` : '';
+        out.push(`${name}${l} ${Math.round(Number(v) * 1e4) / 1e4}`); // REAL-Spalten: 4,54 statt 4.539999961853027
+      }
+    }
+    return out.join('\n') + '\n';
+  }
+
+  // Werte einer verbundenen Node (Label node_id/name = die eigene Node, bei "je Node" zusätzlich receiver)
+  async function nodeMetrics(s, metric) {
     const me = s.num;
     const own = { node_id: nodeId(me), name: s.core.nodeName(me) };
+    const several = getSessions().length > 1;
     const q = (sql, a = []) => s.pool.query(sql, a).then((r) => r.rows);
     const [counts, pk, ports, tel, nodes] = await Promise.all([
       q(`SELECT count(*)::int AS known, count(*) FILTER (WHERE last_heard > now() - interval '2 hours')::int AS online,
@@ -69,7 +85,8 @@ function createMetrics({ token, getSession, getState, getRelay, version, log }) 
     metric('meshcontrol_channel_utilization_percent', 'Kanalauslastung der eigenen Node', 'gauge', [[own, ls.channelUtilization ?? dm.channelUtilization]]);
     metric('meshcontrol_air_util_tx_percent', 'Sendeanteil der eigenen Node (letzte Stunde)', 'gauge', [[own, ls.airUtilTx ?? dm.airUtilTx]]);
     metric('meshcontrol_noise_floor_dbm', 'Rauschpegel der eigenen Node', 'gauge', [[own, ls.noiseFloor]]);
-    const L = (r) => ({ node_id: nodeId(Number(r.num)), name: r.long_name || r.short_name || nodeId(Number(r.num)), short: r.short_name || '' });
+    // Mit mehreren verbundenen Nodes hört jede ihre eigene Sicht: Label "receiver" unterscheidet die Zeilen
+    const L = (r) => ({ node_id: nodeId(Number(r.num)), name: r.long_name || r.short_name || nodeId(Number(r.num)), short: r.short_name || '', ...(several ? { receiver: own.node_id } : {}) });
     const now = Date.now();
     metric('meshcontrol_node_last_heard_seconds', 'Sekunden seit die Node zuletzt gehört wurde', 'gauge', nodes.map((r) => [L(r), Math.max(0, Math.round((now - new Date(r.last_heard).getTime()) / 1000))]));
     metric('meshcontrol_node_battery_percent', 'Akku der Node (101 = Netzteil)', 'gauge', nodes.map((r) => [L(r), r.battery]));
@@ -77,7 +94,6 @@ function createMetrics({ token, getSession, getState, getRelay, version, log }) 
     metric('meshcontrol_node_snr_db', 'SNR des zuletzt gehörten Pakets', 'gauge', nodes.filter((r) => Number(r.num) !== me).map((r) => [L(r), r.last_snr]));
     metric('meshcontrol_node_rssi_dbm', 'RSSI des zuletzt gehörten Pakets', 'gauge', nodes.filter((r) => Number(r.num) !== me).map((r) => [L(r), r.last_rssi]));
     metric('meshcontrol_node_hops_away', 'Hops bis zur Node', 'gauge', nodes.filter((r) => Number(r.num) !== me && !r.via_mqtt).map((r) => [L(r), r.hops_away]));
-    return out.join('\n') + '\n';
   }
 
   async function text() {

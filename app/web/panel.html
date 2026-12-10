@@ -61,6 +61,7 @@
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   svg.ic { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   svg.ic.sm { width: 16px; height: 16px; }
+  svg.ic.xs { width: 12px; height: 12px; }
 
   /* ---------- Rahmen: Seitenleiste (Desktop), Kopf, Inhalt, Tab-Leiste (Handy) ---------- */
   .side { background: var(--surface); border-right: 1px solid var(--line-2); display: flex; flex-direction: column; min-height: 0; overflow: auto; }
@@ -345,6 +346,82 @@
   .bkrow { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: flex-end; margin: 12px 0 4px; } .bkrow label { display: flex; flex-direction: column; gap: 4px; }
   .codebox { background: var(--bg); border: 1px solid var(--line-2); border-radius: 8px; padding: 10px 12px; overflow-x: auto; white-space: pre; }
 
+  /* ---------- Funkwetter ---------- */
+  .wxhero { padding: 18px 20px; display: grid; gap: 14px; position: relative; overflow: hidden; --wx: var(--faint); }
+  .wxhero::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 4px; background: var(--wx); }
+  .wxhero::after { content: ""; position: absolute; right: -80px; top: -80px; width: 260px; height: 260px; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--wx) 22%, transparent), transparent); pointer-events: none; }
+  .wxmain { display: flex; gap: 16px; align-items: flex-start; position: relative; z-index: 1; }
+  .wxbadge { width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; flex: none; background: color-mix(in srgb, var(--wx) 18%, transparent); color: var(--wx); }
+  .wxbadge svg.ic { width: 28px; height: 28px; }
+  .wxtxt { flex: 1; min-width: 0; display: grid; gap: 4px; justify-items: start; }
+  .wxtxt h3 { font-size: 22px; }
+  .wxtxt p { margin: 0; max-width: 62ch; }
+  .wxgrad { display: grid; text-align: right; flex: none; }
+  .wxgrad .v { font-family: var(--display); font-size: 34px; font-weight: 700; line-height: 1; color: var(--wx); font-variant-numeric: tabular-nums; }
+  .wxgrad .l { font-size: 12px; font-weight: 700; color: var(--muted); } .wxgrad .s { font-size: 11.5px; color: var(--faint); }
+  .wxscale { position: relative; z-index: 1; padding-bottom: 16px; }
+  .wxscale .bar { position: relative; height: 10px; border-radius: 6px; overflow: visible; background: var(--line-2); }
+  .wxscale .bar i { position: absolute; top: 0; bottom: 0; opacity: .75; }
+  .wxscale .bar i:first-child { border-radius: 6px 0 0 6px; } .wxscale .bar i:nth-child(4) { border-radius: 0 6px 6px 0; }
+  .wxscale .mark { position: absolute; top: -5px; width: 4px; height: 20px; margin-left: -2px; border-radius: 3px; background: var(--text); box-shadow: 0 0 0 3px var(--surface); }
+  .wxscale .ticks { position: absolute; left: 0; right: 0; bottom: 0; height: 14px; font-size: 11px; color: var(--faint); }
+  .wxscale .ticks span { position: absolute; transform: translateX(-50%); font-variant-numeric: tabular-nums; }
+  .wxtiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; position: relative; z-index: 1; }
+  .wxt { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; align-items: center; background: var(--raised); border: 1px solid var(--line-2); border-radius: 10px; padding: 10px 12px; }
+  .wxt svg { color: var(--muted); grid-row: span 2; }
+  .wxt .v { font-family: var(--display); font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .wxt .l { font-size: 12px; color: var(--muted); font-weight: 600; } .wxt .s { grid-column: 1 / -1; font-size: 11.5px; color: var(--faint); margin-top: 2px; }
+  .wxsrc { position: relative; z-index: 1; }
+  .wxfc { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; align-items: end; }
+  .wxfc .fh { display: grid; gap: 4px; min-width: 0; }
+  .wxfc .fh i { display: block; height: 28px; border-radius: 3px; background: var(--line-2); position: relative; }
+  .wxfc .fh i b { position: absolute; left: 0; right: 0; top: 0; height: 5px; background: repeating-linear-gradient(90deg, var(--warn) 0 3px, transparent 3px 5px); border-radius: 3px 3px 0 0; }
+  .wxfc .fh span { font-size: 11px; color: var(--faint); height: 14px; font-variant-numeric: tabular-nums; }
+  .wxlegend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 10px; font-size: 12px; color: var(--muted); }
+  .wxlegend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+  .wxlegend i.inv { background: repeating-linear-gradient(90deg, var(--warn) 0 3px, transparent 3px 5px); }
+  .wxcorr { display: grid; gap: 8px; }
+  .wxcorr .cr { display: grid; grid-template-columns: minmax(140px, 40%) minmax(80px, 1fr) 46px; gap: 4px 10px; align-items: center; font-size: 13px; }
+  .wxcorr .cs { grid-column: 1 / -1; margin-top: -4px; }
+  .wxcorr .cb { position: relative; height: 10px; background: var(--line-2); border-radius: 5px; }
+  .wxcorr .cb::after { content: ""; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: var(--line); }
+  .wxcorr .cb i { position: absolute; top: 0; bottom: 0; border-radius: 5px; } .wxcorr .cb i.pos { background: var(--s1); } .wxcorr .cb i.neg { background: var(--s3); }
+  .wxcorr .cv { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+  table.wxcmp { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  table.wxcmp th { text-align: right; font-weight: 600; color: var(--muted); padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  table.wxcmp th:first-child, table.wxcmp td:first-child { text-align: left; }
+  table.wxcmp td.good { color: var(--accent-ink); font-weight: 700; } table.wxcmp td.bad { color: var(--danger); font-weight: 700; }
+  .wxdot { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 7px; }
+  .wxopt { display: flex; gap: 10px; align-items: flex-start; margin: 14px 0 4px; } .wxopt input { margin-top: 3px; width: auto; }
+  .wxsub { margin: 4px 0 6px 26px; padding: 10px 12px; border-left: 2px solid var(--line-2); }
+  .wxpick { display: flex; flex-wrap: wrap; gap: 6px; max-height: 160px; overflow: auto; }
+  .wxpick .chip input { width: auto; margin: 0 4px 0 0; }
+
+  /* ---------- Geräte-Log (Syslog) ---------- */
+  .slcard { display: grid; gap: 10px; }
+  .sltools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .sltools select { width: auto; max-width: 280px; }
+  .slbox { height: min(62vh, 640px); overflow: auto; background: #12131a; color: #d6d8e3; border: 1px solid var(--line-2); border-radius: 10px; padding: 6px 0; font: 12.5px/1.55 var(--mono); }
+  [data-theme="light"] .slbox { background: #1b1d26; }
+  .sll { display: grid; grid-template-columns: auto auto auto minmax(0, 1fr); gap: 10px; padding: 1px 12px; align-items: baseline; }
+  .sll:hover { background: rgba(255, 255, 255, .05); }
+  .sll .slt { color: #7d8099; font-variant-numeric: tabular-nums; }
+  .sll .slv { font-size: 10.5px; font-weight: 700; letter-spacing: .04em; padding: 0 6px; border-radius: 4px; min-width: 52px; text-align: center; color: #9a9cb0; background: rgba(255, 255, 255, .06); }
+  .sll .sls { color: #9ab9ff; max-width: 16ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sll .slm { white-space: pre-wrap; word-break: break-word; }
+  .sll.s7 .slm { color: #9a9cb0; }
+  .sll.s4 .slv, .sll.s5 .slv { color: #f5c451; background: rgba(245, 196, 81, .14); } .sll.s4 .slm { color: #f3dca0; }
+  .sll.s0 .slv, .sll.s1 .slv, .sll.s2 .slv, .sll.s3 .slv { color: #ff7b7b; background: rgba(255, 123, 123, .16); }
+  .sll.s0, .sll.s1, .sll.s2, .sll.s3 { background: rgba(255, 123, 123, .06); } .sll.s3 .slm, .sll.s2 .slm { color: #ffb4b4; }
+  .sll .slv:empty { display: none; }
+  .slempty { padding: 40px 12px; text-align: center; color: #7d8099; font-family: var(--body); }
+  .slmore { display: block; margin: 4px auto 8px; }
+  .slfoot { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+  .slsteps { margin: 6px 0 10px; padding-left: 20px; display: grid; gap: 8px; }
+  .slcopy { display: flex; gap: 8px; align-items: center; margin-top: 6px; }
+  .slcopy code { background: var(--bg); border: 1px solid var(--line-2); border-radius: 6px; padding: 4px 10px; font-size: 14px; }
+  @media (max-width: 700px) { .sll { grid-template-columns: auto minmax(0, 1fr); } .sll .slv, .sll .sls { display: none; } .wxmain { flex-wrap: wrap; } .wxgrad { text-align: left; } }
+
   /* ---------- Status ---------- */
   .sgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; }
   .sgrid .wide { grid-column: 1 / -1; }
@@ -437,6 +514,39 @@
   dialog .blk.two { display: flex; gap: 22px; flex-wrap: wrap; font-weight: 400; }
   dialog label.row { display: flex; gap: 8px; align-items: center; }
   .urlbox { width: 100%; margin-top: 8px; }
+  /* Auswahl der Node im Kopf (mehrere gleichzeitig verbunden) */
+  .nswitch { display: flex; align-items: center; gap: 12px; min-width: 0; background: none; border: 1px solid transparent; color: inherit; font: inherit; text-align: left; padding: 4px 10px 4px 4px; margin: -5px 0 -5px -5px; border-radius: 14px; cursor: pointer; transition: background .15s, border-color .15s; }
+  .nswitch:hover, .nswitch[aria-expanded="true"] { background: var(--raised); border-color: var(--line-2); }
+  .nswitch .chev { color: var(--muted); font-size: 13px; }
+  .nscount { display: inline-flex; align-items: center; gap: 3px; font-size: 11.5px; font-weight: 700; color: var(--info); background: var(--info-bg); border-radius: 99px; padding: 1px 7px; flex: none; }
+  .nsmenu { position: fixed; z-index: 60; width: min(360px, calc(100vw - 16px)); background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); padding: 6px; display: grid; gap: 2px; animation: nsin .12s ease-out; }
+  @keyframes nsin { from { opacity: 0; transform: translateY(-4px); } }
+  .nshead { padding: 6px 10px 4px; text-transform: uppercase; letter-spacing: .06em; font-size: 11px; }
+  .nsitem { display: flex; align-items: center; gap: 10px; width: 100%; background: none; border: 0; color: inherit; font: inherit; text-align: left; padding: 8px 10px; border-radius: 10px; cursor: pointer; }
+  .nsitem:hover, .nsitem:focus-visible { background: var(--hover); }
+  .nsitem.on { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+  .nsitem .nst { flex: 1; min-width: 0; display: grid; }
+  .nsitem .nst b, .nsitem .nst span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .nsfoot { display: flex; align-items: center; gap: 8px; padding: 9px 10px; margin-top: 4px; border-top: 1px solid var(--line-2); color: var(--muted); text-decoration: none; font-size: 13.5px; border-radius: 0 0 10px 10px; }
+  .nsfoot:hover { color: var(--text); }
+  .avatar.sm { width: 32px; height: 32px; font-size: 11px; }
+  .avatar.ghost { background: var(--line-2); color: var(--muted); }
+  .dot.wait { background: var(--warn); }
+  /* Verbindungsseite: Kachel je verbundener Node */
+  .ctiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; }
+  .ctile { border: 1px solid var(--line-2); border-radius: var(--r); padding: 14px; background: var(--raised); display: grid; gap: 10px; align-content: start; transition: border-color .15s; }
+  .ctile.viewed { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .ctile.down { background: linear-gradient(0deg, var(--danger-bg), var(--danger-bg)), var(--raised); }
+  .ctile .ctop { display: flex; gap: 10px; align-items: center; }
+  .ctile .ct { flex: 1; min-width: 0; display: grid; }
+  .ctile .ct b { font-size: 15.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ctile .cbadges { display: flex; flex-direction: column; gap: 4px; align-items: flex-end; }
+  .ctile .kv { margin: 0; }
+  .ctile .actions { margin-top: 0; }
+  .crow { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 8px 0; border-bottom: 1px solid var(--line-2); }
+  .crow:last-child { border-bottom: 0; }
+  .rolehint { display: flex; gap: 8px; align-items: flex-start; font-size: 12.5px; color: var(--muted); background: var(--line-2); border-radius: 10px; padding: 7px 10px; margin-bottom: 8px; }
+  .rolehint svg { flex: none; margin-top: 1px; }
   .warnbox { background: var(--danger-bg); color: var(--danger); padding: 10px 12px; border-radius: 10px; margin: 10px 0; font-size: 14px; }
   #toasts { position: fixed; right: 18px; bottom: 18px; z-index: 40; display: flex; flex-direction: column; gap: 8px; max-width: min(440px, calc(100vw - 28px)); }
   .toast { background: var(--raised); color: var(--text); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 10px; padding: 10px 14px; box-shadow: var(--shadow); font-size: 14px; }
@@ -630,6 +740,14 @@ const ICONS = {
   link: ['M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7'],
   wifi: ['M5 12.6a10 10 0 0 1 14 0M8.5 16.1a5 5 0 0 1 7 0M2 8.8a15 15 0 0 1 20 0M12 20h.01'],
   logout: ['M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9'],
+  terminal: ['M4 17l6-5-6-5M12 19h8'],
+  cloud: ['M17.5 19H8a6 6 0 1 1 5.7-7.9A4.5 4.5 0 1 1 17.5 19z'],
+  sun: ['M12 1v2M12 21v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M1 12h2M21 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4', { c: [12, 12, 5] }],
+  drop: ['M12 2.7l5.7 5.6a8 8 0 1 1-11.4 0z'],
+  gauge: ['M12 14l4-4M3.3 19a10 10 0 1 1 17.4 0'],
+  pause: ['M6 4h4v16H6zM14 4h4v16h-4z'],
+  play: ['M6 3l14 9-14 9z'],
+  layers: ['M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5'],
 };
 function icon(name, cls = '') {
   const s = sv('svg', { class: 'ic ' + cls, viewBox: '0 0 24 24', 'aria-hidden': 'true' });
@@ -685,7 +803,11 @@ const nodeIdOf = (num) => `!${(Number(num) >>> 0).toString(16).padStart(8, '0')}
 const battText = (b, v) => (b == null ? '–' : b > 100 ? `Netz${v ? ` · ${fmtN(v, 2)} V` : ''}` : `${b} %${v ? ` · ${fmtN(v, 2)} V` : ''}`);
 // Node hat sich als "nicht ansprechbar" markiert (Router, Repeater, Sensor): keine Direktnachrichten
 const UNMSG_TIP = 'Diese Node ist als „nicht ansprechbar“ markiert (z. B. Router, Repeater oder Sensor). Dort liest niemand Direktnachrichten.';
-const unmsgPill = (n, style) => (n?.is_unmessagable ? h('span', { class: 'pill warn', style, title: UNMSG_TIP }, 'nicht ansprechbar') : null);
+const ROLE_TEXT = { ROUTER: 'Router', ROUTER_LATE: 'Router (spät)', REPEATER: 'Repeater', SENSOR: 'Sensor', TRACKER: 'Tracker', TAK_TRACKER: 'TAK-Tracker' };
+// Ältere Firmware schickt das Kennzeichen nicht: Infrastruktur-Rollen sind dann "vermutlich unbeaufsichtigt" (Hinweis, keine Sperre)
+const unmsgRoleTip = (role) => `Die Firmware dieser Node meldet nicht, ob sie Nachrichten liest (älter als Mai 2025). Ihre Rolle „${ROLE_TEXT[role] || role}“ ist meist Infrastruktur ohne Leser. Neuere Firmware setzt für diese Rolle selbst „nicht ansprechbar“.`;
+const unmsgPill = (n, style) => (n?.is_unmessagable ? h('span', { class: 'pill warn', style, title: UNMSG_TIP }, 'nicht ansprechbar')
+  : n?.unmsg_role ? h('span', { class: 'pill mute', style, title: unmsgRoleTip(n.unmsg_role) }, icon('info', 'xs'), 'vermutlich unbeaufsichtigt') : null);
 // Erreichbarkeit (vom Server): ok, stale (seit X Std. nicht gehört) oder failed (letzte Sendung kam nicht an, seitdem nichts gehört)
 const isUnreach = (n) => !n?.self && (n?.reach?.state === 'stale' || n?.reach?.state === 'failed');
 const reachTip = (r) => (r?.state === 'failed' ? `Die letzte Sendung an diese Node kam nicht an (${ERR[r.why] || r.why}, ${ago(r.at)}), und seitdem wurde sie nicht mehr gehört.`
@@ -712,9 +834,30 @@ const ERR = {
 };
 const REQ_STATUS = { pending: 'wird übergeben', queued: 'von der Node angenommen', acked: 'beantwortet/bestätigt', failed: 'fehlgeschlagen', unknown: 'ohne Rückmeldung' };
 
+// Mehrere Nodes gleichzeitig verbunden: welche zeigt diese Seite? (Verbindungs-ID; ?conn= aus Links von Benachrichtigungen hat Vorrang)
+let CONN = (() => {
+  try {
+    const u = new URL(location.href);
+    const c = u.searchParams.get('conn');
+    if (c && /^\d+$/.test(c)) { localStorage.setItem('mc.conn', c); u.searchParams.delete('conn'); history.replaceState(null, '', u.pathname + u.search + u.hash); }
+    return localStorage.getItem('mc.conn');
+  } catch { return null; }
+})();
+const setConn = (id) => { CONN = id == null ? null : String(id); try { if (CONN) localStorage.setItem('mc.conn', CONN); else localStorage.removeItem('mc.conn'); } catch { /* egal */ } };
+// Für Links und EventSource (die keine eigenen Header schicken können)
+const withConn = (url) => (CONN ? `${url}${url.includes('?') ? '&' : '?'}conn=${CONN}` : url);
+// Andere verbundene Node anzeigen: alles neu laden, weil jeder Bereich die Daten seiner Node hält
+function viewConn(id) {
+  setConn(id);
+  if (/^#\/(node|chat\/)/.test(location.hash)) location.hash = '#/chat';
+  location.reload();
+}
+
 async function api(method, path, body) {
+  const headers = method === 'GET' ? {} : { 'X-Panel-UI': '1', 'Content-Type': 'application/json' };
+  if (CONN) headers['X-Conn'] = CONN;
   const r = await fetch(path, {
-    method, headers: method === 'GET' ? {} : { 'X-Panel-UI': '1', 'Content-Type': 'application/json' },
+    method, headers,
     body: body === undefined ? undefined : JSON.stringify(body), cache: 'no-store',
   });
   let j = null;
@@ -937,20 +1080,59 @@ async function render() {
 }
 
 // ---- Kopf: Name, Zustand, Funkverkehr der letzten Stunde (Wasserfall), Sendezeit ------------------------------------
+// Mehrere verbundene Nodes: Name im Kopf wird zur Auswahl (Liste mit Zustand je Node, Haupt-Node mit Stern)
+function connSwitch(...kids) {
+  const list = S.conn?.state?.connections || [];
+  if (list.length < 2) return kids;
+  const cur = S.conn.state.active?.id;
+  const btn = h('button', { class: 'nswitch', 'aria-haspopup': 'menu', 'aria-expanded': 'false', title: 'Andere verbundene Node anzeigen' },
+    kids, h('span', { class: 'nscount' }, icon('layers', 'xs'), String(list.length)), h('span', { class: 'chev', 'aria-hidden': 'true' }, '▾'));
+  const close = () => { menu.remove(); btn.setAttribute('aria-expanded', 'false'); document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', esc, true); };
+  const outside = (e) => { if (!menu.contains(e.target) && !btn.contains(e.target)) close(); };
+  const esc = (e) => { if (e.key === 'Escape') { close(); btn.focus(); } };
+  const item = (c) => {
+    const ok = c.connected && c.session;
+    const sub = c.session ? `${c.session.id} · ${c.host}` : `${c.host}:${c.port}`;
+    return h('button', { class: 'nsitem' + (c.id === cur ? ' on' : ''), role: 'menuitemradio', 'aria-checked': String(c.id === cur), onclick: () => { close(); if (c.id !== cur) viewConn(c.id); } },
+      c.session ? avatar(c.session.num, c.session.short, 'sm') : h('span', { class: 'avatar sm ghost' }, icon('wifi', 'xs')),
+      h('span', { class: 'nst' }, h('b', { translate: 'no' }, c.session?.name || c.name), h('span', { class: 'small muted', translate: 'no' }, sub)),
+      c.primary ? h('span', { class: 'pill info', title: 'Haupt-Node: Handy-App und geplante Nachrichten laufen über sie' }, icon('star', 'xs'), 'Haupt') : null,
+      h('span', { class: 'dot ' + (ok ? 'on' : 'off'), title: ok ? 'verbunden' : c.connecting ? 'verbinde …' : 'nicht verbunden' }));
+  };
+  const menu = h('div', { class: 'nsmenu', role: 'menu', 'aria-label': 'Verbundene Nodes' },
+    h('div', { class: 'nshead small muted' }, `${list.length} Nodes verbunden`),
+    list.map(item),
+    h('a', { class: 'nsfoot', href: '#/connect', onclick: () => close() }, icon('settings', 'sm'), 'Verbindungen verwalten'));
+  btn.onclick = () => {
+    if (menu.isConnected) { close(); return; }
+    document.body.append(menu);
+    const r = btn.getBoundingClientRect();
+    menu.style.left = `${Math.max(8, Math.min(r.left, innerWidth - menu.offsetWidth - 8))}px`;
+    menu.style.top = `${r.bottom + 6}px`;
+    btn.setAttribute('aria-expanded', 'true');
+    document.addEventListener('pointerdown', outside, true);
+    document.addEventListener('keydown', esc, true);
+    menu.querySelector('.nsitem.on, .nsitem')?.focus();
+  };
+  return btn;
+}
+
 function renderHead() {
   const st = S.state;
+  // Auswahlmenü der Nodes ist offen: Kopf nicht neu zeichnen (sonst hinge das Menü an einem entfernten Knopf)
+  if (document.querySelector('.nsmenu')) return;
   if (!st?.me) {
     const c = S.conn?.state;
-    fill($('#hident'), h('div', { class: 't' }, h('h1', {}, c?.active?.name || 'Mesh Control'), h('div', { class: 'sub' }, c?.active ? (c.link?.connected ? 'Lade Daten der Node …' : 'Verbinde …') : 'Keine Node verbunden')));
+    fill($('#hident'), connSwitch(h('div', { class: 't' }, h('h1', {}, c?.active?.name || 'Mesh Control'), h('div', { class: 'sub' }, c?.active ? (c.link?.connected ? 'Lade Daten der Node …' : 'Verbinde …') : 'Keine Node verbunden'))));
     return;
   }
   const l = st.link;
   document.title = `${S.convs?.unreadTotal ? `(${S.convs.unreadTotal}) ` : ''}${st.me.name} · Panel`;
   const online = l.online && l.bridgeSeenAgoSecs != null && l.bridgeSeenAgoSecs < 60;
-  fill($('#hident'), avatar(st.me.num, st.me.short),
+  fill($('#hident'), connSwitch(avatar(st.me.num, st.me.short),
     h('div', { class: 't' }, h('h1', {}, st.me.name),
       h('div', { class: 'sub' }, h('span', {}, h('span', { class: 'dot ' + (online ? 'on' : 'off') }), online ? 'online' : 'nicht erreichbar'),
-        h('span', { class: 'xtra' }, [st.me.id, st.me.firmware && `Firmware ${st.me.firmware}`, st.me.preset && (PRESET[st.me.preset] || st.me.preset), st.me.region && REGION(st.me.region)].filter(Boolean).join(' · ')))));
+        h('span', { class: 'xtra' }, [st.me.id, st.me.firmware && `Firmware ${st.me.firmware}`, st.me.preset && (PRESET[st.me.preset] || st.me.preset), st.me.region && REGION(st.me.region)].filter(Boolean).join(' · '))))));
   $('#brandsub').textContent = st.me.short ? `${st.me.short} · ${st.me.id}` : st.me.id;
   // Wasserfall: Pakete je Minute, Höhe wurzelskaliert, damit auch einzelne Pakete sichtbar bleiben
   const act = st.activity || [];
@@ -1272,6 +1454,7 @@ function renderThread() {
   if (blocked) { ta.disabled = true; ta.placeholder = 'Senden ist gerade nicht möglich (keine Verbindung zur Node)'; }
   const unmsg = info.kind === 'dm' && (info.unmessagable || n?.is_unmessagable);
   if (unmsg) { ta.disabled = true; ta.placeholder = 'Diese Node liest keine Direktnachrichten (als „nicht ansprechbar“ markiert)'; }
+  const roleHint = info.kind === 'dm' && !unmsg && (info.unmsgRole || n?.unmsg_role);
   el.replaceChildren(
     h('div', { class: 'thead' },
       h('a', { class: 'btn small ghost back', href: '#/chat', 'aria-label': 'Zurück zu den Gesprächen' }, icon('back', 'sm'), 'Gespräche'),
@@ -1280,6 +1463,7 @@ function renderThread() {
       info.kind === 'dm' ? h('a', { class: 'btn small', style: 'margin-left:auto', href: `#/node/${info.num}` }, icon('expand', 'sm'), h('span', { class: 'hide-sm' }, 'Node ansehen')) : null),
     scroller,
     h('div', { class: 'composer' },
+      roleHint ? h('div', { class: 'rolehint', title: unmsgRoleTip(roleHint) }, icon('info', 'sm'), h('span', {}, `Vermutlich liest hier niemand mit: Rolle „${ROLE_TEXT[roleHint] || roleHint}“, ältere Firmware ohne Kennzeichen. Senden ist trotzdem möglich.`)) : null,
       S.replyTo ? h('div', { class: 'replybar' }, h('b', {}, 'Antwort an'), h('span', { translate: 'no' }, `${S.replyTo.mine ? t('Ich') : S.replyTo.fromName}: ${snippet(S.replyTo.text, 100)}`),
         h('button', { class: 'btn icon ghost small', 'aria-label': 'Antwort abbrechen', onclick: () => { S.replyTo = null; renderThread(); } }, icon('close', 'sm'))) : null,
       h('div', { class: 'row' }, ta, send), h('div', { class: 'info' }, hint, cnt)));
@@ -2683,13 +2867,14 @@ const PORT_LABEL = {
 const portLabel = (p) => PORT_LABEL[p] || (p || '?').replace(/_APP$/, '').replaceAll('_', ' ').toLowerCase();
 S.dash = { range: DASH_RANGES.some(([r]) => r === store.get('panel.dashrange', '24h')) ? store.get('panel.dashrange', '24h') : '24h', data: null, err: null };
 const REP_RANGES = [['7d', '7 Tage'], ['30d', '30 Tage'], ['120d', '120 Tage']];
-S.rep = { view: store.get('panel.statsview', 'net') === 'report' ? 'report' : 'net', range: REP_RANGES.some(([r]) => r === store.get('panel.reprange', '7d')) ? store.get('panel.reprange', '7d') : '7d', data: null, err: null, cfg: null };
-const statsViewSeg = (page) => h('div', { class: 'seg', role: 'group', 'aria-label': 'Ansicht' }, [['net', 'Übersicht'], ['report', 'Berichte']].map(([v, t]) =>
-  h('button', { 'aria-pressed': String(S.rep.view === v), onclick: () => { S.rep.view = v; store.set('panel.statsview', v); renderStats(page); } }, t)));
+S.rep = { view: ['report', 'weather'].includes(store.get('panel.statsview', 'net')) ? store.get('panel.statsview', 'net') : 'net', range: REP_RANGES.some(([r]) => r === store.get('panel.reprange', '7d')) ? store.get('panel.reprange', '7d') : '7d', data: null, err: null, cfg: null };
+const statsViewSeg = (page) => statsViewSegNew(page);
 
 async function renderStats(page) {
-  if (S.query?.get('view') === 'report') { S.rep.view = 'report'; S.query.delete('view'); }
+  const qv = S.query?.get('view');
+  if (qv === 'report' || qv === 'weather') { S.rep.view = qv; S.query.delete('view'); }
   if (S.rep.view === 'report') return renderReport(page);
+  if (S.rep.view === 'weather') return renderWeather(page);
   const dsh = S.dash;
   const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Zeitraum' }, DASH_RANGES.map(([r, t]) => h('button', { 'aria-pressed': String(dsh.range === r), onclick: () => { dsh.range = r; store.set('panel.dashrange', r); renderStats(page); } }, t)));
   fill(page, h('div', { class: 'pagehead' }, h('h2', {}, 'Auswertung'), statsViewSeg(page), h('span', { class: 'grow' }), seg), h('div', { class: 'skel' }, 'Lade Auswertung …'));
@@ -2861,9 +3046,312 @@ function drawReport(page, head) {
           h('span', { class: 'small muted' }, rp.cfg.last ? `Zuletzt gesendet ${ago(rp.cfg.last)}` : `Zeitzone ${rp.cfg.tz}`))) : null));
 }
 
+// ---- Auswertung › Funkwetter: Ausbreitungsbedingungen aus Wetterdaten, abgeglichen mit dem gemessenen Empfang ----------
+const WX_RANGES = [['48h', '48 Std.'], ['7d', '7 Tage'], ['30d', '30 Tage']];
+S.wx = { range: WX_RANGES.some(([r]) => r === store.get('panel.wxrange', '7d')) ? store.get('panel.wxrange', '7d') : '7d', data: null, err: null };
+const WX_CLASS = {
+  duct: { t: 'Ducting möglich', s: 'Funkwellen können in einer Luftschicht geführt werden: ungewöhnlich große Reichweiten, ferne Nodes tauchen auf.', c: '--s4' },
+  super: { t: 'Erhöhte Reichweite', s: 'Die Luftschichtung biegt die Wellen stärker zur Erde: oft mehr direkt gehörte Nodes als sonst.', c: '--s1' },
+  normal: { t: 'Normale Bedingungen', s: 'Standard-Atmosphäre. Die Reichweite hängt vor allem an Gelände, Antenne und Höhe.', c: '--s2' },
+  sub: { t: 'Verringerte Reichweite', s: 'Die Luftschichtung biegt die Wellen von der Erde weg: weniger Reichweite über den Horizont.', c: '--s3' },
+};
+const WX_VAR = { rh: 'Luftfeuchte', temp: 'Temperatur', p: 'Luftdruck', n: 'Brechungsindex N', grad: 'Brechungsgradient' };
+const WX_Y = { anom: 'SNR-Abweichung', direct: 'Direkt gehörte Nodes' };
+const WX_GROUP = { duct: 'Ducting möglich', super: 'Erhöhte Reichweite', normal: 'Normal', sub: 'Verringert', humid: 'Feucht (ab 85 %)', mid: 'Mittel (60–85 %)', dry: 'Trocken (unter 60 %)' };
+const statsViewSegNew = (page) => h('div', { class: 'seg', role: 'group', 'aria-label': 'Ansicht' }, [['net', 'Übersicht'], ['report', 'Berichte'], ['weather', 'Funkwetter']].map(([v, t]) =>
+  h('button', { 'aria-pressed': String(S.rep.view === v), onclick: () => { S.rep.view = v; store.set('panel.statsview', v); renderStats(page); } }, v === 'weather' ? [icon('cloud', 'xs'), ' ', t] : t)));
+
+async function renderWeather(page) {
+  const wx = S.wx;
+  const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Zeitraum' }, WX_RANGES.map(([r, t]) => h('button', { 'aria-pressed': String(wx.range === r),
+    onclick: () => { wx.range = r; store.set('panel.wxrange', r); renderWeather(page); } }, t)));
+  const head = () => h('div', { class: 'pagehead' }, h('h2', {}, 'Auswertung'), statsViewSeg(page), h('span', { class: 'grow' }), seg,
+    h('button', { class: 'btn small', onclick: () => weatherSettings(page) }, icon('settings', 'sm'), 'Quellen'));
+  fill(page, head(), h('div', { class: 'skel' }, 'Lade Wetterdaten …'));
+  try { wx.data = await api('GET', `/api/weather?range=${wx.range}`); wx.err = null; } catch (e) { wx.data = null; wx.err = e.message; }
+  if (S.tab !== 'stats' || S.rep.view !== 'weather') return;
+  drawWeather(page, head);
+}
+
+// Skala des Brechungsgradienten mit Zonen und Marke
+function wxScale(grad) {
+  const lo = -260, hi = 60;
+  const pct = (v) => ((Math.min(hi, Math.max(lo, v)) - lo) / (hi - lo)) * 100;
+  const zones = [['duct', lo, -157], ['super', -157, -79], ['normal', -79, 0], ['sub', 0, hi]];
+  return h('div', { class: 'wxscale', role: 'img', 'aria-label': grad == null ? 'Brechungsgradient unbekannt' : `Brechungsgradient ${grad} N/km` },
+    h('div', { class: 'bar' }, zones.map(([k, a, b]) => h('i', { style: `left:${pct(a)}%;width:${pct(b) - pct(a)}%;background:var(${WX_CLASS[k].c})`, title: WX_CLASS[k].t })),
+      grad != null ? h('b', { class: 'mark', style: `left:${pct(grad)}%` }) : null),
+    h('div', { class: 'ticks' }, [-157, -79, -40, 0].map((v) => h('span', { style: `left:${pct(v)}%` }, String(v)))));
+}
+
+function drawWeather(page, head) {
+  const d = S.wx.data;
+  if (!d) { fill(page, head(), h('div', { class: 'empty' }, h('b', {}, 'Laden fehlgeschlagen'), S.wx.err || '')); return; }
+  const cur = d.current;
+  const card = (title, ic, sub, ...kids) => h('section', { class: 'card pad' }, h('h3', {}, icon(ic, 'sm'), title), sub ? h('p', { class: 'small muted', style: 'margin:-6px 0 10px' }, sub) : null, kids);
+  const from = d.series[0]?.t ?? Date.now(), to = d.series[d.series.length - 1]?.t ?? Date.now();
+  const plot = (series, empty) => {
+    const pts = d.series.filter((p) => series.some((s) => p[s.key] != null));
+    if (!pts.length) return h('p', { class: 'muted small' }, empty || 'Keine Werte im Zeitraum.');
+    const host = h('div', { class: 'chart' });
+    requestAnimationFrame(() => { if (host.isConnected) chart(host, { from, to, points: pts, series, bucketMs: 3600e3 }); });
+    return host;
+  };
+  const C = (l, u, dd, g) => F(l, u, dd, g ? { g } : {});
+  const cls = cur?.cls ? WX_CLASS[cur.cls] : null;
+  const om = d.sources.openMeteo;
+
+  // Quelle der Bodenwerte in Worten
+  const srcNames = [d.sources.own ? 'eigener Sensor' : null, d.sources.nodes.length ? (d.sources.nodes.length === 1 ? d.sources.nodes[0].name : `${d.sources.nodes.length} Nodes in der Nähe`) : null, om?.ok ? 'Open-Meteo' : null].filter(Boolean);
+
+  // Großes Feld "jetzt"
+  const tile = (ic, v, l, sub) => h('div', { class: 'wxt' }, icon(ic, 'sm'), h('span', { class: 'v' }, v), h('span', { class: 'l' }, l), sub ? h('span', { class: 's' }, sub) : null);
+  const trend = cur?.trend3h;
+  const hero = h('section', { class: 'card wxhero wide', style: cls ? `--wx:var(${cls.c})` : '' },
+    h('div', { class: 'wxmain' },
+      h('div', { class: 'wxbadge' }, icon(cls ? (cur.cls === 'sub' ? 'cloud' : cur.cls === 'normal' ? 'gauge' : 'sun') : 'cloud')),
+      h('div', { class: 'wxtxt' },
+        h('div', { class: 'small muted' }, 'Funkwetter', cur ? [' · ', h('span', {}, 'Stand'), ' ', ago(cur.t)] : null),
+        h('h3', {}, cls ? cls.t : cur ? 'Bodenwerte ohne Höhenprofil' : 'Noch keine Wetterdaten'),
+        h('p', { class: 'muted' }, cls ? cls.s : cur ? 'Ohne Höhenprofil lässt sich die Schichtung der Luft nicht bewerten. Schalte Open-Meteo unter „Quellen“ ein, dann rechnet Mesh Control den Brechungsgradienten aus.' : 'Es gibt im Zeitraum keine Umweltdaten. Wähle unter „Quellen“ einen Sensor oder Open-Meteo.'),
+        cur?.inversion ? h('span', { class: 'pill warn' }, icon('layers', 'xs'), 'Temperaturinversion') : null),
+      cur?.grad != null ? h('div', { class: 'wxgrad' }, h('span', { class: 'v' }, `${cur.grad > 0 ? '+' : ''}${cur.grad}`), h('span', { class: 'l' }, 'N/km'), h('span', { class: 's' }, 'normal ≈ −40')) : null),
+    cur?.grad != null ? wxScale(cur.grad) : null,
+    cur ? h('div', { class: 'wxtiles' },
+      tile('env', cur.temp == null ? '–' : `${fmtN(cur.temp)} °C`, 'Temperatur', cur.dew != null ? `Taupunkt ${fmtN(cur.dew)} °C` : null),
+      tile('drop', cur.rh == null ? '–' : `${fmtN(cur.rh, 0)} %`, 'Luftfeuchte'),
+      tile('gauge', cur.p == null ? '–' : `${fmtN(cur.p, 0)} hPa`, 'Luftdruck', trend == null ? null : `${trend > 0.5 ? '↗' : trend < -0.5 ? '↘' : '→'} ${trend > 0 ? '+' : ''}${fmtN(trend)} hPa in 3 Std.`),
+      tile('air', cur.n == null ? '–' : String(cur.n), 'Brechungsindex N', 'am Boden')) : null,
+    h('div', { class: 'small muted wxsrc' }, srcNames.length ? `Quellen: ${srcNames.join(' · ')}` : 'Keine Quelle gewählt', om && !om.ok && om.error ? h('span', { class: 'bad' }, ` · Open-Meteo: ${om.error}`) : null));
+
+  // Vorhersage (Open-Meteo)
+  const fc = d.forecast.length ? card('Vorhersage', 'history', 'Klasse je Stunde aus dem Höhenprofil von Open-Meteo (nächste 36 Std.).',
+    h('div', { class: 'wxfc' }, d.forecast.map((f, i) => {
+      const k = f.cls ? WX_CLASS[f.cls] : null;
+      const hr = new Date(f.t).getHours();
+      return h('div', { class: 'fh', title: `${dateTime(f.t)}: ${k ? k.t : 'unbekannt'}${f.grad != null ? ` (${f.grad} N/km)` : ''}${f.inversion ? ', Inversion' : ''}` },
+        h('i', { style: k ? `background:var(${k.c})` : '' }, f.inversion ? h('b', {}) : null), i % 6 === 0 ? h('span', {}, `${String(hr).padStart(2, '0')}`) : h('span', {}));
+    })),
+    h('div', { class: 'wxlegend' }, Object.entries(WX_CLASS).map(([k, v]) => h('span', {}, h('i', { style: `background:var(${v.c})` }), v.t)), h('span', {}, h('i', { class: 'inv' }), 'Inversion'))) : null;
+
+  // Abgleich mit den Messungen
+  const strength = (r) => (r == null ? 'zu wenig Daten' : Math.abs(r) >= 0.5 ? 'deutlicher Zusammenhang' : Math.abs(r) >= 0.3 ? 'spürbarer Zusammenhang' : Math.abs(r) >= 0.15 ? 'schwacher Zusammenhang' : 'kein erkennbarer Zusammenhang');
+  const corrRows = d.corr.filter((c) => c.r != null).sort((a, b) => Math.abs(b.r) - Math.abs(a.r));
+  const corrView = corrRows.length ? h('div', { class: 'wxcorr' }, corrRows.slice(0, 8).map((c) => h('div', { class: 'cr' },
+    h('span', { class: 'cl' }, h('span', {}, WX_VAR[c.x]), ' ↔ ', h('span', {}, WX_Y[c.y])),
+    h('span', { class: 'cb', role: 'img', 'aria-label': `r = ${fmtN(c.r, 2)}` }, h('i', { class: c.r < 0 ? 'neg' : 'pos', style: `width:${Math.abs(c.r) * 50}%;${c.r < 0 ? 'right:50%' : 'left:50%'}` })),
+    h('span', { class: 'cv' }, `${c.r > 0 ? '+' : ''}${fmtN(c.r, 2)}`),
+    h('span', { class: 'cs small muted' }, `${strength(c.r)} · ${c.n} Std.`))))
+    : h('p', { class: 'muted small' }, 'Noch zu wenige Stunden mit Wetter- und Empfangsdaten (mindestens 12).');
+  const cmp = d.compare.groups.length ? h('table', { class: 'stats wxcmp' },
+    h('thead', {}, h('tr', {}, h('th', {}, d.compare.by === 'cls' ? 'Bedingungen' : 'Luftfeuchte'), h('th', {}, 'Std.'), h('th', { title: 'SNR-Abweichung vom Mittel der jeweiligen Node' }, 'SNR Δ'), h('th', { title: 'Direkt gehörte Nodes je Stunde (Mittel)' }, 'Direkt Ø'), h('th', { title: 'Weiteste direkt gehörte Node (90. Perzentil)' }, 'Weiteste'))),
+    h('tbody', {}, d.compare.groups.sort((a, b) => Object.keys(WX_GROUP).indexOf(a.key) - Object.keys(WX_GROUP).indexOf(b.key)).map((g) => h('tr', {},
+      h('td', {}, WX_CLASS[g.key] ? h('span', { class: 'wxdot', style: `background:var(${WX_CLASS[g.key].c})` }) : null, WX_GROUP[g.key] || g.key),
+      h('td', {}, String(g.hours)),
+      h('td', { class: g.anom > 0.3 ? 'good' : g.anom < -0.3 ? 'bad' : '' }, `${g.anom > 0 ? '+' : ''}${fmtN(g.anom, 2)} dB`),
+      h('td', {}, fmtN(g.direct, 1)),
+      h('td', {}, g.maxKm == null ? '–' : `${fmtN(g.maxKm, 1)} km`)))))
+    : null;
+
+  const notes = [];
+  if (d.notes.includes('noSource')) notes.push('Es ist keine Wetterquelle aktiv. Unter „Quellen“ lassen sich der eigene Sensor, Sensoren anderer Nodes und Open-Meteo einschalten.');
+  if (d.notes.includes('fewLinks')) notes.push('Bisher wenige Stunden mit direkt gehörten Nodes. Der Abgleich wird mit der Zeit aussagekräftiger.');
+  if (d.notes.includes('moved')) notes.push('Nodes, die unterwegs waren (z. B. Tracker), zählen in diesen Stunden nicht mit: Ihr Signal ändert sich dann durch den Weg, nicht durchs Wetter.');
+
+  fill(page, head(),
+    notes.length ? h('div', { class: 'banner', style: 'margin:0 0 12px' }, icon('info', 'sm'), notes.join(' ')) : null,
+    h('div', { class: 'sgrid' }, hero, fc,
+      card('Wetter am Boden', 'env', 'Gemessene Werte haben Vorrang vor dem Modell.',
+        plot([{ key: 'temp', def: C('Temperatur', '°C', 1, 't'), color: cssVar('--s3') }, { key: 'dew', def: C('Taupunkt', '°C', 1, 't'), color: cssVar('--s2') },
+          { key: 'rh', def: C('Luftfeuchte', '%', 0), color: cssVar('--s1') }], 'Keine Temperatur- oder Feuchtewerte im Zeitraum.')),
+      card('Luftdruck und Brechung', 'gauge', 'N am Boden und, mit Open-Meteo, der Gradient bis zur nächsten Druckfläche (normal ≈ −40 N/km, darunter mehr Reichweite).',
+        plot([{ key: 'p', def: C('Luftdruck', 'hPa', 0), color: cssVar('--s5') }, { key: 'n', def: C('N am Boden', 'N', 0), color: cssVar('--s6') },
+          { key: 'grad', def: C('Gradient', 'N/km', 0), color: cssVar('--s4') }], 'Keine Druckwerte im Zeitraum.')),
+      h('section', { class: 'card pad wide' }, h('h3', {}, icon('signal', 'sm'), 'Gemessener Empfang'),
+        h('p', { class: 'small muted', style: 'margin:-6px 0 10px' }, 'Direkt gehörte Nodes je Stunde und ihre SNR-Abweichung vom eigenen Mittel (positiv = besser als sonst). So stört es nicht, dass zu verschiedenen Zeiten verschiedene Nodes senden.'),
+        plot([{ key: 'direct', def: C('Direkt gehört', 'Nodes', 0), color: cssVar('--s1') }, { key: 'anom', def: C('SNR-Abweichung', 'dB', 2), color: cssVar('--s2') },
+          { key: 'maxKm', def: C('Weiteste direkt', 'km', 1), color: cssVar('--s4') }], 'Keine direkt gehörten Pakete im Zeitraum.')),
+      card('Abgleich mit den Messungen', 'chart', 'Korrelation (r) zwischen Wetter und Empfang, je Stunde. +1/−1 = fester Zusammenhang, 0 = keiner. Ein Zusammenhang ist noch keine Ursache.', corrView),
+      cmp ? card(d.compare.by === 'cls' ? 'Empfang nach Bedingungen' : 'Empfang nach Luftfeuchte', 'stats', d.compare.by === 'cls' ? 'Wie die Node in Stunden mit der jeweiligen Klasse gehört hat.' : 'Ohne Höhenprofil: Vergleich nach Luftfeuchte am Boden.', cmp) : null,
+      card('So wird gerechnet', 'info', null,
+        h('ul', { class: 'plain small', style: 'display:grid;gap:6px' },
+          h('li', {}, 'Brechungsindex N = 77,6/T · (p + 4810 · e/T), aus Temperatur, Luftdruck und Wasserdampfdruck.'),
+          h('li', {}, 'Entscheidend ist, wie schnell N mit der Höhe abnimmt: ab −79 N/km mehr Reichweite, ab −157 N/km Ducting möglich, über 0 weniger Reichweite.'),
+          h('li', {}, 'Das Höhenprofil (925/850 hPa) kommt von Open-Meteo. Sensoren am Boden allein reichen dafür nicht.'),
+          h('li', {}, 'Regen dämpft bei 433/868/915 MHz kaum. Nasses Laub und Bewuchs kosten etwas Signal.')))));
+}
+
+async function weatherSettings(page) {
+  const d = S.wx.data;
+  const cfg = d?.settings || { sources: { own: true, nodes: true, openMeteo: false }, nodes: [], radiusKm: 25, keySet: false };
+  const own = h('input', { type: 'checkbox', checked: cfg.sources.own });
+  const nodes = h('input', { type: 'checkbox', checked: cfg.sources.nodes });
+  const om = h('input', { type: 'checkbox', checked: cfg.sources.openMeteo });
+  const radius = h('input', { type: 'number', min: 1, max: 200, value: cfg.radiusKm, style: 'max-width:90px' });
+  const key = h('input', { type: 'password', autocomplete: 'off', placeholder: cfg.keySet ? 'gesetzt (leer lassen = unverändert)' : 'leer = kostenlose API' });
+  const clearKey = h('input', { type: 'checkbox' });
+  const lat = h('input', { type: 'text', inputmode: 'decimal', value: cfg.lat ?? '', placeholder: d?.home && cfg.lat == null ? fmtN(d.home.lat, 4) : 'z. B. 47.6626', style: 'max-width:130px' });
+  const lon = h('input', { type: 'text', inputmode: 'decimal', value: cfg.lon ?? '', placeholder: d?.home && cfg.lon == null ? fmtN(d.home.lon, 4) : 'z. B. 9.1755', style: 'max-width:130px' });
+  const avail = d?.sources.available || [];
+  const picks = avail.map((n) => h('input', { type: 'checkbox', checked: cfg.nodes.includes(n.num), value: n.num }));
+  const row = (el, label, sub) => h('label', { class: 'wxopt' }, el, h('span', {}, h('b', {}, label), sub ? h('span', { class: 'small muted', style: 'display:block' }, sub) : null));
+  const dlg = $('#dlg');
+  const done = () => dlg.close();
+  const save = h('button', { class: 'btn primary', onclick: async () => {
+    const body = { sources: { own: own.checked, nodes: nodes.checked, openMeteo: om.checked }, radiusKm: Number(radius.value), nodes: picks.filter((x) => x.checked).map((x) => Number(x.value)),
+      lat: lat.value.trim(), lon: lon.value.trim() };
+    if (key.value.trim()) body.apiKey = key.value.trim(); else if (clearKey.checked) body.apiKey = '';
+    try { await api('POST', '/api/weather/settings', body); done(); toast('Gespeichert.'); renderWeather(page); } catch (e) { toastErr(e); }
+  } }, 'Speichern');
+  dlg.replaceChildren(h('div', { class: 'in' }, h('h2', {}, 'Quellen für das Funkwetter'),
+    h('p', { class: 'muted', style: 'margin-top:6px' }, 'Frei kombinierbar. Gemessene Werte haben Vorrang, Open-Meteo liefert zusätzlich das Höhenprofil und die Vorhersage.'),
+    row(own, 'Sensor der eigenen Node', 'Temperatur, Luftfeuchte und Luftdruck (z. B. BME280).'),
+    row(nodes, 'Sensoren anderer Nodes', 'Über Funk empfangene Umweltdaten.'),
+    h('div', { class: 'wxsub' },
+      h('label', { style: 'display:flex;gap:8px;align-items:center' }, h('span', { class: 'small muted' }, 'Automatisch alle im Umkreis von'), radius, h('span', { class: 'small muted' }, 'km')),
+      avail.length ? [h('div', { class: 'small muted', style: 'margin:8px 0 4px' }, 'Oder gezielt auswählen (dann gilt nur die Auswahl):'),
+        h('div', { class: 'wxpick' }, avail.map((n, i) => h('label', { class: 'chip' }, picks[i], h('span', { translate: 'no' }, n.name), h('span', { class: 'muted' }, n.km != null ? ` · ${fmtN(n.km, 1)} km` : ''))))]
+        : h('p', { class: 'small muted' }, 'Bisher hat keine andere Node Umweltdaten gesendet.')),
+    row(om, 'Open-Meteo', 'Wettermodell für die Position der eigenen Node, mit Höhenprofil und Vorhersage. Mesh Control fragt höchstens alle 30 Minuten ab und schickt nur die gerundete Position.'),
+    h('div', { class: 'wxsub' },
+      h('div', { class: 'small muted', style: 'margin-bottom:4px' }, 'Standort (leer = Position der eigenen Node)'),
+      h('div', { style: 'display:flex;gap:8px;align-items:center;margin-bottom:10px' }, h('span', { class: 'small muted' }, 'Breite'), lat, h('span', { class: 'small muted' }, 'Länge'), lon),
+      h('label', { style: 'display:block' }, h('span', { class: 'small muted', style: 'display:block;margin-bottom:4px' }, 'API-Key (optional, für den kommerziellen Zugang)'), key),
+      cfg.keySet ? h('label', { style: 'display:flex;gap:8px;align-items:center;margin-top:6px' }, clearKey, h('span', { class: 'small' }, 'Gespeicherten Key löschen (kostenlose API nutzen)')) : null)),
+  h('div', { class: 'foot' }, h('button', { class: 'btn', onclick: done }, 'Abbrechen'), save));
+  dlg.showModal();
+}
+
+// ---- Status › Geräte-Log: Syslog der Funkgeräte --------------------------------------------------------------------------
+const SL_LEVELS = [['', 'Alle'], ['6', 'Info'], ['4', 'Warnung'], ['3', 'Fehler']];
+const SL_SEV = ['EMERG', 'ALERT', 'CRIT', 'ERROR', 'WARN', 'NOTICE', 'INFO', 'DEBUG'];
+S.sl = { src: null, level: store.get('panel.sllevel', ''), q: '', live: true, lines: [], data: null, timer: null, hasMore: false, srcPicked: false };
+const statusViewSeg = (page) => h('div', { class: 'seg', role: 'group', 'aria-label': 'Ansicht' }, [['main', 'Übersicht'], ['syslog', 'Geräte-Log']].map(([v, t]) =>
+  h('button', { 'aria-pressed': String((S.stView || 'main') === v), onclick: () => { S.stView = v; store.set('panel.stview', v); renderStatus(page); } }, v === 'syslog' ? [icon('terminal', 'xs'), ' ', t] : t)));
+
+async function renderSyslog(page) {
+  const sl = S.sl;
+  clearInterval(sl.timer);
+  sl.busy = false;
+  const gen = sl.gen = (sl.gen || 0) + 1; // nur der letzte Aufruf startet die Live-Abfrage
+  fill(page, h('div', { class: 'pagehead' }, h('h2', {}, 'Status'), statusViewSeg(page)), h('div', { class: 'skel' }, 'Lade Geräte-Log …'));
+  const qs = () => new URLSearchParams(Object.entries({ src: sl.src || '', level: sl.level, q: sl.q, limit: 300 }).filter(([, v]) => v !== '' && v != null)).toString();
+  try {
+    let d = await api('GET', `/api/syslog?${qs()}`);
+    // Beim ersten Öffnen: Quelle der gerade angezeigten Node vorauswählen
+    if (!sl.srcPicked) {
+      sl.srcPicked = true;
+      const mine = d.sources.find((x) => x.conn != null && String(x.conn) === CONN);
+      if (mine) { sl.src = mine.src; d = await api('GET', `/api/syslog?${qs()}`); }
+    }
+    sl.data = d; sl.lines = d.lines.slice().reverse(); sl.hasMore = d.hasMore;
+  } catch (e) { fill(page, h('div', { class: 'pagehead' }, h('h2', {}, 'Status'), statusViewSeg(page)), h('div', { class: 'empty' }, h('b', {}, 'Laden fehlgeschlagen'), e.message)); return; }
+  if (S.tab !== 'status' || S.stView !== 'syslog' || gen !== sl.gen) return;
+  drawSyslog(page);
+  clearInterval(sl.timer);
+  sl.timer = setInterval(async () => {
+    if (S.tab !== 'status' || S.stView !== 'syslog') { clearInterval(sl.timer); return; }
+    if (!sl.live || document.hidden || sl.busy) return;
+    const last = sl.lines[sl.lines.length - 1]?.id || 0;
+    sl.busy = true;
+    try {
+      const r = await api('GET', `/api/syslog?${qs()}&after=${last}`);
+      if (r.lines.length) appendSyslog(r.lines);
+    } catch { /* nächster Versuch */ } finally { sl.busy = false; }
+  }, 2000);
+}
+
+const slTime = (t) => { const d = new Date(t); return d.toLocaleTimeString(LOC(), { hour: '2-digit', minute: '2-digit', second: '2-digit' }); };
+function slLine(r, showSrc) {
+  const sev = r.severity ?? 6;
+  const srcName = (S.sl.data?.sources || []).find((x) => x.src === r.src);
+  return h('div', { class: `sll s${Math.min(sev, 7)}`, 'data-id': r.id },
+    h('span', { class: 'slt', title: dateTime(r.time) }, slTime(r.time)),
+    h('span', { class: 'slv' }, SL_SEV[sev] || 'INFO'),
+    showSrc ? h('span', { class: 'sls', translate: 'no', title: r.src }, srcName?.name || r.hostname || r.src) : null,
+    h('span', { class: 'slm', translate: 'no' }, r.msg));
+}
+function appendSyslog(lines) {
+  const sl = S.sl;
+  const box = $('#slbox');
+  if (!box) return;
+  const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+  const last = sl.lines[sl.lines.length - 1]?.id || 0;
+  lines = lines.filter((r) => r.id > last); // überlappende Abfragen nicht doppelt anhängen
+  if (!lines.length) return;
+  sl.lines.push(...lines);
+  if (sl.lines.length > 3000) { const cut = sl.lines.length - 3000; sl.lines.splice(0, cut); for (let i = 0; i < cut && box.firstChild; i++) box.firstChild.remove(); }
+  box.querySelector('.slempty')?.remove();
+  for (const r of lines) box.append(slLine(r, !sl.src));
+  if (atBottom) box.scrollTop = box.scrollHeight;
+  const c = $('#slcount'); if (c) c.textContent = `${sl.lines.length} Zeilen`;
+}
+
+function drawSyslog(page) {
+  const sl = S.sl, d = sl.data;
+  const host = location.hostname;
+  const target = `${host}:${d.port}`;
+  const copy = (text) => async () => { try { await navigator.clipboard.writeText(text); toast('Kopiert.'); } catch { toast(text); } };
+  const sources = d.sources;
+  const srcSel = h('select', { 'aria-label': 'Quelle', onchange: (e) => { sl.src = e.target.value || null; renderSyslog(page); } },
+    h('option', { value: '' }, 'Alle Quellen'),
+    sources.map((x) => h('option', { value: x.src, selected: x.src === sl.src, translate: 'no' }, `${x.name || x.hostname || x.src}${x.name ? ` · ${x.src}` : ''} (${x.count})`)));
+  const lvl = h('div', { class: 'seg', role: 'group', 'aria-label': 'Schweregrad' }, SL_LEVELS.map(([v, t2]) => h('button', { 'aria-pressed': String(sl.level === v),
+    onclick: () => { sl.level = v; store.set('panel.sllevel', v); renderSyslog(page); } }, t2)));
+  let qTimer = null;
+  const search = h('input', { type: 'search', placeholder: 'Im Log suchen …', value: sl.q, style: 'max-width:220px', oninput: (e) => { clearTimeout(qTimer); qTimer = setTimeout(() => { sl.q = e.target.value.trim(); renderSyslog(page); }, 400); } });
+  const liveBtn = h('button', { class: 'btn small' + (sl.live ? ' primary' : ''), 'aria-pressed': String(sl.live), onclick: () => { sl.live = !sl.live; drawSyslog(page); } },
+    icon(sl.live ? 'pause' : 'play', 'sm'), sl.live ? 'Live' : 'Angehalten');
+  const box = h('div', { class: 'slbox', id: 'slbox', role: 'log', 'aria-live': 'off', tabindex: 0 });
+  if (sl.hasMore) box.append(h('button', { class: 'btn small slmore', onclick: async (e) => {
+    e.currentTarget.disabled = true;
+    const first = sl.lines[0]?.id;
+    const p = new URLSearchParams(Object.entries({ src: sl.src || '', level: sl.level, q: sl.q, before: first, limit: 300 }).filter(([, v]) => v !== '' && v != null));
+    try { const r = await api('GET', `/api/syslog?${p}`); sl.lines.unshift(...r.lines.slice().reverse()); sl.hasMore = r.hasMore; const top = box.scrollHeight; drawSyslog(page); const nb = $('#slbox'); nb.scrollTop = nb.scrollHeight - top; } catch (x) { toastErr(x); }
+  } }, 'Ältere Zeilen laden'));
+  if (!sl.lines.length) box.append(h('div', { class: 'slempty' }, sources.length ? 'Keine Zeilen für diese Auswahl.' : 'Noch keine Meldungen empfangen.'));
+  for (const r of sl.lines) box.append(slLine(r, !sl.src));
+  const st = d.stats;
+  const setup = h('section', { class: 'card pad' + (sources.length ? '' : ' wide') }, h('h3', {}, icon('info', 'sm'), sources.length ? 'Weitere Node einrichten' : 'So schickt eine Node ihr Log hierher'),
+    !d.enabled ? h('div', { class: 'warnbox' }, d.port ? `Der Syslog-Empfang auf UDP-Port ${d.port} läuft nicht${st.error ? `: ${st.error}` : ''}.` : 'Der Syslog-Empfang ist abgeschaltet (SYSLOG_PORT=0).') : null,
+    h('ol', { class: 'slsteps' },
+      h('li', {}, 'In den Einstellungen der Node unter Netzwerk › Syslog-Server eintragen:', h('div', { class: 'slcopy' }, h('code', { translate: 'no' }, target), h('button', { class: 'btn small ghost', onclick: copy(target) }, 'Kopieren'))),
+      h('li', {}, 'Speichern. Die Node startet neu und schickt ab dann jede Log-Zeile per UDP an Mesh Control.'),
+      h('li', {}, 'Für die gerade angezeigte Node: ', h('a', { href: '#/settings/config.network' }, 'Einstellungen › Netzwerk öffnen'), '.')),
+    h('p', { class: 'small muted' }, 'Nur Nodes mit WLAN oder Ethernet (ESP32) können Syslog senden. In Docker muss der Port als UDP freigegeben sein (5514:5514/udp). Wie alles andere nur aus dem lokalen Netz.'));
+  fill(page,
+    h('div', { class: 'pagehead' }, h('h2', {}, 'Status'), statusViewSeg(page), h('span', { class: 'grow' }),
+      h('span', { class: 'pill ' + (d.enabled ? 'ok' : 'bad') }, h('span', { class: 'dot ' + (d.enabled ? 'on' : 'off') }), d.enabled ? `UDP ${d.port}` : 'Empfang aus')),
+    h('div', { class: 'sgrid' },
+      h('section', { class: 'card pad wide slcard' },
+        h('div', { class: 'sltools' }, srcSel, lvl, search, h('span', { class: 'grow' }), liveBtn,
+          h('button', { class: 'btn small', title: 'Gespeicherte Zeilen löschen', onclick: async () => {
+            if (!await confirmDialog({ title: 'Geräte-Log leeren?', intro: sl.src ? `Alle gespeicherten Zeilen von ${sl.src} werden gelöscht.` : 'Alle gespeicherten Zeilen aller Quellen werden gelöscht.', okText: 'Löschen', danger: true })) return;
+            try { await api('POST', '/api/syslog/clear', { src: sl.src || undefined }); renderSyslog(page); } catch (e) { toastErr(e); }
+          } }, icon('close', 'sm'), 'Leeren')),
+        box,
+        h('div', { class: 'slfoot small muted' }, h('span', { id: 'slcount' }, `${sl.lines.length} Zeilen`),
+          h('span', {}, `Empfangen ${st.received} · gespeichert ${st.stored}${st.dropped ? ` · ${st.dropped} verworfen (zu viele pro Sekunde)` : ''}${st.rejected ? ` · ${st.rejected} abgelehnt (nicht aus dem LAN)` : ''}`),
+          h('span', {}, `Aufbewahrung ${d.settings.days} Tage`))),
+      sources.length ? h('section', { class: 'card pad' }, h('h3', {}, icon('host', 'sm'), 'Quellen'),
+        h('ul', { class: 'plain' }, sources.map((x) => h('li', { class: 'crow', style: 'cursor:pointer', onclick: () => { sl.src = x.src; renderSyslog(page); } },
+          h('span', { class: 'dot ' + (Date.now() - new Date(x.last).getTime() < 600e3 ? 'on' : 'off') }),
+          h('span', { style: 'flex:1;min-width:0' }, h('b', { translate: 'no' }, x.name || x.hostname || x.src),
+            h('span', { class: 'small muted', style: 'display:block', translate: 'no' }, [x.src, x.node_id, x.hostname && x.name ? x.hostname : null].filter(Boolean).join(' · '))),
+          x.errors ? h('span', { class: 'pill bad' }, `${x.errors} Fehler`) : null,
+          h('span', { class: 'small muted' }, ago(x.last)))))) : null,
+      setup));
+  const nb = $('#slbox');
+  if (nb) nb.scrollTop = nb.scrollHeight;
+}
+
 // =====================================================================================================================
 // Status
 async function renderStatus(page) {
+  if (S.query?.get('view') === 'syslog') { S.stView = 'syslog'; S.query.delete('view'); }
+  S.stView = S.stView || store.get('panel.stview', 'main');
+  if (S.stView === 'syslog') return renderSyslog(page);
+  clearInterval(S.sl?.timer);
   await loadState();
   try { S.envpoll = await api('GET', '/api/panel/envpoll'); } catch { S.envpoll = null; }
   if (S.tab !== 'status') return;
@@ -2871,7 +3359,7 @@ async function renderStatus(page) {
 }
 function drawStatus(page) {
   page = page || $('.page');
-  if (!page || S.tab !== 'status') return;
+  if (!page || S.tab !== 'status' || S.stView === 'syslog') return;
   const st = S.state, l = st.link, r = l.report, b = l.bridge, ep = S.envpoll;
   const kv = (rows) => h('dl', { class: 'kv' }, rows.filter(Boolean).map(([k, v]) => [h('dt', {}, k), h('dd', {}, v)]));
   const air = r?.airtime?.utilization_tx ?? l.airUtilTx;
@@ -2882,7 +3370,7 @@ function drawStatus(page) {
   const total = act.reduce((a, c) => a + c, 0);
   const card = (title, ic, ...kids) => h('section', { class: 'card pad' }, h('h3', {}, icon(ic, 'sm'), title), kids);
   page.replaceChildren(
-    h('div', { class: 'pagehead' }, h('h2', {}, 'Status'), h('span', { class: 'pill ' + (online ? 'ok' : 'bad') }, h('span', { class: 'dot ' + (online ? 'on' : 'off') }), online ? 'Node erreichbar' : 'Node nicht erreichbar'), h('span', { class: 'grow' }), themeSwitch()),
+    h('div', { class: 'pagehead' }, h('h2', {}, 'Status'), statusViewSeg(page), h('span', { class: 'pill ' + (online ? 'ok' : 'bad') }, h('span', { class: 'dot ' + (online ? 'on' : 'off') }), online ? 'Node erreichbar' : 'Node nicht erreichbar'), h('span', { class: 'grow' }), themeSwitch()),
     h('div', { class: 'sgrid' },
       h('section', { class: 'card pad wide' }, h('h3', {}, icon('stats', 'sm'), 'Funkverkehr der letzten 60 Minuten'),
         h('div', { class: 'bigfall' }, h('div', { class: 'bars', role: 'img', 'aria-label': `${total} Pakete in 60 Minuten` }, act.map((n, i) => h('i', { style: `height:${Math.max(2, Math.round(90 * Math.sqrt(n / max)))}px;opacity:${n ? 0.45 + 0.55 * (n / max) : 0.18}`, title: n === 1 ? `1 Paket, vor ${59 - i} Min.` : `${n} Pakete, vor ${59 - i} Min.` }))),
@@ -2935,7 +3423,7 @@ function drawStatus(page) {
 // =====================================================================================================================
 // Verbindung: gespeicherte Nodes (IP/Hostname), verbinden, trennen, im LAN suchen; Zugang (Abmelden, Passwort)
 async function loadConn() { S.conn = await api('GET', '/api/connections'); return S.conn; }
-let connTimer = null;
+let connTimer = null, connSig = '';
 async function renderConnect(page) {
   await Promise.all([loadConn(), loadAbout()]);
   if (S.tab !== 'connect') return;
@@ -2947,43 +3435,60 @@ async function renderConnect(page) {
     try { await loadConn(); } catch { return; }
     // Neue (oder andere) Node verbunden: Seite neu laden, damit alle Bereiche ihre Daten holen
     const num = S.conn.state.session?.num || null;
-    if (num && num !== S.sessionNum) { location.hash = '#/chat'; location.reload(); return; }
+    if (num && num !== S.sessionNum) { setConn(S.conn.state.active?.id); location.hash = '#/chat'; location.reload(); return; }
     if (!num && S.sessionNum) { location.reload(); return; }
-    drawConnState();
+    const sig = JSON.stringify(S.conn.list.map((c) => [c.id, c.active, c.ready, c.primary]));
+    if (sig !== connSig) { connSig = sig; drawConnect(); } else drawConnState();
+    renderHead();
   }, 2000);
+}
+const connLine = (l, c) => (l?.connected ? (c.session ? `verbunden seit ${dur(l.connectedSecs || 0)}` : 'lade Daten der Node …')
+  : l?.connecting ? 'verbinde …' : `nicht verbunden${l?.nextRetrySecs != null ? ` · nächster Versuch in ${dur(l.nextRetrySecs)}` : ''}`);
+// Eine Kachel je verbundener Node
+function connTile(c) {
+  const st = S.conn.state;
+  const l = c.link || {};
+  const ok = l.connected && c.session;
+  const viewed = c.id === st.active?.id;
+  const several = st.connections.length > 1;
+  const pill = ok ? h('span', { class: 'pill ok' }, h('span', { class: 'dot on' }), 'verbunden')
+    : l.connected ? h('span', { class: 'pill' }, 'lade Daten …')
+    : l.connecting ? h('span', { class: 'pill' }, 'verbinde …')
+    : h('span', { class: 'pill bad' }, h('span', { class: 'dot off' }), 'nicht verbunden');
+  const act = (label, ic, fn, cls = 'btn small') => h('button', { class: cls, onclick: async (e) => { e.currentTarget.disabled = true; try { await fn(); } catch (x) { toastErr(x); } finally { e.currentTarget.disabled = false; } } }, ic ? icon(ic, 'sm') : null, label);
+  return h('article', { class: 'ctile' + (viewed ? ' viewed' : '') + (ok ? '' : ' down') },
+    h('div', { class: 'ctop' },
+      c.session ? avatar(c.session.num, c.session.short) : h('span', { class: 'avatar ghost' }, icon('wifi', 'sm')),
+      h('div', { class: 'ct' }, h('b', { translate: 'no' }, c.session?.name || c.name),
+        h('span', { class: 'small muted', translate: 'no' }, [c.session?.id, c.name !== c.session?.name ? c.name : null].filter(Boolean).join(' · ') || `${c.host}:${c.port}`)),
+      h('div', { class: 'cbadges' }, pill, several && c.primary ? h('span', { class: 'pill info', title: 'Über die Haupt-Node laufen die Handy-App und geplante Nachrichten' }, icon('star', 'xs'), 'Haupt-Node') : null)),
+    h('dl', { class: 'kv' },
+      h('dt', {}, 'Adresse'), h('dd', { translate: 'no' }, `${c.host}:${c.port}`),
+      h('dt', {}, 'Zustand'), h('dd', {}, connLine(l, c)),
+      !l.connected && l.lastError ? [h('dt', {}, 'Letzter Fehler'), h('dd', {}, l.lastError)] : null,
+      c.error ? [h('dt', {}, 'Datenablage'), h('dd', { class: 'bad' }, c.error)] : null),
+    h('div', { class: 'actions' },
+      several ? (viewed ? h('span', { class: 'pill mute' }, icon('expand', 'xs'), 'wird angezeigt') : act('Anzeigen', 'expand', async () => viewConn(c.id), 'btn small primary')) : null,
+      several && !c.primary ? act('Als Haupt-Node', 'star', async () => { await api('POST', `/api/connections/${c.id}/primary`, {}); toast('Haupt-Node geändert. Mit Mesh Control verbundene Apps verbinden sich neu.'); await loadConn(); drawConnect(); }) : null,
+      act('Neu verbinden', 'refresh', async () => { await api('POST', '/api/connections/reconnect', { id: c.id }); toast('Verbinde neu …'); }),
+      act('Trennen', 'close', async () => {
+        if (!await confirmDialog({ title: 'Verbindung trennen?', intro: `Mesh Control gibt die TCP-Verbindung zu „${c.name}“ frei. Danach kann sich z. B. die Handy-App per WLAN direkt verbinden. Gespeicherte Daten bleiben erhalten.`, okText: 'Trennen' })) return;
+        await api('POST', `/api/connections/${c.id}/disconnect`, {});
+        if (viewed) { setConn(null); location.reload(); } else { await loadConn(); drawConnect(); }
+      })));
 }
 function connStateView() {
   const st = S.conn.state;
-  if (!st.active) return h('div', { class: 'empty', style: 'padding:18px' }, h('b', {}, 'Keine Node verbunden'), 'Wähle unten eine gespeicherte Node oder füge eine neue hinzu.');
-  const l = st.link || {};
-  const ok = l.connected && st.session;
-  const pill = ok ? h('span', { class: 'pill ok' }, h('span', { class: 'dot on' }), 'verbunden')
-    : l.connected ? h('span', { class: 'pill' }, 'lade Daten der Node …')
-    : l.connecting ? h('span', { class: 'pill' }, 'verbinde …')
-    : h('span', { class: 'pill bad' }, h('span', { class: 'dot off' }), 'nicht verbunden');
-  const kv = (rows) => h('dl', { class: 'kv' }, rows.filter(Boolean).map(([k, v]) => [h('dt', {}, k), h('dd', {}, v)]));
-  return h('div', {},
-    h('div', { style: 'display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px' }, h('b', { style: 'font-size:16px' }, st.active.name), pill),
-    kv([
-      ['Adresse', `${st.active.host}:${st.active.port}`],
-      st.session ? ['Node', `${st.session.name} (${st.session.id})`] : null,
-      l.connected ? ['Verbunden seit', dur(l.connectedSecs || 0)] : null,
-      !l.connected && l.lastError ? ['Letzter Fehler', l.lastError] : null,
-      !l.connected && l.nextRetrySecs != null ? ['Nächster Versuch', `in ${dur(l.nextRetrySecs)}`] : null,
-      st.error ? ['Datenablage', st.error] : null,
-    ]),
-    h('div', { class: 'actions' },
-      h('button', { class: 'btn small', onclick: async () => { try { await api('POST', '/api/connections/reconnect', {}); toast('Verbinde neu …'); } catch (e) { toastErr(e); } } }, icon('refresh', 'sm'), 'Jetzt neu verbinden'),
-      h('button', { class: 'btn small', onclick: async () => {
-        if (!await confirmDialog({ title: 'Verbindung trennen?', intro: 'Das Panel gibt die TCP-Verbindung der Node frei. Danach kann sich z. B. die Handy-App per WLAN verbinden. Gespeicherte Daten bleiben erhalten.', okText: 'Trennen' })) return;
-        try { await api('POST', '/api/connections/disconnect', {}); location.reload(); } catch (e) { toastErr(e); }
-      } }, icon('close', 'sm'), 'Trennen')));
+  const list = st.connections || [];
+  if (!list.length) return h('div', { class: 'empty', style: 'padding:18px' }, h('b', {}, 'Keine Node verbunden'), 'Wähle unten eine gespeicherte Node oder füge eine neue hinzu.');
+  return h('div', { class: 'ctiles' }, list.map(connTile));
 }
 function drawConnState() { const el = $('#connstate'); if (el && S.conn) fill(el, connStateView()); }
-const switchOk = async () => !S.conn.state.active || await confirmDialog({ title: 'Zu dieser Node wechseln?', intro: `Die Verbindung zu „${S.conn.state.active.name}“ wird dafür getrennt. Ihre Daten bleiben gespeichert.`, okText: 'Wechseln' });
 function drawConnect(page) {
   page = page || $('.page');
   if (!page || S.tab !== 'connect') return;
+  const st = S.conn.state;
+  const nActive = (st.connections || []).length;
   const card = (title, ic, ...kids) => h('section', { class: 'card pad' }, h('h3', {}, icon(ic, 'sm'), title), kids);
   const name = h('input', { type: 'text', maxlength: 60, placeholder: 'z. B. Base auf dem Dach', autocomplete: 'off' });
   const host = h('input', { type: 'text', maxlength: 253, placeholder: 'z. B. 192.168.1.50 oder meshtastic.local', autocomplete: 'off', spellcheck: 'false', required: true });
@@ -3003,35 +3508,51 @@ function drawConnect(page) {
   } }, icon('search', 'sm'), 'Im Netzwerk suchen');
   const form = h('form', { onsubmit: async (e) => {
     e.preventDefault();
-    if (!await switchOk()) return;
     addBtn.disabled = true;
-    try { await api('POST', '/api/connections', { name: name.value, host: host.value, port: port.value, activate: true }); toast('Gespeichert. Verbinde …'); await loadConn(); drawConnect(); } catch (x) { toastErr(x); } finally { addBtn.disabled = false; }
+    try {
+      const r = await api('POST', '/api/connections', { name: name.value, host: host.value, port: port.value, activate: true });
+      toast(nActive ? 'Gespeichert. Verbinde zusätzlich …' : 'Gespeichert. Verbinde …');
+      if (!nActive) setConn(r.id);
+      await loadConn(); drawConnect();
+    } catch (x) { toastErr(x); } finally { addBtn.disabled = false; }
   } }, field('Name (frei wählbar)', name), field('IP-Adresse oder Hostname der Node', host, 'Die Node muss im WLAN oder per Ethernet erreichbar sein und die TCP-Schnittstelle (Port 4403) anbieten. Bei WLAN-Nodes ist das Standard.'), field('Port', port),
   h('div', { class: 'actions' }, addBtn, search), found);
 
-  const row = (c) => h('li', { style: 'display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--line)' },
-    h('span', { style: 'flex:1;min-width:180px' }, h('b', {}, c.name), c.active ? h('span', { class: 'pill ok', style: 'margin-left:8px' }, 'aktiv') : null,
-      h('span', { class: 'small muted', style: 'display:block' }, `${c.host}:${c.port}${c.node_id ? ` · ${c.node_name || ''} ${c.node_id}` : ''}${c.last_seen ? ` · zuletzt ${dateTime(c.last_seen)}` : ''}`)),
+  const row = (c) => h('li', { class: 'crow' },
+    h('span', { class: 'dot ' + (c.ready ? 'on' : c.active ? 'wait' : 'off'), title: c.ready ? 'verbunden' : c.active ? 'verbinde …' : 'nicht verbunden' }),
+    h('span', { style: 'flex:1;min-width:180px' }, h('b', { translate: 'no' }, c.name),
+      c.active ? h('span', { class: 'pill ok', style: 'margin-left:8px' }, 'verbunden') : null,
+      c.primary && nActive > 1 ? h('span', { class: 'pill info', style: 'margin-left:6px' }, icon('star', 'xs'), 'Haupt-Node') : null,
+      h('span', { class: 'small muted', style: 'display:block', translate: 'no' }, `${c.host}:${c.port}${c.node_id ? ` · ${c.node_name || ''} ${c.node_id}` : ''}`,
+        c.last_seen && !c.active ? h('span', { translate: 'yes' }, ` · zuletzt ${dateTime(c.last_seen)}`) : null)),
     c.active ? null : h('button', { class: 'btn small primary', onclick: async () => {
-      if (!await switchOk()) return;
-      try { await api('POST', `/api/connections/${c.id}/activate`, {}); toast('Verbinde …'); await loadConn(); drawConnect(); } catch (e) { toastErr(e); }
-    } }, icon('link', 'sm'), 'Verbinden'),
+      try {
+        await api('POST', `/api/connections/${c.id}/activate`, {});
+        toast(nActive ? 'Verbinde zusätzlich …' : 'Verbinde …');
+        if (!nActive) setConn(c.id);
+        await loadConn(); drawConnect();
+      } catch (e) { toastErr(e); }
+    } }, icon('link', 'sm'), nActive ? 'Zusätzlich verbinden' : 'Verbinden'),
     h('button', { class: 'btn small', onclick: () => editConnDialog(c) }, 'Bearbeiten'),
     h('button', { class: 'btn small', onclick: async () => {
       if (!await confirmDialog({ title: 'Eintrag löschen?', intro: `„${c.name}“ (${c.host}) wird aus der Liste entfernt${c.active ? ' und die Verbindung getrennt' : ''}. Gespeicherte Nachrichten und Messwerte der Node bleiben in der Datenbank.`, okText: 'Löschen', danger: true })) return;
-      try { await api('POST', `/api/connections/${c.id}/delete`, {}); if (c.active) location.reload(); else { await loadConn(); drawConnect(); } } catch (e) { toastErr(e); }
+      try {
+        await api('POST', `/api/connections/${c.id}/delete`, {});
+        if (c.active && String(c.id) === CONN) { setConn(null); location.reload(); } else { await loadConn(); drawConnect(); }
+      } catch (e) { toastErr(e); }
     } }, 'Löschen'));
 
   page.replaceChildren(
-    h('div', { class: 'pagehead' }, h('h2', {}, 'Verbindung'), h('span', { class: 'grow' }), themeSwitch()),
+    h('div', { class: 'pagehead' }, h('h2', {}, 'Verbindung'), nActive > 1 ? h('span', { class: 'pill info' }, icon('layers', 'xs'), `${nActive} Nodes gleichzeitig`) : null, h('span', { class: 'grow' }), themeSwitch()),
     h('div', { class: 'sgrid' },
-      h('section', { class: 'card pad wide' }, h('h3', {}, icon('wifi', 'sm'), 'Aktuelle Verbindung'), h('div', { id: 'connstate' }, connStateView())),
+      h('section', { class: 'card pad wide' }, h('h3', {}, icon('wifi', 'sm'), nActive > 1 ? 'Verbundene Nodes' : 'Aktuelle Verbindung'), h('div', { id: 'connstate' }, connStateView())),
       card('Gespeicherte Nodes', 'nodes', S.conn.list.length ? h('ul', { class: 'plain' }, S.conn.list.map(row)) : h('p', { class: 'muted' }, 'Noch keine Node gespeichert.')),
       card('Node hinzufügen', 'plus', form),
       h('section', { class: 'card pad wide' }, h('h3', {}, icon('info', 'sm'), 'Gut zu wissen'),
         h('ul', { class: 'plain small', style: 'display:grid;gap:6px' },
           h('li', {}, 'Eine Node nimmt per TCP nur EINEN Client an. Verbinde die Meshtastic-App deshalb mit Mesh Control statt mit der Node (siehe „Handy-App gleichzeitig nutzen“) oder per Bluetooth/USB.'),
-          h('li', {}, 'Jede Node hat ihre eigene Datenablage. Beim Wechsel bleiben Nachrichten und Verlauf der anderen Node gespeichert.'),
+          h('li', {}, `Mehrere Nodes können gleichzeitig verbunden sein (höchstens ${st.maxActive || 8}). Jede hat ihre eigene Datenablage; oben links wählst du, welche die Oberfläche zeigt.`),
+          h('li', {}, 'Die Haupt-Node bedient die Handy-App und sendet geplante Nachrichten. Warnungen, Berichte und automatische Antworten gelten für alle verbundenen Nodes.'),
           h('li', {}, 'Das Panel sendet nur, wenn du etwas auslöst. Beim Verbinden fordert es einmal die Konfiguration und die Node-Liste an.'))),
       card('Oberfläche & Zugang', 'logout',
         h('label', { style: 'display:flex;gap:10px;align-items:center;margin-bottom:10px' }, h('span', { class: 'small muted' }, 'Sprache'), langSelect()),
@@ -3059,7 +3580,7 @@ function formDialog({ title, intro, fields, okText }) {
   });
 }
 async function editConnDialog(c) {
-  const v = await formDialog({ title: 'Verbindung bearbeiten', intro: c.active ? 'Diese Verbindung ist aktiv und wird nach dem Speichern neu aufgebaut.' : null,
+  const v = await formDialog({ title: 'Verbindung bearbeiten', intro: c.active ? 'Diese Verbindung ist aktiv. Ändert sich Adresse oder Port, wird sie neu aufgebaut.' : null,
     fields: [{ key: 'name', label: 'Name', value: c.name, maxlength: 60 }, { key: 'host', label: 'IP-Adresse oder Hostname', value: c.host, maxlength: 253 }, { key: 'port', label: 'Port', value: c.port, type: 'number', min: 1, max: 65535 }] });
   if (!v) return;
   try { await api('POST', `/api/connections/${c.id}`, v); toast('Gespeichert.'); await loadConn(); drawConnect(); } catch (e) { toastErr(e); }
@@ -3117,7 +3638,8 @@ function wizard(step) {
     const go = h('button', { class: 'btn primary', onclick: async () => {
       go.disabled = true;
       try {
-        await api('POST', '/api/connections', { name: name.value, host: host.value, port: port.value, activate: true });
+        const r = await api('POST', '/api/connections', { name: name.value, host: host.value, port: port.value, activate: true });
+        setConn(r.id);
         sessionStorage.setItem('mc.wiz', '3');
         wizard(3);
       } catch (x) { toastErr(x); go.disabled = false; }
@@ -3131,7 +3653,7 @@ function wizard(step) {
   } else {
     const box = h('div', {}, h('p', { class: 'muted' }, 'Verbinde …'));
     dlg.replaceChildren(h('div', { class: 'in' }, head(3, 'Verbinden'), box),
-      h('div', { class: 'foot' }, h('button', { class: 'btn', onclick: async () => { clearInterval(wizTimer); try { await api('POST', '/api/connections/disconnect', {}); } catch { /* egal */ } wizard(2); } }, 'Zurück')));
+      h('div', { class: 'foot' }, h('button', { class: 'btn', onclick: async () => { clearInterval(wizTimer); try { await api('POST', '/api/connections/disconnect', { id: CONN ? Number(CONN) : undefined }); } catch { /* egal */ } wizard(2); } }, 'Zurück')));
     clearInterval(wizTimer);
     wizTimer = setInterval(async () => {
       let c;
@@ -3178,7 +3700,7 @@ async function qrSvg(text, size = 220) {
 function exportCard() {
   const what = h('select', { 'aria-label': 'Daten' }, [['messages', 'Nachrichten'], ['telemetry', 'Messwerte'], ['positions', 'Positionen'], ['nodes', 'Node-Liste']].map(([v, t]) => h('option', { value: v }, t)));
   const days = h('select', { 'aria-label': 'Zeitraum' }, [['7', '7 Tage'], ['30', '30 Tage'], ['120', '120 Tage'], ['0', 'Alles']].map(([v, t]) => h('option', { value: v }, t)));
-  const dl = (format) => () => { const a = h('a', { href: `/api/panel/export?what=${what.value}&format=${format}&days=${days.value}`, download: '' }); document.body.append(a); a.click(); a.remove(); };
+  const dl = (format) => () => { const a = h('a', { href: withConn(`/api/panel/export?what=${what.value}&format=${format}&days=${days.value}`), download: '' }); document.body.append(a); a.click(); a.remove(); };
   return h('div', { class: 'card pad' }, h('h3', {}, icon('history', 'sm'), 'Daten exportieren'),
     h('p', { class: 'muted', style: 'margin-top:8px' }, 'Lädt die gespeicherten Daten dieser Node als Datei herunter, zum Beispiel für eine Tabellenkalkulation.'),
     h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;margin:10px 0' }, what, days),
@@ -3216,6 +3738,7 @@ function relayCard() {
   return h('section', { class: 'card pad' }, h('h3', {}, icon('wifi', 'sm'), 'Handy-App gleichzeitig nutzen'),
     r?.port ? [
       h('p', { class: 'muted', style: 'margin-top:8px' }, 'Verbinde die Meshtastic-App per WLAN nicht mit der Node, sondern mit Mesh Control. Beide arbeiten dann gleichzeitig.'),
+      (S.conn?.state?.connections || []).length > 1 ? h('p', { class: 'small', style: 'margin:0 0 6px' }, icon('star', 'xs'), ' ', 'Die App ist mit der Haupt-Node verbunden: ', h('b', { translate: 'no' }, (S.conn.state.connections.find((c) => c.primary) || {}).name || '–')) : null,
       h('dl', { class: 'kv' }, h('dt', {}, 'In der App eintragen'), h('dd', {}, h('b', { translate: 'no' }, `${host}${r.port === 4403 ? '' : ':' + r.port}`)),
         h('dt', {}, 'Verbundene Apps'), h('dd', {}, String(r.clients.length)),
         h('dt', {}, 'Ratenbegrenzung'), h('dd', {}, r.rateLimit === false ? 'aus' : `an · ${r.held || 0} zurückgehalten, ${r.limited || 0} abgelehnt`)),
@@ -3828,7 +4351,7 @@ function cfgFilePage() {
       drawCfgDiff();
     } catch (e) { S.cfgdiff = null; fill(res, h('div', { class: 'warnbox' }, e.message)); }
   });
-  const dl = () => { const a = h('a', { href: `/api/panel/config-export${keys.checked ? '?keys=1' : ''}`, download: '' }); document.body.append(a); a.click(); a.remove(); };
+  const dl = () => { const a = h('a', { href: withConn(`/api/panel/config-export${keys.checked ? '?keys=1' : ''}`), download: '' }); document.body.append(a); a.click(); a.remove(); };
   return [h('div', { class: 'fhead' }, h('h2', {}, 'Konfiguration sichern')),
     h('div', { class: 'cols2' },
       h('section', { class: 'card pad' }, h('h3', {}, icon('history', 'sm'), 'Als Datei sichern'),
@@ -4099,7 +4622,7 @@ let es = null, nodesTimer = null, stateTimer = null, convTimer = null, fullTimer
 const refreshFullSoon = (num, ms = 1200) => { if (S.tab !== 'node' || S.full?.num !== num) return; clearTimeout(fullTimer); fullTimer = setTimeout(() => loadNodeFull(num).catch(() => {}), ms); };
 function connectLive() {
   if (es) es.close();
-  es = new EventSource('/api/panel/events');
+  es = new EventSource(withConn('/api/panel/events'));
   es.onopen = () => { S.sse = true; renderHead(); };
   es.onerror = () => { S.sse = false; renderHead(); };
   // Die Verbindung wurde auf eine andere Node gewechselt oder getrennt: alles neu laden
@@ -4189,6 +4712,8 @@ async function refreshThread() {
   matchMedia('(max-width: 900px)').addEventListener('change', () => { if (S.tab === 'chat') { if (!isMobile()) S.view = 'thread'; render(); } });
   try {
     await loadConn();
+    // Gespeicherte Auswahl gibt es nicht mehr (getrennt/gelöscht): der Server hat die Haupt-Node genommen
+    setConn(S.conn.state.active?.id ?? null);
     S.sessionNum = S.conn.state.session?.num || null;
     // Einrichtung: keine Node gespeichert (erster Start) oder mitten in der Einrichtung (nach Sprachwechsel neu geladen)
     const wz = Number(sessionStorage.getItem('mc.wiz') || 0);
@@ -4203,6 +4728,8 @@ async function refreshThread() {
     $('#main').replaceChildren(h('div', { class: 'page' }, h('div', { class: 'empty' }, h('b', {}, 'Das Panel ist gerade nicht erreichbar'), h('p', { class: 'muted' }, e.message), h('button', { class: 'btn', onclick: () => location.reload() }, icon('refresh', 'sm'), 'Neu laden'))));
   }
   setInterval(() => { if (!document.hidden && S.sessionNum) loadState().then(() => { if (S.tab === 'status') drawStatus(); }).catch((e) => { if (e.noSession) location.reload(); }); }, 30000);
+  // Zustand der anderen verbundenen Nodes (Auswahl im Kopf) auffrischen
+  setInterval(() => { if (!document.hidden && S.tab !== 'connect' && (S.conn?.state?.connections || []).length > 1) loadConn().then(() => renderHead()).catch(() => {}); }, 20000);
 })();
 </script>
 </body>

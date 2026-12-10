@@ -34,12 +34,15 @@ services:
       RELAY_PORT: ${RELAY_PORT:-4403}   # port inside the container; keep 4403 unless you also change the mapping below
       RELAY_RATE_LIMIT: ${RELAY_RATE_LIMIT:-true}
       METRICS_TOKEN: ${METRICS_TOKEN:-}   # enables /metrics for Prometheus
+      MAX_CONNECTIONS: ${MAX_CONNECTIONS:-8}
+      SYSLOG_PORT: ${SYSLOG_PORT:-5514}   # UDP port for the radios' syslog (Network settings of the node); 0 turns it off
       PUBLIC_URL: ${PUBLIC_URL:-}
       UPDATE_CHECK: ${UPDATE_CHECK:-true}
       TZ: ${TZ:-UTC}
     ports:
       - "${PORT:-8080}:8080"
       - "4403:4403"   # relay for the Meshtastic phone app (RELAY_PORT=0 turns it off)
+      - "5514:5514/udp"   # syslog from the radios (SYSLOG_PORT=0 turns it off)
     volumes:
       - backups:/data/backups   # database backups (Settings -> Maintenance -> Database backup)
     depends_on:

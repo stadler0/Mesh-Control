@@ -18,7 +18,7 @@ function createStore({ pool, core, log, afterIngest = () => {} }) {
         lastHeard: r.last_heard ? r.last_heard.getTime() : 0, firstSeen: r.first_seen ? r.first_seen.getTime() : 0,
         hopsAway: r.hops_away, viaMqtt: !!r.via_mqtt, snr: r.last_snr, rssi: r.last_rssi, firmware: r.firmware,
         isFavorite: !!r.is_favorite, isIgnored: !!r.is_ignored, isMuted: !!r.is_muted, keyVerified: !!r.key_verified,
-        unmessagable: !!r.is_unmessagable, // nur zum Lesen; n.user bleibt leer, damit ein unbekannter Wert in der Datenbank nicht überschrieben wird
+        unmessagable: !!r.is_unmessagable, unmsgKnown: r.unmsg_known ?? undefined, // nur zum Lesen; n.user bleibt leer, damit ein unbekannter Wert in der Datenbank nicht überschrieben wird
       });
       if (r.lat != null) n.pos = { lat: r.lat, lon: r.lon, alt: r.alt, precision: r.pos_precision || 0, at: r.pos_time ? r.pos_time.getTime() : 0 };
     }
@@ -145,8 +145,8 @@ function createStore({ pool, core, log, afterIngest = () => {} }) {
     await c.query(
       `INSERT INTO nodes (num, node_id, long_name, short_name, hw_model, role, public_key, is_licensed, is_unmessagable, firmware,
          first_seen, last_heard, hops_away, via_mqtt, last_snr, last_rssi, lat, lon, alt, pos_precision, pos_time,
-         battery, voltage, ch_util, air_util, uptime, metrics_time, is_favorite, is_ignored, is_muted, key_verified, updated_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31, now())
+         battery, voltage, ch_util, air_util, uptime, metrics_time, is_favorite, is_ignored, is_muted, key_verified, unmsg_known, updated_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32, now())
        ON CONFLICT (num) DO UPDATE SET
          is_favorite = COALESCE(EXCLUDED.is_favorite, nodes.is_favorite),
          is_ignored = COALESCE(EXCLUDED.is_ignored, nodes.is_ignored),
@@ -159,6 +159,7 @@ function createStore({ pool, core, log, afterIngest = () => {} }) {
          public_key = COALESCE(EXCLUDED.public_key, nodes.public_key),
          is_licensed = COALESCE(EXCLUDED.is_licensed, nodes.is_licensed),
          is_unmessagable = COALESCE(EXCLUDED.is_unmessagable, nodes.is_unmessagable),
+         unmsg_known = COALESCE(EXCLUDED.unmsg_known, nodes.unmsg_known),
          firmware = COALESCE(EXCLUDED.firmware, nodes.firmware),
          first_seen = LEAST(nodes.first_seen, EXCLUDED.first_seen),
          last_heard = GREATEST(nodes.last_heard, EXCLUDED.last_heard),
@@ -185,7 +186,7 @@ function createStore({ pool, core, log, afterIngest = () => {} }) {
         ts(n.firstSeen || n.lastHeard), ts(n.lastHeard), n.hopsAway ?? null, n.viaMqtt ?? null, n.snr ?? null, n.rssi ?? null,
         n.pos?.lat ?? null, n.pos?.lon ?? null, n.pos?.alt ?? null, n.pos?.precision ?? null, ts(n.pos?.at || n.pos?.time * 1000),
         m.batteryLevel ?? null, m.voltage ?? null, m.channelUtilization ?? null, m.airUtilTx ?? null, m.uptimeSeconds ?? null,
-        ts(m.at || n.lastHeard), n.isFavorite ?? null, n.isIgnored ?? null, n.isMuted ?? null, n.keyVerified ?? null]);
+        ts(m.at || n.lastHeard), n.isFavorite ?? null, n.isIgnored ?? null, n.isMuted ?? null, n.keyVerified ?? null, u.unmsgKnown ?? null]);
   }
 
   // ---------------------------------------------------------------------------
