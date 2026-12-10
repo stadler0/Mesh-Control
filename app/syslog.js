@@ -65,6 +65,7 @@ function createSyslog({ adminPool, log, port, host = '0.0.0.0', isAllowed = () =
   let totalSec = 0, totalN = 0;
   let addrMap = new Map();  // ip -> { conn, name, num }
   let mapAt = 0;
+  let mapTtl = 5e3;
   const settings = { days: 7, maxRows: 200000 };
 
   async function get(key) { return (await adminPool.query('SELECT value FROM app_settings WHERE key = $1', [key])).rows[0]?.value; }
@@ -109,9 +110,9 @@ function createSyslog({ adminPool, log, port, host = '0.0.0.0', isAllowed = () =
     if (!flushTimer) flushTimer = setTimeout(() => { flushTimer = null; flush().catch((e) => log('Syslog speichern:', e.message)); }, BATCH_MS);
   }
 
-  // Absenderadresse -> gespeicherte Verbindung (Hostnamen auflösen, 5 Minuten zwischenspeichern)
+  // Absenderadresse -> gespeicherte Verbindung (Hostnamen auflösen, 1 Minute zwischenspeichern)
   async function refreshMap() {
-    if (Date.now() - mapAt < 60e3) return addrMap;
+    if (Date.now() - mapAt < mapTtl) return addrMap;
     mapAt = Date.now();
     const m = new Map();
     const list = await getConnections();
@@ -123,7 +124,10 @@ function createSyslog({ adminPool, log, port, host = '0.0.0.0', isAllowed = () =
     for (const c of list.filter((x) => net.isIP(x.host))) m.set(c.host.replace(/^::ffff:/, ''), entry(c));
     // Gerätename: Die Firmware meldet sich als "Meshtastic_<letzte 4 Stellen der MAC>". Damit lassen sich auch Nodes zuordnen,
     // die über ein Relay verbunden sind (dann ist die Absenderadresse eine andere als die der Verbindung).
-    for (const t of (getHostTags ? getHostTags() : [])) for (const tag of t.tags) m.set(`host:${tag.toLowerCase()}`, { conn: t.conn, name: t.name, num: t.num });
+    const tags = getHostTags ? getHostTags() : [];
+    for (const t of tags) for (const tag of t.tags) m.set(`host:${tag.toLowerCase()}`, { conn: t.conn, name: t.name, num: t.num });
+    // Kurz nach dem Start ist noch keine Node bereit: dann bald neu bilden, sonst bleiben die ersten Zeilen ohne Zuordnung
+    mapTtl = tags.some((t) => t.tags.length) ? 60e3 : 5e3;
     addrMap = m;
     return m;
   }
@@ -140,7 +144,14 @@ function createSyslog({ adminPool, log, port, host = '0.0.0.0', isAllowed = () =
       args.push(r.time, r.src, who(map, r.src, r.hostname)?.num ?? null, r.hostname, r.app, r.severity, r.facility, r.msg);
       vals.push(`(${cols.map((_, i) => `$${base + i + 1}`).join(',')})`);
     }
-    await adminPool.query(`INSERT INTO app_syslog (${cols.join(',')}) VALUES ${vals.join(',')}`, args);
+    try {
+      await adminPool.query(`INSERT INTO app_syslog (${cols.join(',')}) VALUES ${vals.join(',')}`, args);
+    } catch (e) {
+      // Datenbank kurz weg: Zeilen zurück in die Warteschlange (vorn, Reihenfolge bleibt), der nächste Takt versucht es erneut
+      if (queue.length + batch.length <= 5000) queue.unshift(...batch); else stats.dropped += batch.length;
+      if (!flushTimer) flushTimer = setTimeout(() => { flushTimer = null; flush().catch((x) => log('Syslog speichern:', x.message)); }, 5000);
+      throw e;
+    }
     stats.stored += batch.length;
     if (queue.length) setImmediate(() => flush().catch(() => {}));
   }

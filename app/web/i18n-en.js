@@ -750,4 +750,6 @@ I18N.load({
   'Standort (leer = Position der eigenen Node)': 'Location (empty = position of the own node)', 'Breite': 'Latitude', 'Länge': 'Longitude', 'z. B. {0}': 'e.g. {0}',
   'Ungültiger Standort.': 'Invalid location.', 'Die Position der eigenen Node ist unbekannt. Trag unter „Quellen“ einen Standort ein.': 'The position of the own node is unknown. Enter a location under “Sources”.',
   'UDP {0}': 'UDP {0}', 'Empfang aus': 'Reception off', 'Aufbewahrung: 1 bis 90 Tage.': 'Retention: 1 to 90 days.',
+  'Die ausgewählte Node ist nicht mehr verbunden. Bitte die Seite neu laden.': 'The selected node is no longer connected. Please reload the page.',
+  'Diese Verbindung wird gerade schon aufgebaut.': 'This connection is already being set up.',
 });

@@ -67,6 +67,9 @@ const syslog = createSyslog({ adminPool, log, port: SYSLOG_PORT, isAllowed: (ip)
     const me = s.core.nodes.get(s.num);
     const mac = me?.user?.macaddr ? Buffer.from(me.user.macaddr, 'base64') : null;
     const tags = mac && mac.length >= 6 ? [`Meshtastic_${mac.subarray(4, 6).toString('hex')}`] : [];
+    // Die MAC kommt erst mit der eigenen NodeInfo (über ein Relay teils erst nach 30 bis 60 s). Bis dahin hilft der
+    // voreingestellte Kurzname: Er besteht aus denselben 4 Hex-Stellen der MAC (aus der Datenbank, also gleich nach dem Start da).
+    if (!tags.length && /^[0-9a-f]{4}$/i.test(me?.shortName || '')) tags.push(`Meshtastic_${me.shortName.toLowerCase()}`);
     return { conn: s.connId, name: s.core.nodeName(s.num), num: s.num, tags };
   }) });
 const weather = createWeather({ adminPool, log, getSession: (id) => manager.session(id) });
@@ -361,6 +364,11 @@ async function route(req, res) {
   if (p === '/api/weather/settings' && req.method === 'POST') return send(res, 200, await weather.save(await readJson(req, 8192)));
   if (p.startsWith('/api/panel/')) {
     const conn = connOf(req, url);
+    // Ausdrücklich gewählte Node ist nicht (mehr) verbunden: Lesen zeigt die Haupt-Node, Schreiben darf nicht dort landen
+    // (z. B. ein Tab, in dem die Node noch ausgewählt ist, die in einem anderen Tab getrennt wurde)
+    if (conn != null && req.method !== 'GET' && !manager.has(conn)) {
+      return send(res, 409, { error: 'Die ausgewählte Node ist nicht mehr verbunden. Bitte die Seite neu laden.', noSession: true, connGone: true });
+    }
     const panel = manager.panel(conn);
     if (!panel) {
       const st = manager.state(conn);

@@ -94,14 +94,15 @@ function createReports({ adminPool, log, getSessions, notifier, getLang }) {
   async function sendNow() {
     const list = getSessions();
     if (!list.length) throw httpErr(503, 'Es ist keine Node verbunden.');
-    let msg = null;
+    const sent = [];
     for (const s of list) {
-      msg = await build(s, list.length > 1);
+      const msg = await build(s, list.length > 1);
       await notifier.report(msg);
+      sent.push(msg);
     }
     state.last = Date.now();
     await put('report.state', JSON.stringify(state));
-    return { ...view(), sent: msg };
+    return { ...view(), sent: sent[0], sentAll: sent };
   }
 
   async function tick() {

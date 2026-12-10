@@ -240,6 +240,8 @@ const om = http.createServer((req, res) => {
   check('Zweite Node trennen', r.status === 200 && r.json.connections.length === 1, r.text.slice(0, 200));
   r = await call('GET', '/api/panel/state', undefined, { 'X-Conn': String(id2) });
   check('… danach zeigt die Auswahl wieder die Haupt-Node', r.json?.me?.num === me1);
+  r = await call('POST', '/api/panel/read', { conv: 'ch:0' }, { 'X-Conn': String(id2) });
+  check('… Schreiben an die getrennte Node landet nicht bei der Haupt-Node (409)', r.status === 409 && r.json?.connGone === true, r.text.slice(0, 200));
   r = await call('GET', '/api/connections');
   check('… erste bleibt verbunden, zweite nicht mehr aktiv', r.json.list.find((c) => c.id === first.id)?.active === true && r.json.list.find((c) => c.id === id2)?.active === false);
   await call('POST', `/api/connections/${id2}/delete`, {});
