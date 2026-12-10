@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.6.1 (2026-12-10)
+
+### Fixes
+- Several nodes: when the main node changes by itself (the chosen main node reconnects, or with no choice an earlier
+  node becomes ready), phone apps on the relay are now disconnected, so they no longer suddenly get another node's data
+- Several nodes: the same node connected under two addresses (e.g. IP and hostname) is now also detected when both
+  connect at the same moment, e.g. right after a restart
+- Several nodes: an action from a browser tab whose node has been disconnected meanwhile is refused instead of being
+  sent to the main node
+- Connecting: two connect requests at the same time can no longer exceed `MAX_CONNECTIONS` or connect one address twice
+- Device log: lines are no longer lost when the database is briefly unavailable, and lines right after a restart are
+  matched to their node at once (also for nodes behind a relay)
+
 ## v0.6.0 (2026-12-10)
 
 ### Features
