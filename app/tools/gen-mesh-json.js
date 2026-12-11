@@ -17,8 +17,9 @@ if (!src || !fs.existsSync(path.join(src, 'meshtastic', 'mesh.proto'))) {
 }
 
 // Einstiegsdateien; alles, was sie importieren, kommt automatisch dazu
-const ENTRY = ['mesh', 'portnums', 'telemetry', 'admin', 'config', 'module_config', 'channel', 'mqtt', 'paxcount', 'storeforward', 'remote_hardware', 'atak']
-  .map((f) => `meshtastic/${f}.proto`);
+// (mesh_beacon gibt es erst ab Firmware 2.8; fehlende Dateien älterer Versionen werden übersprungen)
+const ENTRY = ['mesh', 'portnums', 'telemetry', 'admin', 'config', 'module_config', 'channel', 'mqtt', 'paxcount', 'storeforward', 'remote_hardware', 'atak', 'mesh_beacon']
+  .map((f) => `meshtastic/${f}.proto`).filter((f) => fs.existsSync(path.join(src, f)));
 
 const root = new protobuf.Root();
 root.resolvePath = (origin, target) => {

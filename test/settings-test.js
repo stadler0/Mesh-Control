@@ -26,7 +26,7 @@ for (const key of Object.keys(SECTION_TYPES)) {
 check('alle 205 Konfigurationsfelder abgedeckt (ohne verschachtelte Nachrichten als eigene Felder)', total >= 190, String(total));
 console.log(`  (Felder gesamt: ${total})`);
 const owner = S.descriptors('owner');
-check('Name: 4 Felder, keine Schlüssel', owner.map((f) => f.k).join() === 'longName,shortName,isLicensed,isUnmessagable', owner.map((f) => f.k).join());
+check('Name: 4 Felder, keine Schlüssel', owner.map((f) => f.k).join() === 'longName,shortName,isUnmessagable,isLicensed', owner.map((f) => f.k).join());
 const ch = S.descriptors('channel.1');
 check('Kanal: Name, Schlüssel, Uplink, Downlink, Genauigkeit, Stumm zuerst', ch.slice(0, 6).map((f) => f.k).join() === 'settings.name,settings.psk,settings.uplinkEnabled,settings.downlinkEnabled,settings.moduleSettings.positionPrecision,settings.moduleSettings.isMuted', ch.slice(0, 6).map((f) => f.k).join());
 check('Kanal: Schlüssel ist ein Geheimnis (nur schreibbar)', ch.find((f) => f.k === 'settings.psk').type === 'secretbytes' && ch.find((f) => f.k === 'settings.psk').secret);
@@ -130,6 +130,30 @@ check('Wert mit Markern der Node = gesendeter Wert ohne Marker (keine falsche Ab
 check('anderer Kanalindex bleibt eine echte Abweichung', S.normCur(bf, gespeichert) !== S.normNew(bf, [{ preset: 'LONG_FAST', region: 'EU_868', channelIndex: 1 }]));
 check('Anzeige ohne Marker', S.uiValue(bf, gespeichert) === JSON.stringify(gesendet), S.uiValue(bf, gespeichert));
 check('leere Liste = keine Sendeziele', S.normCur(bf, {}) === '[]' && S.normNew(bf, []) === '[]');
+
+console.log('\n[8] Übersichtliche Einstellungen (v0.7): Bezeichnungen, Abhängigkeiten, Wiki');
+const allKeys = ['owner', ...Object.keys(SECTION_TYPES), 'channel.0'];
+const english = [];
+const badDep = [];
+const noHelpAdv = [];
+for (const key of allKeys) {
+  const d = S.descriptors(key);
+  for (const f of d) {
+    // Ohne Eintrag entsteht die Bezeichnung aus dem englischen Feldnamen ("Gps Update Interval"): das soll nicht mehr vorkommen
+    const auto = f.raw.split('.').pop().replace(/^use_/, 'use ').replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
+    if (f.label === auto && !['Echo', 'Bitrate', 'Name', 'Gateway', 'Region'].includes(f.label)) english.push(`${key}.${f.k}`);
+    if (f.dep && !d.some((x) => x.k === f.dep.k)) badDep.push(`${key}.${f.k} -> ${f.dep.k}`);
+    if (f.help && f.help.replace(/^ACHTUNG:\s*/, '').replace(/z\. B\./g, 'zB').split(/(?<=[.!?])\s+(?=[A-ZÄÖÜ])/).length > 2) noHelpAdv.push(`${key}.${f.k}`);
+  }
+}
+check('Jedes Feld hat eine deutsche Bezeichnung (keine aus dem Feldnamen erzeugte)', !english.length, english.join(', '));
+check('Abhängigkeiten zeigen auf ein Feld im selben Abschnitt', !badDep.length, badDep.join(', '));
+check('Hilfen sind kurz (höchstens ein Satz, bei ACHTUNG zwei)', !noHelpAdv.length, noHelpAdv.join(', '));
+check('Veraltete Felder stehen unter „Weitere Einstellungen“', S.descriptors('module.mqtt').find((f) => f.k === 'jsonEnabled').advanced && S.descriptors('config.display').find((f) => f.k === 'compassNorthTop').advanced);
+check('Feste IP blass außer bei „Feste IP-Adresse“', JSON.stringify(S.descriptors('config.network').find((f) => f.k === 'ipv4Config.ip').dep) === '{"k":"addressMode","eq":"STATIC"}');
+check('Grenzen aus der Firmware: Spreizfaktor 5 bis 12, Paketgrenze bis 60', (() => { const sf = S.descriptors('config.lora').find((f) => f.k === 'spreadFactor'); const rl = S.descriptors('module.trafficManagement').find((f) => f.k === 'rateLimitMaxPackets'); return sf.min === 5 && sf.max === 12 && rl.max === 60; })());
+check('Wiki-Verweis je Abschnitt (Funk, Module)', JSON.stringify(S.sectionMeta('config.lora').wiki) === '["Node-settings","radio-lora-and-channels"]' && JSON.stringify(S.sectionMeta('module.storeForward').wiki) === '["Node-settings-modules","store-and-forward"]');
+check('Jedes Modul hat einen Abschnitt im Wiki', Object.keys(SECTION_TYPES).filter((k) => k.startsWith('module.')).every((k) => S.sectionMeta(k).wiki?.[1]), Object.keys(SECTION_TYPES).filter((k) => k.startsWith('module.') && !S.sectionMeta(k).wiki?.[1]).join());
 
 console.log(`\nErgebnis: ${pass} ok, ${fail} Fehler`);
 process.exit(fail ? 1 : 0);

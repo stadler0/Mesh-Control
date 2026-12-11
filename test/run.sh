@@ -41,5 +41,9 @@ if [ $RC -eq 0 ]; then
   PANEL_URL="http://127.0.0.1:$PORT" PANEL_PASSWORD=$PW MOCK2_PORT=$MPORT2 SYSLOG_PORT=$SPORT OPEN_METEO_PORT=$OMPORT METRICS_TOKEN=test-metrics-token node test/v06-test.js
   RC=$?
 fi
+if [ $RC -eq 0 ]; then
+  PANEL_URL="http://127.0.0.1:$PORT" MOCK_URL="http://127.0.0.1:$MHTTP" PANEL_PASSWORD=$PW node test/v07-test.js
+  RC=$?
+fi
 [ $RC -ne 0 ] && { echo "--- Server-Log (Ende) ---"; tail -40 "$LOG/server.log"; }
 exit $RC

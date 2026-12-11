@@ -1,5 +1,52 @@
 # Changelog
 
+## v0.7.0 (2026-12-11)
+
+### Features
+- **Settings are only settings now:** the settings menu holds the node's settings and the settings of Mesh Control itself
+  (notifications, nodes & map, phone app relay, data retention, interface & access). **Alerts** have their own menu
+  item; restart, data export, database backup, configuration backup and the change log moved to **Status ›
+  Maintenance**. Old addresses (`#/settings/_alerts` …) redirect. Modules that need extra hardware are grouped separately
+- **Tidier node settings:** every field has a proper label and, where it is not obvious, a one-sentence explanation
+  (based on the descriptions in the firmware 2.8 protobufs). Each section shows an overview of the fields most people
+  need; all other fields stay available under a collapsible **More settings**. Fields that only take effect together
+  with another one (e.g. static IP only with "Static IP") are shown pale with a note. Units and limits come from the
+  firmware where it provides them
+- **Wiki:** a [wiki](https://github.com/stadler0/Mesh-Control/wiki) explains the panel in detail; settings, maintenance
+  and automation link to it with "More in the wiki"
+- **Notes and name history:** your own note per node (never sent, searchable, filter "With note") and a list of every
+  name change since Mesh Control knows the node
+- **Hide and delete nodes:** hidden nodes leave the list and the node map but stay reachable with the "Hidden" filter.
+  Deleting makes Mesh Control forget a node until it is heard again, optionally with its stored readings and positions
+  and also from the NodeDB of your node. Data retention can delete nodes not heard for a set time (never your own node
+  or favourites)
+- **Aircraft:** nodes whose last position is above a set altitude (default 2000 m) are marked ✈, have their own filter
+  and can be shown, limited to 24 hours or hidden on the map
+- **@mentions:** suggestions while typing `@`, highlighted mentions (your own node more strongly). Per channel you can
+  choose to be notified about all messages, only mentions or nothing; mentions can always be reported via ntfy/push
+- **Map tools:** your own planning marks with a name and a note (never sent) and a distance tool across points, nodes
+  and marks
+- **Filtered message export:** by conversation, sender, text and date range, with the new columns transport and
+  signature
+- **Firmware 2.8:** signed packets (XEdDSA) are marked on messages and nodes, with a warning in the message info when a
+  node that usually signs sends unsigned; status messages are shown in the node list and views; mesh beacons with their
+  offered channel, region and preset appear under Status and in the node's view; the radio settings warn when a preset
+  is not allowed in the chosen region, no region is set, or a licensed-only region is chosen without the licence marker
+  (from the region/preset list the node reports)
+- **Transport per node:** radio, MQTT or UDP for the last packet of each node, filter in the node list and on the map,
+  tags on messages
+- Positions at or near 0,0 ("Null Island") are ignored; existing ones are removed once
+
+### Fixes
+- Settings: the section list no longer jumps to the top when a section is chosen or the node reports back
+- Phone tab bar: with nine areas, narrow screens show icons only (names as tooltip and for screen readers)
+
+### Configuration
+- No new `.env` settings. New tables (`node_notes`, `node_names`, `map_marks`) and columns are created automatically.
+- New endpoints under `/api/panel/`: `node-note`, `node-hide`, `node-delete`, `node-settings`, `beacons`, `marks`, `mark`,
+  `mark-delete`; `/api/panel/export` takes `since`, `until`, `conv`, `from` and `q` for messages; `/api/notify` takes
+  `mentions` and `chanMode`.
+
 ## v0.6.1 (2026-12-10)
 
 ### Fixes

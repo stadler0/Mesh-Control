@@ -31,7 +31,7 @@ const { createInsights } = require('./insights.js');
 // ---------------------------------------------------------------------------------------------------------------------
 
 function createPanel({ pool, core, log, scrub, mesh }) {
-  const { distance, bearing, nodeId } = mesh;
+  const { distance, bearing, nodeId, transportKind } = mesh;
   const SET = createSettings(core.root);
   const sse = new Set();
   const outbox = [];                  // {id, b64, gapMs, label, at}
@@ -90,6 +90,7 @@ function createPanel({ pool, core, log, scrub, mesh }) {
       const r = await pool.query("UPDATE panel_out SET status = 'failed', detail = 'Dienst wurde neu gestartet', status_time = now() WHERE status = 'pending' RETURNING id");
       if (r.rowCount) log(`Panel: ${r.rowCount} offene Aufträge als fehlgeschlagen markiert`);
       await loadReach();
+      await loadNodeSettings();
       ready = true;
       // Die Verbindung fordert die Konfiguration bei jedem Aufbau selbst an (connection.js), hier also nichts nachfordern
       log('Panel bereit');
@@ -327,7 +328,7 @@ function createPanel({ pool, core, log, scrub, mesh }) {
     if (Number.isNaN(ts.getTime())) throw httpErr(400, 'Ungültiger Zeitpunkt');
     const cmp = newer ? '>' : '<', ord = newer ? 'ASC' : 'DESC';
     let inc, out;
-    const IN_COLS = "id, from_num, to_num, channel, packet_id, rx_time AS time, payload->>'text' AS text, snr, rssi, hops, via_mqtt, is_local, reply_id, emoji";
+    const IN_COLS = "id, from_num, to_num, channel, packet_id, rx_time AS time, payload->>'text' AS text, snr, rssi, hops, via_mqtt, is_local, reply_id, emoji, transport, xeddsa_signed, replay";
     const OUT_COLS = 'id, time, text, packet_id, status, detail, reply_id, emoji, client';
     if (m[1] === 'ch') {
       inc = await pool.query(`SELECT ${IN_COLS}
@@ -350,6 +351,8 @@ function createPanel({ pool, core, log, scrub, mesh }) {
         key: `p${r.id}`, dir: r.is_local ? 'out' : 'in', source: r.is_local ? 'other' : 'radio', time: r.time, from: Number(r.from_num),
         fromName: nameOf(r.from_num), fromShort: shortOf(r.from_num), text: r.text || '', snr: r.snr, rssi: r.rssi, hops: r.hops, mqtt: r.via_mqtt,
         packetId: Number(r.packet_id), replyId: Number(r.reply_id) || null, emoji: !!r.emoji,
+        link: r.is_local ? null : transportKind({ viaMqtt: r.via_mqtt, rssi: r.rssi, replay: r.replay, packetObj: { transportMechanism: r.transport } }),
+        signed: !!r.xeddsa_signed,
       });
     }
     for (const r of out.rows) list.push({ key: `o${r.id}`, dir: 'out', source: r.client === AUTO_CLIENT ? 'bot' : 'panel', time: r.time, text: r.text, status: r.status, detail: r.detail, packetId: Number(r.packet_id), replyId: Number(r.reply_id) || null, emoji: !!r.emoji });
@@ -421,7 +424,7 @@ function createPanel({ pool, core, log, scrub, mesh }) {
         hopLimit: r.hop_limit, channel: r.channel, to: Number(r.to_num), toName: Number(r.to_num) === BROADCAST ? null : nameOf(Number(r.to_num)) };
     }
     const r = (await pool.query(`SELECT id, from_num, to_num, channel, packet_id, rx_time, rx_ms, ingested_at, snr, rssi, hops, hop_start, hop_limit, relay_byte, relay_num, relay_guess,
-                                        via_mqtt, is_local, pki, want_ack, transport FROM packets WHERE id = $1`, [Number(m[2])])).rows[0];
+                                        via_mqtt, is_local, pki, want_ack, transport, xeddsa_signed, replay FROM packets WHERE id = $1`, [Number(m[2])])).rows[0];
     if (!r) throw httpErr(404, 'Nachricht nicht gefunden');
     const relayByte = r.relay_byte == null ? null : Number(r.relay_byte);
     // Weiterleiter mit dem heutigen Wissen bestimmen (Nodes, deren Nummer auf dieses Byte endet; ein direkter Nachbar macht es eindeutig).
@@ -437,6 +440,8 @@ function createPanel({ pool, core, log, scrub, mesh }) {
       key, dir: r.is_local ? 'out' : 'in', packetId: Number(r.packet_id), from: Number(r.from_num), fromName: nameOf(Number(r.from_num)), to: Number(r.to_num),
       channel: r.channel, nodeTime: r.rx_time, receivedAt: r.rx_ms || null, storedAt: r.ingested_at, snr: r.snr, rssi: r.rssi, hops: r.hops, hopStart: r.hop_start, hopLimit: r.hop_limit,
       relayByte, relay, direct: Number(r.hops) === 0 && !r.via_mqtt, mqtt: r.via_mqtt, pki: r.pki, wantAck: r.want_ack, transport: r.transport,
+      link: r.is_local ? null : transportKind({ viaMqtt: r.via_mqtt, rssi: r.rssi, replay: r.replay, packetObj: { transportMechanism: r.transport } }),
+      signed: !!r.xeddsa_signed, senderSigns: (await signingNodes()).has(Number(r.from_num)),
     };
   }
 
@@ -621,21 +626,160 @@ function createPanel({ pool, core, log, scrub, mesh }) {
     return insights.report(range, { home: core.homePosition(), distance, reachOf: (num) => reachOf(num, heard.get(num), fails, num === myNum()) });
   }
 
+  // ---- Einstellungen zu Nodes und Karte (je Datenablage): Flieger ab Höhe, Flieger auf der Karte ----------------------------
+  // Flieger: Nodes, deren letzte Position über der Höhe liegt (Ballon, Flugzeug, Drohne). Ihre Positionen sind für Abdeckung und
+  // Reichweite nicht aussagekräftig; auf der Karte lassen sie sich ausblenden, alte Flieger-Positionen (über 24 Std.) fallen weg.
+  const NODE_SET_DEFAULT = { airAlt: 2000, airMap: 'show' };
+  let nodeSet = { ...NODE_SET_DEFAULT };
+  async function loadNodeSettings() {
+    const r = await pool.query("SELECT value FROM meta WHERE key = 'node_settings'");
+    try { nodeSet = { ...NODE_SET_DEFAULT, ...JSON.parse(r.rows[0]?.value || '{}') }; } catch { nodeSet = { ...NODE_SET_DEFAULT }; }
+  }
+  async function saveNodeSettings(d = {}) {
+    const airAlt = d.airAlt === undefined ? nodeSet.airAlt : Number(d.airAlt);
+    if (!Number.isInteger(airAlt) || (airAlt !== 0 && (airAlt < 300 || airAlt > 20000))) throw httpErr(400, 'Höhe für Flieger: 0 (aus) oder 300 bis 20000 m.');
+    const airMap = d.airMap === undefined ? nodeSet.airMap : String(d.airMap);
+    if (!['show', 'recent', 'hide'].includes(airMap)) throw httpErr(400, 'Ungültige Auswahl für Flieger auf der Karte.');
+    nodeSet = { airAlt, airMap };
+    await pool.query("INSERT INTO meta (key, value) VALUES ('node_settings', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", [JSON.stringify(nodeSet)]);
+    emit('node', {});
+    return nodeSet;
+  }
+  const isAirborne = (alt) => !!nodeSet.airAlt && alt != null && Number(alt) >= nodeSet.airAlt;
+
+  // Nodes, die in den letzten 7 Tagen signierte Pakete (XEdDSA, Firmware 2.8) geschickt haben
+  let signCache = { at: 0, set: new Set() };
+  async function signingNodes() {
+    if (Date.now() - signCache.at < 60000) return signCache.set;
+    const { rows } = await pool.query(`SELECT DISTINCT from_num FROM packets WHERE xeddsa_signed AND rx_time > now() - interval '7 days'`);
+    signCache = { at: Date.now(), set: new Set(rows.map((r) => Number(r.from_num))) };
+    return signCache.set;
+  }
+
+  // ---- Notiz, Ausblenden, Löschen --------------------------------------------------------------------------------------
+  async function setNote({ num, note }) {
+    num = Number(num) >>> 0;
+    if (!num) throw httpErr(400, 'Node fehlt');
+    const text = String(note ?? '').replace(/\r\n/g, '\n').trim();
+    if (text.length > 4000) throw httpErr(400, 'Die Notiz darf höchstens 4000 Zeichen lang sein.');
+    if (!text) await pool.query('DELETE FROM node_notes WHERE num = $1', [num]);
+    else await pool.query('INSERT INTO node_notes (num, note, updated) VALUES ($1,$2,now()) ON CONFLICT (num) DO UPDATE SET note = EXCLUDED.note, updated = now()', [num, text]);
+    emit('node', { num });
+    return { ok: true, note: text || null };
+  }
+  async function setHidden({ num, hidden }) {
+    num = Number(num) >>> 0;
+    if (!num || num === myNum()) throw httpErr(400, 'Diese Node lässt sich nicht ausblenden.');
+    const r = await pool.query('UPDATE nodes SET is_hidden = $2 WHERE num = $1', [num, hidden ? true : null]);
+    if (!r.rowCount) throw httpErr(404, 'Node nicht gefunden');
+    emit('node', { num });
+    return { ok: true, hidden: !!hidden };
+  }
+  // Löscht den Eintrag der Node in Mesh Control. Hört die Node sie wieder (oder liefert ihre NodeDB sie beim nächsten Verbinden),
+  // erscheint sie neu. Optional: gespeicherte Messwerte, Positionen, Nachbarn und Traceroutes mitlöschen (Nachrichten bleiben)
+  // und sie auch aus der NodeDB der verbundenen Node entfernen (Admin: remove_by_nodenum).
+  async function deleteNode({ num, data, nodedb }, client) {
+    num = Number(num) >>> 0;
+    if (!num || num === myNum() || num === BROADCAST) throw httpErr(400, 'Diese Node lässt sich nicht löschen.');
+    const row = (await pool.query('SELECT long_name, short_name FROM nodes WHERE num = $1', [num])).rows[0];
+    if (!row) throw httpErr(404, 'Node nicht gefunden');
+    if (nodedb) assertBridge();
+    const c = await pool.connect();
+    try {
+      await c.query('BEGIN');
+      await c.query('DELETE FROM nodes WHERE num = $1', [num]);
+      if (data) {
+        await c.query('DELETE FROM positions WHERE num = $1', [num]);
+        await c.query('DELETE FROM telemetry WHERE num = $1', [num]);
+        await c.query('DELETE FROM neighbors WHERE num = $1 OR neighbor = $1', [num]);
+        await c.query('DELETE FROM traceroutes WHERE target = $1', [num]);
+      }
+      await c.query('COMMIT');
+    } catch (e) { await c.query('ROLLBACK').catch(() => {}); throw e; } finally { c.release(); }
+    core.nodes.delete(num);
+    core.deleted?.add(num);
+    await audit('node-delete', nodeId(num), { name: row.long_name || row.short_name || null }, { data: !!data, nodedb: !!nodedb }, client, 'verified');
+    if (nodedb) {
+      const pkt = adminPacket({ removeByNodenum: num });
+      enqueue({ id: pkt.id, b64: Buffer.from(pkt.bytes).toString('base64'), gapMs: ADMIN_GAP_MS, label: 'Node aus der NodeDB entfernen' });
+    }
+    emit('node', { num });
+    return { ok: true };
+  }
+
+  // ---- Mesh-Beacons (Firmware 2.8): Einladungen anderer Netze mit Kanal und Funkeinstellungen ----------------------------
+  function beaconView(pl, time) {
+    const ch = pl?.offerChannel || null;
+    const keyBytes = ch?.psk ? Buffer.from(ch.psk, 'base64').length : 0;
+    return { time, message: pl?.message || '', region: pl?.offerRegion || null, preset: pl?.offerPreset || null, slot: pl?.offerFrequencySlot || null,
+      channel: ch ? { name: ch.name || '', keyBytes, defaultKey: keyBytes === 1 } : null };
+  }
+  async function beaconList() {
+    const { rows } = await pool.query(`SELECT DISTINCT ON (from_num) from_num, rx_time, payload, hops, via_mqtt FROM packets
+      WHERE port = 'MESH_BEACON_APP' AND payload IS NOT NULL AND rx_time > now() - interval '30 days' ORDER BY from_num, rx_time DESC`);
+    return { beacons: rows.map((r) => ({ num: Number(r.from_num), name: nameOf(Number(r.from_num)), hops: r.hops, viaMqtt: r.via_mqtt, ...beaconView(r.payload, r.rx_time) }))
+      .sort((a, b) => b.time - a.time) };
+  }
+
+  // ---- Eigene Kartenmarkierungen (nur in Mesh Control, werden nie gesendet) ----------------------------------------------
+  async function markList() {
+    const { rows } = await pool.query('SELECT id, lat, lon, name, note, updated FROM map_marks ORDER BY name');
+    return { marks: rows.map((r) => ({ ...r, id: Number(r.id) })) };
+  }
+  async function saveMark({ id, lat, lon, name, note }) {
+    lat = Number(lat); lon = Number(lon);
+    if (!(lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180)) throw httpErr(400, 'Ungültige Koordinaten.');
+    name = String(name ?? '').trim();
+    if (!name || name.length > 60) throw httpErr(400, 'Die Markierung braucht einen Namen (höchstens 60 Zeichen).');
+    note = String(note ?? '').trim().slice(0, 500) || null;
+    if (id) {
+      const r = await pool.query('UPDATE map_marks SET lat = $2, lon = $3, name = $4, note = $5, updated = now() WHERE id = $1', [Number(id), lat, lon, name, note]);
+      if (!r.rowCount) throw httpErr(404, 'Markierung nicht gefunden');
+    } else {
+      if ((await pool.query('SELECT count(*)::int AS n FROM map_marks')).rows[0].n >= 500) throw httpErr(400, 'Höchstens 500 Markierungen.');
+      await pool.query('INSERT INTO map_marks (lat, lon, name, note) VALUES ($1,$2,$3,$4)', [lat, lon, name, note]);
+    }
+    return markList();
+  }
+  async function deleteMark({ id }) {
+    await pool.query('DELETE FROM map_marks WHERE id = $1', [Number(id)]);
+    return markList();
+  }
+
+  // ---- Erlaubte Presets je Region (Firmware 2.8 meldet sie beim Verbinden: FromRadio.region_presets) ----------------------
+  async function regionPresets() {
+    const r = await pool.query("SELECT data FROM radio_config WHERE receiver = $1 AND section = 'extra.regionPresets'", [myNum()]);
+    const d = r.rows[0]?.data;
+    if (!d?.groups?.length || !d?.regionGroups?.length) return null;
+    const out = {};
+    for (const rg of d.regionGroups) {
+      const g = d.groups[rg.groupIndex || 0];
+      if (!g || !rg.region) continue;
+      out[rg.region] = { presets: g.presets || [], def: g.defaultPreset || null, licensed: !!g.licensedOnly };
+    }
+    return out;
+  }
+
   // ---- Nodes ------------------------------------------------------------------------------------------------------------
   async function nodes() {
     const { rows } = await pool.query(`SELECT num, node_id, long_name, short_name, hw_model, role, firmware, last_heard, hops_away, via_mqtt, last_snr, last_rssi,
-        lat, lon, alt, pos_precision, battery, voltage, ch_util, air_util, uptime, is_favorite, is_ignored, is_muted, key_verified, is_unmessagable, unmsg_known,
+        lat, lon, alt, pos_precision, pos_time, battery, voltage, ch_util, air_util, uptime, is_favorite, is_ignored, is_muted, key_verified, is_unmessagable, unmsg_known,
+        is_hidden, status_text, status_time, last_transport, (SELECT note FROM node_notes x WHERE x.num = nodes.num) AS note,
         (public_key IS NOT NULL) AS has_key, packet_count FROM nodes ORDER BY last_heard DESC NULLS LAST`);
     const home = core.homePosition();
     const me = myNum();
     const fails = await lastFails();
+    const signers = await signingNodes();
     return {
-      me, reachHours, reachChoices: REACH_HOURS,
+      me, reachHours, reachChoices: REACH_HOURS, nodeSettings: nodeSet,
       nodes: rows.map((r) => {
         const o = { ...r, num: Number(r.num), self: Number(r.num) === me };
         if (o.self) o.last_heard = selfLastHeard(r.last_heard);
         o.reach = reachOf(o.num, o.last_heard, fails, o.self);
         o.unmsg_role = o.self ? null : unmsgRole(r.is_unmessagable, r.unmsg_known, r.role);
+        o.is_hidden = !!r.is_hidden;
+        o.air = !o.self && isAirborne(r.alt);
+        o.signs = signers.has(o.num);
         if (home && r.lat != null && !o.self) {
           o.meters = Math.round(distance(home, { lat: r.lat, lon: r.lon }));
           o.bearing = Math.round(bearing(home, { lat: r.lat, lon: r.lon }));
@@ -669,13 +813,26 @@ function createPanel({ pool, core, log, scrub, mesh }) {
                     AND NOT replay AND NOT via_mqtt AND NOT is_local AND snr IS NOT NULL`, [num]),
       pool.query(`SELECT time, neighbor, snr FROM neighbors WHERE num = $1 AND time = (SELECT max(time) FROM neighbors WHERE num = $1) ORDER BY snr DESC NULLS LAST`, [num]),
     ]);
+    const [note, names, beacons, sigs] = await Promise.all([
+      pool.query('SELECT note, updated FROM node_notes WHERE num = $1', [num]),
+      pool.query('SELECT time, long_name, short_name FROM node_names WHERE num = $1 ORDER BY time DESC LIMIT 30', [num]),
+      pool.query(`SELECT rx_time, payload FROM packets WHERE from_num = $1 AND port = 'MESH_BEACON_APP' AND payload IS NOT NULL ORDER BY rx_time DESC LIMIT 3`, [num]),
+      pool.query(`SELECT count(*) FILTER (WHERE xeddsa_signed)::int AS signed, count(*)::int AS total FROM packets
+                  WHERE from_num = $1 AND rx_time > now() - interval '7 days' AND NOT replay AND NOT is_local AND port IN ('TEXT_MESSAGE_APP', 'POSITION_APP', 'NODEINFO_APP', 'TELEMETRY_APP')`, [num]),
+    ]);
     const self = num === myNum();
     const node = { ...n.rows[0], num, raw: undefined, public_key: undefined, has_key: !!n.rows[0].public_key, self };
     if (self) node.last_heard = selfLastHeard(node.last_heard);
     node.reach = reachOf(num, node.last_heard, await lastFails(), self);
     node.unmsg_role = self ? null : unmsgRole(node.is_unmessagable, node.unmsg_known, node.role);
+    node.is_hidden = !!node.is_hidden;
+    node.air = !self && isAirborne(node.alt);
     return {
       node, self,
+      note: note.rows[0] ? { text: note.rows[0].note, updated: note.rows[0].updated } : null,
+      names: names.rows.map((r) => ({ time: r.time, long: r.long_name, short: r.short_name })),
+      beacons: beacons.rows.map((r) => beaconView(r.payload, r.rx_time)),
+      signatures: sigs.rows[0],
       traces: traces.rows.map((t) => ({ time: t.time, towards: t.towards.map(nm), back: t.back.map(nm), snrTowards: t.snr_towards, snrBack: t.snr_back })),
       requests: reqs.rows, signal: sig.rows[0], vias: vias.rows.map((v) => ({ ...v, via: v.via != null ? nm(v.via) : null })),
       latest: Object.fromEntries(latest.rows.map((r) => [r.kind, { t: r.time.getTime(), data: r.data }])),
@@ -739,21 +896,24 @@ function createPanel({ pool, core, log, scrub, mesh }) {
     const days = MAP_RANGES[range];
     const { rows } = await pool.query(
       `SELECT DISTINCT ON (p.num) p.num, p.time, p.lat, p.lon, p.alt, p.precision, p.source,
-              n.long_name, n.short_name, n.role, n.hw_model, n.last_heard, n.hops_away, n.last_snr, n.battery, n.via_mqtt, n.is_unmessagable, n.unmsg_known
-       FROM positions p LEFT JOIN nodes n ON n.num = p.num
-       WHERE p.lat BETWEEN -90 AND 90 AND p.lon BETWEEN -180 AND 180 AND NOT (p.lat = 0 AND p.lon = 0)
+              n.long_name, n.short_name, n.role, n.hw_model, n.last_heard, n.hops_away, n.last_snr, n.battery, n.via_mqtt, n.is_unmessagable, n.unmsg_known,
+              n.last_transport, n.status_text, COALESCE(n.is_hidden, false) AS is_hidden
+       FROM positions p JOIN nodes n ON n.num = p.num
+       WHERE p.lat BETWEEN -90 AND 90 AND p.lon BETWEEN -180 AND 180 AND NOT (abs(p.lat) < 0.1 AND abs(p.lon) < 0.1)
          AND p.time < now() + interval '1 hour' ${days ? `AND p.time > now() - make_interval(days => ${days})` : ''}
        ORDER BY p.num, p.time DESC`);
     const home = core.homePosition();
     const me = myNum();
     const fails = await lastFails();
     return {
-      range, home: home ? { lat: home.lat, lon: home.lon } : null, reachHours,
-      nodes: rows.map((r) => {
+      range, home: home ? { lat: home.lat, lon: home.lon } : null, reachHours, nodeSettings: nodeSet,
+      hidden: rows.filter((r) => r.is_hidden).length,
+      nodes: rows.filter((r) => !r.is_hidden).map((r) => {
         const num = Number(r.num), self = num === me;
         const o = { num, name: nameOf(num), short: r.short_name || null, lat: r.lat, lon: r.lon, alt: r.alt, precision: r.precision, time: r.time.getTime(),
           source: r.source, role: r.role, hw_model: r.hw_model, last_heard: self ? selfLastHeard(r.last_heard) : r.last_heard, hops_away: r.hops_away,
-          snr: r.last_snr, battery: r.battery, via_mqtt: r.via_mqtt, is_unmessagable: !!r.is_unmessagable, unmsg_role: self ? null : unmsgRole(r.is_unmessagable, r.unmsg_known, r.role), self };
+          snr: r.last_snr, battery: r.battery, via_mqtt: r.via_mqtt, is_unmessagable: !!r.is_unmessagable, unmsg_role: self ? null : unmsgRole(r.is_unmessagable, r.unmsg_known, r.role), self,
+          transport: r.last_transport || null, status: r.status_text || null, air: !self && isAirborne(r.alt) };
         o.reach = reachOf(num, o.last_heard, fails, self);
         if (home && !self) { o.meters = Math.round(distance(home, r)); o.bearing = Math.round(bearing(home, r)); }
         return o;
@@ -901,10 +1061,10 @@ function createPanel({ pool, core, log, scrub, mesh }) {
         if (!s) continue;
         const cur = currentSection(key);
         sections.push({
-          key, group: s.group, title: s.title, hint: s.hint || null, tier: s.tier || 1,
+          key, group: s.group, title: s.title, hint: s.hint || null, tier: s.tier || 1, wiki: s.wiki || null,
           fields: s.fields.map((f) => ({
             k: f.k, label: f.label, type: f.type, unit: f.unit || null, min: f.min ?? null, max: f.max ?? null, maxBytes: f.maxBytes ?? null,
-            help: f.help || null, tier: f.tier, numeric: !!f.numeric, options: f.options || null, advanced: !!f.advanced, raw: f.raw, secret: !!f.secret,
+            help: f.help || null, tier: f.tier, numeric: !!f.numeric, options: f.options || null, advanced: !!f.advanced, raw: f.raw, secret: !!f.secret, dep: f.dep || null, deprecated: f.deprecated || null,
             value: SET.uiValue(f, cur),
           })),
         });
@@ -924,6 +1084,7 @@ function createPanel({ pool, core, log, scrub, mesh }) {
       sections, readonly,
       channels: { max: SET.MAX_CHANNELS, free: loaded ? freeSlots() : [], precisionOptions: SET.PRECISION_OPTIONS },
       fixedPosition: loaded ? !!core.config.position?.fixedPosition : null,
+      regionPresets: await regionPresets(),
     };
   }
 
@@ -1382,17 +1543,32 @@ function createPanel({ pool, core, log, scrub, mesh }) {
   // Nachrichten, Messwerte (eine Zeile je Wert), Positionen oder Node-Liste; Zeitraum in Tagen (0 = alles). Höchstens 500 000 Zeilen.
   const EXPORTS = {
     messages: {
-      cols: ['time', 'direction', 'from_id', 'from_name', 'to_id', 'channel', 'text', 'snr', 'rssi', 'hops', 'status'],
-      async rows(since) {
-        const inc = await pool.query(`SELECT rx_time AS time, from_num, to_num, channel, payload->>'text' AS text, snr, rssi, hops FROM packets
-          WHERE port = 'TEXT_MESSAGE_APP' AND NOT replay AND NOT is_local AND rx_time >= $1 ORDER BY rx_time LIMIT 500000`, [since]);
-        const out = await pool.query(`SELECT time, to_num, channel, text, status FROM panel_out WHERE kind = 'text' AND time >= $1 ORDER BY time LIMIT 500000`, [since]);
+      cols: ['time', 'direction', 'from_id', 'from_name', 'to_id', 'channel', 'text', 'snr', 'rssi', 'hops', 'transport', 'signed', 'status'],
+      // Filter (alle optional): conv = ch:<Kanal> oder dm:<Node>, from = Absender, q = Text enthält, until = Ende des Zeitraums
+      async rows(since, f = {}) {
         const me = myNum();
+        const inW = ['port = \'TEXT_MESSAGE_APP\'', 'NOT replay', 'NOT is_local', 'rx_time >= $1'], inA = [since];
+        const outW = ['kind = \'text\'', 'time >= $1'], outA = [since];
+        const add = (w, a, sql, v) => { a.push(v); w.push(sql.replace('?', `$${a.length}`)); };
+        if (f.until) { add(inW, inA, 'rx_time < ?', f.until); add(outW, outA, 'time < ?', f.until); }
+        if (f.conv?.kind === 'ch') {
+          add(inW, inA, 'to_num = ?', BROADCAST); add(inW, inA, 'channel = ?', f.conv.v);
+          add(outW, outA, 'to_num = ?', BROADCAST); add(outW, outA, 'channel = ?', f.conv.v);
+        } else if (f.conv?.kind === 'dm') {
+          add(inW, inA, 'from_num = ?', f.conv.v); add(inW, inA, 'to_num = ?', me || 0);
+          add(outW, outA, 'to_num = ?', f.conv.v);
+        }
+        if (f.from != null) { add(inW, inA, 'from_num = ?', f.from); if (f.from !== me) outW.push('false'); }
+        if (f.q) { add(inW, inA, "payload->>'text' ILIKE ?", `%${f.q}%`); add(outW, outA, 'text ILIKE ?', `%${f.q}%`); }
+        const inc = await pool.query(`SELECT rx_time AS time, from_num, to_num, channel, payload->>'text' AS text, snr, rssi, hops, via_mqtt, transport, xeddsa_signed
+          FROM packets WHERE ${inW.join(' AND ')} ORDER BY rx_time LIMIT 500000`, inA);
+        const out = await pool.query(`SELECT time, to_num, channel, text, status FROM panel_out WHERE ${outW.join(' AND ')} ORDER BY time LIMIT 500000`, outA);
+        const tk = (r) => (r.via_mqtt || r.transport === 'TRANSPORT_MQTT' ? 'mqtt' : /UDP/.test(r.transport || '') ? 'udp' : r.rssi != null || /LORA/.test(r.transport || '') ? 'rf' : null);
         const list = [
           ...inc.rows.map((r) => ({ time: r.time, direction: 'in', from_id: nodeId(Number(r.from_num)), from_name: nameOf(Number(r.from_num)), to_id: Number(r.to_num) === BROADCAST ? 'broadcast' : nodeId(Number(r.to_num)),
-            channel: r.channel, text: r.text, snr: r.snr, rssi: r.rssi, hops: r.hops, status: null })),
+            channel: r.channel, text: r.text, snr: r.snr, rssi: r.rssi, hops: r.hops, transport: tk(r), signed: !!r.xeddsa_signed, status: null })),
           ...out.rows.map((r) => ({ time: r.time, direction: 'out', from_id: me ? nodeId(me) : null, from_name: me ? nameOf(me) : null, to_id: Number(r.to_num) === BROADCAST ? 'broadcast' : nodeId(Number(r.to_num)),
-            channel: r.channel, text: r.text, snr: null, rssi: null, hops: null, status: r.status })),
+            channel: r.channel, text: r.text, snr: null, rssi: null, hops: null, transport: null, signed: null, status: r.status })),
         ];
         return list.sort((x, y) => new Date(x.time) - new Date(y.time));
       },
@@ -1435,8 +1611,20 @@ function createPanel({ pool, core, log, scrub, mesh }) {
     const days = clamp(Number(url.searchParams.get('days')) || 0, 0, 3650);
     const def = EXPORTS[what];
     if (!def) throw httpErr(400, 'Unbekannte Exportart');
-    const since = days ? new Date(Date.now() - days * 86400000) : new Date(0);
-    const rows = await def.rows(since);
+    let since = days ? new Date(Date.now() - days * 86400000) : new Date(0);
+    // Filter für Nachrichten: Zeitraum von/bis (Datum), Gespräch, Absender, Text
+    const g = (k) => url.searchParams.get(k);
+    const day = (s, end) => { if (!s) return null; if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) throw httpErr(400, 'Datum bitte als JJJJ-MM-TT.'); const d = new Date(`${s}T00:00:00`); return end ? new Date(d.getTime() + 86400000) : d; };
+    const f = {};
+    if (what === 'messages') {
+      if (g('since')) since = day(g('since'));
+      if (g('until')) f.until = day(g('until'), true);
+      const cm = /^(ch|dm):(\d+)$/.exec(g('conv') || '');
+      if (cm) f.conv = { kind: cm[1], v: Number(cm[2]) };
+      if (g('from')) f.from = Number(g('from')) >>> 0;
+      if (g('q')) f.q = String(g('q')).slice(0, 100).replace(/[%_\\]/g, (c) => '\\' + c);
+    }
+    const rows = await def.rows(since, f);
     const stamp = new Date().toISOString().slice(0, 10);
     const file = `mesh-control-${what}-${myNum() ? nodeId(myNum()).slice(1) : 'node'}-${stamp}.${format}`;
     const body = format === 'json'
@@ -1480,6 +1668,15 @@ function createPanel({ pool, core, log, scrub, mesh }) {
       if (p === '/api/panel/request' && req.method === 'POST') return json(res, 200, await sendRequest(await readJson(req), client));
       if (p === '/api/panel/traceroute' && req.method === 'POST') return json(res, 200, await sendTraceroute(await readJson(req), client));
       if (p === '/api/panel/node-flag' && req.method === 'POST') return json(res, 200, await setNodeFlag(await readJson(req), client));
+      if (p === '/api/panel/node-note' && req.method === 'POST') return json(res, 200, await setNote(await readJson(req, 16384)));
+      if (p === '/api/panel/node-hide' && req.method === 'POST') return json(res, 200, await setHidden(await readJson(req)));
+      if (p === '/api/panel/node-delete' && req.method === 'POST') return json(res, 200, await deleteNode(await readJson(req), client));
+      if (p === '/api/panel/node-settings' && req.method === 'GET') return json(res, 200, nodeSet);
+      if (p === '/api/panel/node-settings' && req.method === 'POST') return json(res, 200, await saveNodeSettings(await readJson(req)));
+      if (p === '/api/panel/beacons' && req.method === 'GET') return json(res, 200, await beaconList());
+      if (p === '/api/panel/marks' && req.method === 'GET') return json(res, 200, await markList());
+      if (p === '/api/panel/mark' && req.method === 'POST') return json(res, 200, await saveMark(await readJson(req, 8192)));
+      if (p === '/api/panel/mark-delete' && req.method === 'POST') return json(res, 200, await deleteMark(await readJson(req)));
       if (p === '/api/panel/config' && req.method === 'GET') return json(res, 200, await configView());
       if (p === '/api/panel/config' && req.method === 'POST') return json(res, 200, await writeConfig(await readJson(req), client));
       if (p === '/api/panel/channel-add' && req.method === 'POST') return json(res, 200, await channelAdd(await readJson(req), client));

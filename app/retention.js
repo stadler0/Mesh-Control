@@ -28,8 +28,13 @@ const KINDS = {
     { table: 'positions', time: 'time' },
     { table: 'traceroutes', time: 'time' },
   ],
+  // Nodes, die so lange nicht gehört wurden, aus der Node-Liste löschen (nie die eigene, nie Favoriten). Hört die Node sie
+  // wieder, erscheint sie neu. Ihre Nachrichten und Messwerte bleiben (die haben eigene Fristen).
+  nodes: [
+    { table: 'nodes', time: 'last_heard', where: (schema) => `NOT COALESCE(is_favorite, false) AND num::text <> COALESCE((SELECT value FROM ${schema}.meta WHERE key = 'my_num'), '')` },
+  ],
 };
-const DEFAULTS = { messages: 0, packets: 0, telemetry: 0, positions: 0 };
+const DEFAULTS = { messages: 0, packets: 0, telemetry: 0, positions: 0, nodes: 0 };
 
 function createRetention({ adminPool, log }) {
   const st = { running: false, lastRun: null, lastError: null };
@@ -98,7 +103,8 @@ function createRetention({ adminPool, log }) {
           const cut = new Date(Date.now() - days * 86400e3);
           for (const t of KINDS[kind]) {
             if (!(await tableExists(schema, t.table))) continue;
-            const cond = `${t.time} < $1${t.where ? ` AND ${t.where}` : ''}`;
+            const where = typeof t.where === 'function' ? t.where(schema) : t.where;
+            const cond = `${t.time} < $1${where ? ` AND ${where}` : ''}`;
             for (;;) {
               // Namen kommen nur aus der festen Liste oben bzw. aus geprüften Schemanamen (node_ + 8 Hex-Ziffern)
               const r = await adminPool.query(`DELETE FROM ${schema}.${t.table} WHERE ctid IN (SELECT ctid FROM ${schema}.${t.table} WHERE ${cond} LIMIT ${BATCH})`, [cut]);

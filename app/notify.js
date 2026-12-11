@@ -5,7 +5,22 @@
 
 const webpush = require('web-push');
 
-const DEFAULTS = { dm: true, channels: false, ntfy: { enabled: false, url: 'https://ntfy.sh', topic: '', token: '' } };
+// mentions: Erwähnungen (@Name) auf Kanälen immer melden. chanModes: je Kanal einer Node ("<Node-Nummer>:<Kanal>") all | mention | off;
+// ohne Eintrag gilt der allgemeine Schalter channels (an = all, aus = nur Erwähnungen, wenn mentions an ist).
+const DEFAULTS = { dm: true, channels: false, mentions: true, chanModes: {}, ntfy: { enabled: false, url: 'https://ntfy.sh', topic: '', token: '' } };
+const CHAN_MODES = ['all', 'mention', 'off'];
+
+// Erwähnt der Text die Node? @Kurzname, @Langer Name oder @!abcd1234, ohne Rücksicht auf Groß- und Kleinschreibung
+function mentions(text, names) {
+  const t = String(text || '');
+  if (!t.includes('@')) return false;
+  for (const n of names) {
+    if (!n) continue;
+    const esc = String(n).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (new RegExp(`(^|[^\\p{L}\\p{N}_])@${esc}(?![\\p{L}\\p{N}_])`, 'iu').test(t)) return true;
+  }
+  return false;
+}
 const MAX_PER_MINUTE = 20;
 
 function createNotifier({ adminPool, log, publicUrl }) {
@@ -33,7 +48,8 @@ function createNotifier({ adminPool, log, publicUrl }) {
   // Ansicht für die Oberfläche: Token nie im Klartext zurückgeben
   async function view() {
     const subs = (await adminPool.query('SELECT count(*)::int AS n FROM app_push_subs')).rows[0].n;
-    return { dm: settings.dm, channels: settings.channels, ntfy: { enabled: settings.ntfy.enabled, url: settings.ntfy.url, topic: settings.ntfy.topic, tokenSet: !!settings.ntfy.token },
+    return { dm: settings.dm, channels: settings.channels, mentions: settings.mentions, chanModes: settings.chanModes || {},
+      ntfy: { enabled: settings.ntfy.enabled, url: settings.ntfy.url, topic: settings.ntfy.topic, tokenSet: !!settings.ntfy.token },
       push: { publicKey: vapid.publicKey, subscriptions: subs } };
   }
 
@@ -43,9 +59,19 @@ function createNotifier({ adminPool, log, publicUrl }) {
     if (url && !/^https?:\/\/[^\s/]+/i.test(url)) throw Object.assign(new Error('Ungültige ntfy-Adresse.'), { status: 400 });
     const topic = String(n.topic ?? settings.ntfy.topic).trim();
     if (topic && !/^[A-Za-z0-9_-]{1,64}$/.test(topic)) throw Object.assign(new Error('Das ntfy-Thema darf nur Buchstaben, Ziffern, - und _ enthalten.'), { status: 400 });
+    const chanModes = { ...(settings.chanModes || {}) };
+    if (d.chanMode) {
+      const key = String(d.chanMode.key || '');
+      if (!/^\d+:[0-7]$/.test(key)) throw Object.assign(new Error('Ungültiger Kanal.'), { status: 400 });
+      if (d.chanMode.mode == null || d.chanMode.mode === 'default') delete chanModes[key];
+      else if (CHAN_MODES.includes(d.chanMode.mode)) chanModes[key] = d.chanMode.mode;
+      else throw Object.assign(new Error('Ungültige Auswahl.'), { status: 400 });
+    }
     settings = {
       dm: d.dm === undefined ? settings.dm : !!d.dm,
       channels: d.channels === undefined ? settings.channels : !!d.channels,
+      mentions: d.mentions === undefined ? settings.mentions : !!d.mentions,
+      chanModes,
       ntfy: {
         enabled: n.enabled === undefined ? settings.ntfy.enabled : !!n.enabled, url: url || DEFAULTS.ntfy.url, topic,
         token: n.token === undefined ? settings.ntfy.token : n.clearToken ? '' : (String(n.token).trim() || settings.ntfy.token),
@@ -117,20 +143,33 @@ function createNotifier({ adminPool, log, publicUrl }) {
   }
 
   // Neue Textnachrichten aus dem Funknetz (vom Ingest). Eigene Sendungen (local) lösen nichts aus.
+  // Wie werden Nachrichten auf diesem Kanal gemeldet? all | mention | off
+  function chanMode(me, ch) {
+    return settings.chanModes?.[`${me}:${ch || 0}`] || (settings.channels ? 'all' : settings.mentions ? 'mention' : 'off');
+  }
   function onTexts(texts, session) {
     const me = session.core.myNum;
+    const self = session.core.nodes.get(me) || {};
     for (const t of texts) {
       if (t.local || t.from === me) continue;
       const dm = t.to === me;
       const channel = t.to === 0xffffffff;
-      if ((dm && !settings.dm) || (channel && !settings.channels) || (!dm && !channel)) continue;
+      if (!dm && !channel) continue;
+      const mentioned = channel && mentions(t.text, [self.shortName, self.longName, me ? '!' + (me >>> 0).toString(16).padStart(8, '0') : null]);
+      if (dm && !settings.dm) continue;
+      if (channel) {
+        const mode = chanMode(me, t.channel);
+        // Ausdrücklich „nur bei Erwähnung“ für diesen Kanal: gilt unabhängig vom allgemeinen Schalter „Erwähnungen immer melden“
+        const explicit = settings.chanModes?.[`${me}:${t.channel || 0}`] === 'mention';
+        if (mode === 'off' || (mode === 'mention' && !(mentioned && (explicit || settings.mentions)))) continue;
+      }
       const key = `${t.from}:${t.id}`;
       if (sentIds.has(key)) continue;
       sentIds.set(key, Date.now());
       if (sentIds.size > 2000) for (const [k, v] of sentIds) { if (Date.now() - v > 3600000) sentIds.delete(k); }
       const from = session.core.nodeName(t.from);
-      const title = dm ? from : `${session.core.channelName(t.channel || 0)} · ${from}`;
-      deliver({ title, body: String(t.text).slice(0, 300), conv: dm ? `dm:${t.from}` : `ch:${t.channel || 0}` }).catch((e) => log('Benachrichtigung:', e.message));
+      const title = dm ? from : `${mentioned ? '@ ' : ''}${session.core.channelName(t.channel || 0)} · ${from}`;
+      deliver({ title, body: String(t.text).slice(0, 300), conv: dm ? `dm:${t.from}` : `ch:${t.channel || 0}`, tags: mentioned ? 'bell' : undefined }).catch((e) => log('Benachrichtigung:', e.message));
     }
   }
 
@@ -139,7 +178,7 @@ function createNotifier({ adminPool, log, publicUrl }) {
   // Regelmäßiger Bericht (reports.js)
   const report = (msg) => deliver({ ...msg, tags: 'bar_chart', tag: 'report' });
 
-  return { init, view, save, subscribe, unsubscribe, test, onTexts, alert, report };
+  return { init, view, save, subscribe, unsubscribe, test, onTexts, alert, report, chanMode };
 }
 
 // HTTP-Header dürfen nur Latin-1 enthalten; ntfy versteht RFC 2047 für UTF-8-Titel
@@ -148,4 +187,4 @@ function encodeHeader(s) {
   return /^[\x20-\x7e]*$/.test(str) ? str : `=?UTF-8?B?${Buffer.from(str).toString('base64')}?=`;
 }
 
-module.exports = { createNotifier };
+module.exports = { createNotifier, mentions };

@@ -184,7 +184,8 @@
   .msg.out .meta { justify-content: flex-end; opacity: .88; }
   .msg.fail { background: var(--danger-bg); color: var(--danger); border-color: var(--danger); }
   .msg.fail .meta { opacity: 1; }
-  .msg .tag { border: 1px solid currentColor; border-radius: 4px; padding: 0 5px; font-size: 11px; }
+  .msg .tag, table.nodes .tag { border: 1px solid currentColor; border-radius: 4px; padding: 0 5px; font-size: 11px; }
+  table.nodes .tag { margin-left: 6px; color: var(--s2); }
   /* v0.4: Antworten und Reaktionen */
   .msg { position: relative; }
   .msg .quote { display: block; width: 100%; text-align: left; font: inherit; color: inherit; background: color-mix(in srgb, currentColor 9%, transparent); border: 0; border-left: 3px solid var(--accent); border-radius: 6px; padding: 3px 8px; margin: 2px 0 4px; font-size: 12.5px; cursor: pointer; }
@@ -449,6 +450,7 @@
   .snavsel { display: none; }
   .form .fhead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-bottom: 6px; }
   .form .fhead h2 { font-size: 22px; margin-right: 4px; }
+  .fhead .grow { flex: 1; }
   .fcard { padding: 4px 18px; margin-top: 12px; }
   .field { display: grid; grid-template-columns: minmax(180px, 260px) minmax(0, 1fr); gap: 4px 22px; padding: 13px 0 13px 12px; border-bottom: 1px solid var(--line-2); border-left: 3px solid transparent; margin-left: -12px; }
   .field:last-child { border-bottom: 0; }
@@ -462,12 +464,28 @@
   .field .help.warn { color: var(--danger); }
   .field .ctl { display: flex; align-items: center; gap: 8px; max-width: 440px; flex-wrap: wrap; }
   .field .ctl.wide { max-width: 580px; }
+  .field .ctl > input:not([type=checkbox]), .field .ctl > select { flex: 1 1 160px; width: auto; min-width: 0; }
   .field .unit { color: var(--muted); white-space: nowrap; }
   .field .raw { font-family: var(--mono); font-size: 11.5px; font-weight: 400; color: var(--faint); margin-top: 2px; overflow-wrap: anywhere; }
   .tag2, .tag3 { border-radius: 5px; padding: 1px 6px; font-size: 11px; font-weight: 700; margin-left: 6px; white-space: nowrap; vertical-align: 1px; }
   .tag3 { background: var(--danger); color: var(--on-danger); } .tag2 { background: var(--warn-bg); color: var(--warn); }
   details.adv { margin: 14px 0 6px; }
-  details.adv > summary { cursor: pointer; padding: 10px 2px; font-weight: 600; color: var(--muted); }
+  details.adv > summary { cursor: pointer; padding: 10px 2px; font-weight: 600; color: var(--muted); display: flex; gap: 6px 12px; align-items: baseline; flex-wrap: wrap; }
+  details.adv > summary::before { content: '▸'; display: inline-block; transition: transform .15s; }
+  details.adv[open] > summary::before { transform: rotate(90deg); }
+  details.adv > summary::-webkit-details-marker { display: none; }
+  details.adv > summary { list-style: none; }
+  details.adv > summary .small { font-weight: 400; }
+  .field.sub { padding-left: 34px; }
+  .field.inactive > label, .field.inactive > .ctl, .field.inactive > .help:not(.depnote) { opacity: .5; }
+  .field:not(.inactive) > .depnote { display: none; }
+  .field > .depnote { font-style: italic; }
+  .wikilink { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 600; color: var(--accent-ink); text-decoration: none; white-space: nowrap; }
+  .wikilink:hover { text-decoration: underline; }
+  .slinks { display: flex; flex-direction: column; gap: 6px; padding: 2px 0 4px; }
+  .snav a.slink { border: 1px solid var(--line-2); background: var(--surface); padding: 7px 10px; }
+  .snav a.slink > span:first-child { display: flex; flex-direction: column; gap: 1px; }
+  .snav a.slink:hover { border-color: var(--accent); }
   details.adv[open] > summary { color: var(--text); }
   .secrow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; width: 100%; }
   .secrow input[type=password], .secrow input[type=text] { flex: 1 1 220px; }
@@ -578,6 +596,31 @@
   .wpic.big { width: 38px; height: 38px; font-size: 22px; flex: none; }
   .maplist .wpic { grid-row: 1 / 3; }
   .mapel.placing, .mapel.placing .leaflet-interactive { cursor: crosshair; }
+  /* v0.7: Werkzeuge der Karte, eigene Markierungen, Flieger */
+  .maptools { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; margin: -4px 0 10px; }
+  .maptools select { width: auto; }
+  .mapel .leaflet-tooltip.mlabel.air { border-style: dashed; }
+  .mapel .leaflet-tooltip.mlabel.mark { background: var(--s4); color: #fff; border-color: var(--s4); }
+  .markpin { width: 18px; height: 18px; border-radius: 50% 50% 50% 0; background: var(--s4); transform: rotate(-45deg); border: 2px solid var(--surface); box-shadow: 0 1px 3px rgba(0,0,0,.4); }
+  .legend i.markdot { background: var(--s4); border-radius: 50% 50% 50% 0; }
+  /* v0.7: Erwähnungen, Benachrichtigung je Kanal, Statusmeldung, Notiz */
+  .msg .text a.mention { color: var(--s2); font-weight: 700; text-decoration: none; }
+  .msg .text a.mention.me { background: var(--warn-bg); color: var(--warn); border-radius: 4px; padding: 0 3px; }
+  .msg.mentioned .text { box-shadow: inset 3px 0 0 var(--warn); padding-left: 8px; }
+  .mpop { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px; background: var(--raised); border: 1px solid var(--line); border-radius: 10px; padding: 4px; max-width: 420px; }
+  .mpop button { display: flex; gap: 8px; align-items: center; background: none; border: 0; color: var(--text); padding: 6px 8px; border-radius: 8px; text-align: left; cursor: pointer; }
+  .mpop button[aria-selected="true"], .mpop button:hover { background: var(--accent-soft); }
+  .cnotify { margin-left: auto; display: flex; align-items: center; gap: 6px; color: var(--muted); }
+  .cnotify select { max-width: 210px; }
+  .conv .cmode { color: var(--muted); font-weight: 600; }
+  .tag.ok { color: var(--accent-ink); border-color: var(--accent); }
+  .warn { color: var(--warn); }
+  .nm .nstatus { display: block; font-size: 12px; color: var(--muted); font-style: italic; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .notemark { color: var(--muted); font-weight: 400; }
+  .statusmsg, .notebox { background: var(--raised); border-radius: 10px; padding: 8px 12px; margin: 10px 0; }
+  .statusmsg div, .notebox div { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .xfil { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 10px; align-items: center; }
+  .xfil select, .xfil input[type=search] { max-width: 220px; }
   .mapover { position: absolute; inset: 0; display: grid; place-items: center; z-index: 500; pointer-events: none; }
   .mapover > div { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 18px; box-shadow: var(--shadow); pointer-events: auto; max-width: 340px; text-align: center; }
   .mapside { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
@@ -614,6 +657,8 @@
     .tabbar { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: var(--surface); border-top: 1px solid var(--line-2); flex: none; padding-bottom: env(safe-area-inset-bottom); }
     .tabbar a { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 2px 7px; text-decoration: none; color: var(--muted); font-size: 11px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; position: relative; }
     .tabbar a[aria-current="page"] { color: var(--accent-ink); }
+    /* Schmale Handys: 9 Bereiche passen nur als Symbole (Name als Tooltip und für Screenreader) */
+    @media (max-width: 520px) { .tabbar a .tl { display: none; } .tabbar a { padding: 12px 2px 11px; } .tabbar a .ic { width: 22px; height: 22px; } .tabbar a .badge { top: 3px; } }
     .tabbar a .badge { position: absolute; top: 4px; left: calc(50% + 6px); padding: 3px 6px; font-size: 10.5px; min-width: 18px; }
     .page { padding: 16px 14px 40px; }
     .chat { grid-template-columns: minmax(0, 1fr); }
@@ -748,6 +793,9 @@ const ICONS = {
   pause: ['M6 4h4v16H6zM14 4h4v16h-4z'],
   play: ['M6 3l14 9-14 9z'],
   layers: ['M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5'],
+  chevron: ['M9 18l6-6-6-6'],
+  bell: ['M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0'],
+  book: ['M4 19.5A2.5 2.5 0 0 1 6.5 17H20M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z'],
 };
 function icon(name, cls = '') {
   const s = sv('svg', { class: 'ic ' + cls, viewBox: '0 0 24 24', 'aria-hidden': 'true' });
@@ -878,7 +926,7 @@ const toastErr = (e) => toast(e.message, e.status === 429 ? 'warn' : true);
 
 // Bestätigungsdialog. rows: [[Bezeichnung, alt, neu]], warn: Warntext (Zeilenumbrüche erlaubt), needCheck: Haken nötig,
 // typeWord: dieses Wort muss getippt werden (gefährliche Änderungen)
-function confirmDialog({ title, intro, rows, warn, needCheck, checkText, typeWord, okText, danger }) {
+function confirmDialog({ title, intro, rows, warn, needCheck, checkText, typeWord, okText, danger, extra }) {
   return new Promise((resolve) => {
     const dlg = $('#dlg');
     const check = needCheck ? h('input', { type: 'checkbox', id: 'dlgchk' }) : null;
@@ -894,6 +942,7 @@ function confirmDialog({ title, intro, rows, warn, needCheck, checkText, typeWor
         h('h2', {}, title), intro ? h('p', { class: 'muted', style: 'margin-top:6px' }, intro) : null,
         rows?.length ? h('table', { class: 'cmp' }, rows.map(([k, a, b]) => h('tr', {}, h('td', {}, k), a != null ? h('td', { class: 'from' }, a) : null, h('td', {}, b == null ? '' : h('b', {}, b))))) : null,
         warn ? h('div', { class: 'warnbox', style: 'white-space:pre-line' }, warn) : null,
+        extra || null,
         check ? h('label', { style: 'display:flex;gap:8px;align-items:flex-start;margin:8px 0' }, check, h('span', {}, checkText || 'Ich habe das gelesen und will die Änderung senden.')) : null,
         word ? h('label', { style: 'display:block;margin:10px 0 4px' }, h('span', { class: 'small muted', style: 'display:block;margin-bottom:4px' }, `Zur Bestätigung das Wort ${typeWord} eintippen:`), word) : null),
       h('div', { class: 'foot' }, h('button', { class: 'btn', onclick: () => done(false) }, 'Abbrechen'), ok));
@@ -1014,7 +1063,7 @@ const themeSwitch = () => h('div', { class: 'seg', role: 'group', 'aria-label': 
 
 // =====================================================================================================================
 // Navigation über die Adresse (#/chat, #/chat/<gespräch>, #/nodes, #/node/<nummer>, #/status, #/settings/<abschnitt>)
-const TABS = [['chat', 'Nachrichten', 'chat'], ['nodes', 'Nodes', 'nodes'], ['map', 'Karte', 'pin'], ['stats', 'Auswertung', 'stats'], ['status', 'Status', 'status'], ['auto', 'Automatisierung', 'tool'], ['settings', 'Einstellungen', 'settings'], ['connect', 'Verbindung', 'link']];
+const TABS = [['chat', 'Nachrichten', 'chat'], ['nodes', 'Nodes', 'nodes'], ['map', 'Karte', 'pin'], ['stats', 'Auswertung', 'stats'], ['status', 'Status', 'status'], ['auto', 'Automatisierung', 'tool'], ['alerts', 'Warnungen', 'bell'], ['settings', 'Einstellungen', 'settings'], ['connect', 'Verbindung', 'link']];
 const MAIN_TABS = TABS.map(([k]) => k);
 const tabsNow = () => (S.sessionNum ? TABS : TABS.filter(([k]) => k === 'connect'));
 const nav = (path) => { if (location.hash !== '#' + path) location.hash = path; else route(); };
@@ -1032,6 +1081,9 @@ async function route() {
     history.replaceState(null, '', '#/' + (!S.sessionNum ? 'connect' : MAIN_TABS.includes(last) ? last : 'chat'));
     ({ tab, arg, query } = parseHash());
   }
+  // Frühere Adressen der Einstellungen (Warnungen, Wartung, Protokoll) zeigen auf den neuen Platz
+  if (tab === 'auto' && arg === 'alerts') { history.replaceState(null, '', '#/alerts'); ({ tab, arg, query } = parseHash()); }
+  if (tab === 'settings' && OLD_SETTINGS[arg]) { history.replaceState(null, '', '#' + OLD_SETTINGS[arg]); ({ tab, arg, query } = parseHash()); }
   S.tab = tab; S.arg = arg; S.query = query;
   if (tab !== 'node') store.set('panel.tab', tab);
   closeDrawer(true);
@@ -1050,8 +1102,8 @@ window.addEventListener('hashchange', route);
 function renderNav() {
   const un = S.convs?.unreadTotal || 0;
   const cur = S.tab === 'node' ? 'nodes' : S.tab;
-  const item = (k, t, ic, mobile) => h('a', { href: '#/' + k, 'aria-current': cur === k ? 'page' : null },
-    icon(ic), h('span', {}, t), k === 'chat' && un ? h('span', { class: 'badge', 'aria-label': `${un} ungelesen` }, un > 99 ? '99+' : un) : null, mobile ? null : null);
+  const item = (k, t, ic, mobile) => h('a', { href: '#/' + k, 'aria-current': cur === k ? 'page' : null, 'aria-label': mobile ? t : null, title: mobile ? t : null },
+    icon(ic), h('span', { class: 'tl' }, t), k === 'chat' && un ? h('span', { class: 'badge', 'aria-label': `${un} ungelesen` }, un > 99 ? '99+' : un) : null, mobile ? null : null);
   fill($('#snavi'), tabsNow().map(([k, t, ic]) => item(k, t, ic)));
   fill($('#tabbar'), tabsNow().map(([k, t, ic]) => item(k, t, ic, true)));
 }
@@ -1073,6 +1125,7 @@ async function render() {
     if (S.tab === 'status') return await renderStatus(page);
     if (S.tab === 'connect') return await renderConnect(page);
     if (S.tab === 'auto') { fill(page, ...kidsOf(autoPage())); return; }
+    if (S.tab === 'alerts') { fill(page, ...kidsOf(alertsPage())); return; }
     return await renderSettings(page);
   } catch (e) {
     fill(page, h('div', { class: 'empty' }, h('b', {}, 'Laden fehlgeschlagen'), e.message, h('div', { style: 'margin-top:12px' }, h('button', { class: 'btn', onclick: render }, icon('refresh', 'sm'), 'Nochmal versuchen'))));
@@ -1167,6 +1220,9 @@ async function loadConvs() {
 
 async function renderChat(main) {
   if (!S.convs) await loadConvs();
+  // Für @-Erwähnungen (Namen hervorheben, Vorschläge beim Schreiben) und die Benachrichtigung je Kanal
+  if (!S.nodes) loadNodes().then(() => { if (S.tab === 'chat') renderThread(); }).catch(() => {});
+  if (!S.notify) api('GET', '/api/notify').then((n) => { S.notify = n; if (S.tab === 'chat') { renderThread(); renderConvList(); } }).catch(() => {});
   if (!S.conv) S.conv = S.convs.conversations[0]?.key || 'ch:0';
   const chat = h('div', { class: 'chat', 'data-view': S.view });
   const sq = h('input', { type: 'search', placeholder: 'Nachrichten durchsuchen', 'aria-label': 'Nachrichten durchsuchen', value: S.mq, id: 'msearch' });
@@ -1186,7 +1242,9 @@ function renderConvList() {
     class: 'conv' + (c.unread ? ' unread' : ''), 'aria-current': String(c.key === S.conv && S.view === 'thread'), onclick: () => nav('/chat/' + encodeURIComponent(c.key)),
   },
   c.kind === 'channel' ? h('span', { class: 'avatar ch', 'aria-hidden': 'true' }, '#') : avatar(c.num, c.short),
-  h('span', { class: 't' }, c.title), h('span', { class: 'when' }, c.last ? whenShort(c.last) : ''),
+  h('span', { class: 't' }, c.title, c.kind === 'channel' && chanNotify(c.key) !== 'all' && chanNotify(c.key) !== 'unknown'
+    ? h('span', { class: 'cmode', title: chanNotify(c.key) === 'mention' ? 'Benachrichtigung nur bei Erwähnung' : 'Keine Benachrichtigung' }, chanNotify(c.key) === 'mention' ? ' @' : ' 🔕') : null),
+  h('span', { class: 'when' }, c.last ? whenShort(c.last) : ''),
   h('span', { class: 'pre' }, c.last ? [c.fromMe ? 'Du: ' : null, h('span', { translate: 'no' }, c.text)] : (c.kind === 'channel' ? 'Noch keine Nachrichten' : '')),
   c.unread ? h('span', { class: 'badge' }, c.unread) : null);
   if (S.mq.trim().length >= 2) return fill(el, searchResults());
@@ -1336,6 +1394,8 @@ async function msgInfoDialog(m) {
     row('Hops', d.hops == null ? null : `${d.hops}${d.hopStart ? ` (Start ${d.hopStart}, übrig ${d.hopLimit})` : ''}`),
     row('Signal', d.snr == null && d.rssi == null ? null : `SNR ${fmtN(d.snr)} dB · RSSI ${d.rssi ?? '–'} dBm`),
     row('Kanal', d.to === BROADCAST ? String(d.channel ?? 0) : 'Direktnachricht' + (d.pki ? ' (PKI-verschlüsselt)' : '')),
+    row('Übertragung', d.link ? LINK_TEXT[d.link] : null),
+    d.dir === 'in' ? row('Signatur', d.signed ? 'signiert und geprüft (XEdDSA)' : d.senderSigns ? h('span', { class: 'warn' }, 'nicht signiert, obwohl diese Node sonst signiert') : 'nicht signiert') : null,
     row('Paket-ID', h('span', { class: 'mono' }, `${d.packetId} (${hex(d.packetId)})`)),
   ] : [
     row('Gesendet', msTime(d.sentAt)),
@@ -1350,6 +1410,101 @@ async function msgInfoDialog(m) {
   h('div', { class: 'foot' }, h('button', { class: 'btn primary', onclick: () => dlg.close() }, 'Schließen')));
   dlg.onclose = null;
   dlg.showModal();
+}
+
+// ---- @-Erwähnungen ---------------------------------------------------------------------------------------------------
+// Namen bekannter Nodes (lang und kurz) als Ziele; die eigene Node zusätzlich mit ihrer ID (!abcd1234). Längere Namen zuerst,
+// damit "@Test Base" nicht schon bei "@Test" endet.
+const LINK_TEXT = { rf: 'Funk (LoRa)', mqtt: 'über MQTT (Internet)', udp: 'über UDP (lokales Netz)' };
+function mentionTargets() {
+  const out = [];
+  const me = S.state?.me?.num;
+  for (const n of S.nodes?.nodes || []) {
+    for (const name of [n.long_name, n.short_name]) if (name && name.length >= 2) out.push({ name, num: n.num, me: n.num === me });
+    if (n.num === me && n.node_id) out.push({ name: n.node_id, num: n.num, me: true });
+  }
+  return out.sort((a, b) => b.name.length - a.name.length);
+}
+const isWordCh = (c) => !!c && /[\p{L}\p{N}_]/u.test(c);
+function mentionParts(text) {
+  const s = String(text || '');
+  if (!s.includes('@')) return { parts: s, me: false };
+  const targets = mentionTargets();
+  const parts = [];
+  let me = false, last = 0;
+  for (let i = s.indexOf('@'); i >= 0; i = s.indexOf('@', i + 1)) {
+    if (i > 0 && isWordCh(s[i - 1])) continue;
+    const rest = s.slice(i + 1).toLowerCase();
+    const t = targets.find((x) => rest.startsWith(x.name.toLowerCase()) && !isWordCh(s[i + 1 + x.name.length]));
+    if (!t) continue;
+    if (i > last) parts.push(s.slice(last, i));
+    parts.push(h('a', { class: 'mention' + (t.me ? ' me' : ''), href: `#/node/${t.num}` }, s.slice(i, i + 1 + t.name.length)));
+    if (t.me) me = true;
+    last = i + 1 + t.name.length;
+    i = last - 1;
+  }
+  if (last < s.length) parts.push(s.slice(last));
+  return { parts: parts.length ? parts : s, me };
+}
+// Vorschläge beim Tippen von @: Pfeiltasten wählen, Enter oder Tab übernimmt, Esc schließt
+function mentionPopup(ta, after) {
+  const el = h('div', { class: 'mpop', role: 'listbox', 'aria-label': 'Node erwähnen' });
+  el.style.display = 'none';
+  let items = [], sel = 0, start = -1;
+  const close = () => { el.style.display = 'none'; items = []; start = -1; };
+  const pick = (n) => {
+    const name = n.short_name && !/\s/.test(n.short_name) ? n.short_name : (n.long_name || n.short_name || n.node_id);
+    const v = ta.value, end = ta.selectionStart;
+    ta.value = `${v.slice(0, start)}@${name} ${v.slice(end)}`;
+    const pos = start + name.length + 2;
+    ta.setSelectionRange(pos, pos);
+    ta.focus();
+    close();
+    ta.dispatchEvent(new Event('input'));
+    after();
+  };
+  const draw = () => fill(el, items.map((n, i) => h('button', { type: 'button', role: 'option', 'aria-selected': String(i === sel), onmousedown: (e) => { e.preventDefault(); pick(n); } },
+    avatar(n.num, n.short_name), h('b', { translate: 'no' }, nodeName(n)), h('span', { class: 'small muted', translate: 'no' }, ` ${n.short_name || ''}`))));
+  ta.addEventListener('input', () => {
+    const v = ta.value.slice(0, ta.selectionStart);
+    const m = /(^|[^\p{L}\p{N}_])@([^@\n]{0,20})$/u.exec(v);
+    if (!m || !S.nodes) return close();
+    const q = m[2].toLowerCase();
+    start = v.length - m[2].length - 1;
+    items = S.nodes.nodes.filter((n) => !n.self && (`${n.short_name || ''}`.toLowerCase().startsWith(q) || `${n.long_name || ''}`.toLowerCase().startsWith(q)))
+      .sort((a, b) => toMs(b.last_heard) - toMs(a.last_heard)).slice(0, 6);
+    if (!items.length) return close();
+    sel = 0; el.style.display = ''; draw();
+  });
+  ta.addEventListener('blur', () => setTimeout(close, 150));
+  return {
+    el,
+    key(e) {
+      if (!items.length || el.style.display === 'none') return false;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); sel = (sel + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length; draw(); return true; }
+      if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); pick(items[sel]); return true; }
+      if (e.key === 'Escape') { e.preventDefault(); close(); return true; }
+      return false;
+    },
+  };
+}
+// Benachrichtigung je Kanal: wie allgemein eingestellt, alle, nur bei Erwähnung, keine (gilt für ntfy und Push)
+function chanNotify(conv) {
+  const n = S.notify;
+  if (!n || !S.state?.me?.num) return 'unknown';
+  const mode = n.chanModes?.[`${S.state.me.num}:${conv.slice(3)}`];
+  return mode || (n.channels ? 'all' : n.mentions ? 'mention' : 'off');
+}
+function chanNotifySelect(conv) {
+  const n = S.notify;
+  if (!n || !S.state?.me?.num || !conv.startsWith('ch:')) return null;
+  const key = `${S.state.me.num}:${conv.slice(3)}`;
+  const cur = n.chanModes?.[key] || 'default';
+  const def = n.channels ? 'alle' : n.mentions ? 'nur bei Erwähnung' : 'keine';
+  return h('label', { class: 'cnotify', title: 'Benachrichtigung über ntfy und Push für diesen Kanal' }, icon('bell', 'sm'),
+    h('select', { 'aria-label': 'Benachrichtigung für diesen Kanal', onchange: async (e) => {
+      try { S.notify = await api('POST', '/api/notify', { chanMode: { key, mode: e.target.value } }); toast('Gespeichert.'); renderConvList(); } catch (er) { toastErr(er); }
+    } }, [['default', `Wie eingestellt (${def})`], ['all', 'Alle Nachrichten'], ['mention', 'Nur bei Erwähnung'], ['off', 'Keine']].map(([v, tx]) => h('option', { value: v, selected: cur === v }, tx))));
 }
 
 function bubble(m) {
@@ -1374,7 +1529,9 @@ function bubble(m) {
     if (m.snr != null) meta.push(snrCells(m.snr), h('span', {}, `SNR ${fmtN(m.snr)} dB`));
     if (m.rssi != null) meta.push(h('span', {}, `RSSI ${m.rssi}`));
     if (m.hops != null) meta.push(h('span', {}, hopsText(m.hops)));
-    if (m.mqtt) meta.push(h('span', { class: 'tag' }, 'MQTT'));
+    if (m.link === 'mqtt' || (!m.link && m.mqtt)) meta.push(h('span', { class: 'tag', title: LINK_TEXT.mqtt }, 'MQTT'));
+    if (m.link === 'udp') meta.push(h('span', { class: 'tag', title: LINK_TEXT.udp }, 'UDP'));
+    if (m.signed) meta.push(h('span', { class: 'tag ok', title: 'Signatur geprüft (XEdDSA, Firmware 2.8)' }, '✓ signiert'));
   }
   // Antworten und Reagieren geht nur auf Nachrichten mit bekannter Paket-ID; Infos gibt es immer
   const canAct = m.packetId && !failed && canSendNow() && !(S.conv.startsWith('dm:') && convInfo().unmessagable);
@@ -1387,9 +1544,10 @@ function bubble(m) {
     const el = q.key && document.querySelector(`[data-key="${CSS.escape(q.key)}"]`);
     if (el) { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.classList.add('hit'); setTimeout(() => el.classList.remove('hit'), 2500); }
   } }, q.text == null ? h('span', {}, 'Antwort auf eine ältere Nachricht') : [h('b', { translate: 'no' }, q.mine ? t('Ich') : q.fromName), h('span', { translate: 'no' }, snippet(q.text, 140))]) : null;
-  return h('div', { class: 'msg ' + (out ? 'out' : 'in') + (failed ? ' fail' : ''), 'data-key': m.key },
+  const mt = mentionParts(m.text);
+  return h('div', { class: 'msg ' + (out ? 'out' : 'in') + (failed ? ' fail' : '') + (!out && mt.me ? ' mentioned' : ''), 'data-key': m.key },
     !out && S.conv.startsWith('ch:') ? h('div', { class: 'who' }, m.fromName) : null,
-    quote, h('div', { class: 'text', translate: 'no' }, m.text), reactChips(m.reactions), h('div', { class: 'meta' }, meta));
+    quote, h('div', { class: 'text', translate: 'no' }, mt.parts), reactChips(m.reactions), h('div', { class: 'meta' }, meta));
 }
 
 function renderThread() {
@@ -1448,7 +1606,8 @@ function renderThread() {
     sendBusy = false; upd();
   };
   ta.addEventListener('input', upd);
-  ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); doSend(); } });
+  const pop = mentionPopup(ta, upd);
+  ta.addEventListener('keydown', (e) => { if (pop.key(e)) return; if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); doSend(); } });
   send.addEventListener('click', doSend);
   const blocked = S.state?.link?.bridgeSeenAgoSecs == null || S.state.link.bridgeSeenAgoSecs >= 60;
   if (blocked) { ta.disabled = true; ta.placeholder = 'Senden ist gerade nicht möglich (keine Verbindung zur Node)'; }
@@ -1460,13 +1619,13 @@ function renderThread() {
       h('a', { class: 'btn small ghost back', href: '#/chat', 'aria-label': 'Zurück zu den Gesprächen' }, icon('back', 'sm'), 'Gespräche'),
       info.kind === 'dm' ? avatar(info.num, info.short || n?.short_name) : null,
       h('div', { style: 'min-width:0' }, h('h2', {}, info.title), h('div', { class: 'sub' }, sub)),
-      info.kind === 'dm' ? h('a', { class: 'btn small', style: 'margin-left:auto', href: `#/node/${info.num}` }, icon('expand', 'sm'), h('span', { class: 'hide-sm' }, 'Node ansehen')) : null),
+      info.kind === 'dm' ? h('a', { class: 'btn small', style: 'margin-left:auto', href: `#/node/${info.num}` }, icon('expand', 'sm'), h('span', { class: 'hide-sm' }, 'Node ansehen')) : chanNotifySelect(info.key)),
     scroller,
     h('div', { class: 'composer' },
       roleHint ? h('div', { class: 'rolehint', title: unmsgRoleTip(roleHint) }, icon('info', 'sm'), h('span', {}, `Vermutlich liest hier niemand mit: Rolle „${ROLE_TEXT[roleHint] || roleHint}“, ältere Firmware ohne Kennzeichen. Senden ist trotzdem möglich.`)) : null,
       S.replyTo ? h('div', { class: 'replybar' }, h('b', {}, 'Antwort an'), h('span', { translate: 'no' }, `${S.replyTo.mine ? t('Ich') : S.replyTo.fromName}: ${snippet(S.replyTo.text, 100)}`),
         h('button', { class: 'btn icon ghost small', 'aria-label': 'Antwort abbrechen', onclick: () => { S.replyTo = null; renderThread(); } }, icon('close', 'sm'))) : null,
-      h('div', { class: 'row' }, ta, send), h('div', { class: 'info' }, hint, cnt)));
+      pop.el, h('div', { class: 'row' }, ta, send), h('div', { class: 'info' }, hint, cnt)));
   if (S.hasNewer) scroller.append(h('button', { class: 'btn small more', onclick: loadNewer }, 'Neuere Nachrichten laden'),
     h('button', { class: 'btn small more', onclick: () => openConv(S.conv) }, 'Zu den neuesten springen'));
   if (!S.hasNewer) scroller.scrollTop = scroller.scrollHeight;
@@ -1521,11 +1680,16 @@ function drawNodes(page) {
   page = page || $('.page');
   if (!page || S.tab !== 'nodes' || !S.nodes) return;
   const filters = [['all', 'Alle'], ['online', 'Online (2 Std.)'], ['direct', 'Direkt gehört'], ['fav', 'Favoriten'], ['pos', 'Mit Position'],
-    ['msg', 'Ansprechbar'], ['unreach', 'Nicht erreichbar']];
-  const f = {
+    ['msg', 'Ansprechbar'], ['unreach', 'Nicht erreichbar'], ['air', 'Flieger'], ['notes', 'Mit Notiz'], ['hidden', 'Ausgeblendet']];
+  const f0 = {
     all: () => true, online: isOnline, direct: (n) => n.hops_away === 0 && !n.via_mqtt && isOnline(n), fav: (n) => n.is_favorite, pos: (n) => n.lat != null,
-    msg: (n) => !n.self && !n.is_unmessagable, unreach: isUnreach,
+    msg: (n) => !n.self && !n.is_unmessagable, unreach: isUnreach, air: (n) => n.air, notes: (n) => !!n.note, hidden: (n) => n.is_hidden,
   }[S.nf] || (() => true);
+  // Ausgeblendete Nodes nur im Filter „Ausgeblendet“; Weg des letzten Pakets: Funk, MQTT, UDP
+  const f = (n) => f0(n) && (S.nf === 'hidden' || !n.is_hidden) && (!S.nlink || linkOf(n) === S.nlink);
+  const hiddenCount = S.nodes.nodes.filter((n) => n.is_hidden).length;
+  const linkSel = h('select', { 'aria-label': 'Übertragungsweg', onchange: (e) => { S.nlink = e.target.value; drawNodes(); } },
+    [['', 'Jeder Weg'], ['rf', 'Funk'], ['mqtt', 'MQTT'], ['udp', 'UDP']].map(([v, t]) => h('option', { value: v, selected: (S.nlink || '') === v }, t)));
   // Schwelle "nicht erreichbar" (gilt für diese Node, gespeichert auf dem Server); nur beim passenden Filter sichtbar
   const reachSel = S.nf === 'unreach' ? h('label', { class: 'small muted', style: 'display:flex;align-items:center;gap:6px' }, 'nicht gehört seit',
     h('select', { 'aria-label': 'Nicht erreichbar ab', onchange: async (e) => {
@@ -1539,25 +1703,28 @@ function drawNodes(page) {
     dist: (a, b) => (a.meters ?? 1e12) - (b.meters ?? 1e12),
     bat: (a, b) => (b.battery ?? -1) - (a.battery ?? -1),
   };
-  const rows = S.nodes.nodes.filter((n) => f(n) && (!q || `${nodeName(n)} ${n.short_name} ${n.node_id} ${n.hw_model}`.toLowerCase().includes(q))).sort(sorts[S.nsort]);
+  const rows = S.nodes.nodes.filter((n) => f(n) && (!q || `${nodeName(n)} ${n.short_name} ${n.node_id} ${n.hw_model} ${n.note || ''} ${n.status_text || ''}`.toLowerCase().includes(q))).sort(sorts[S.nsort]);
   const search = h('input', { type: 'search', placeholder: 'Name, Kürzel oder ID', value: S.nq, 'aria-label': 'Nodes suchen', id: 'nsearch' });
   search.addEventListener('input', () => { S.nq = search.value; drawNodes(); const s = $('#nsearch'); s.focus(); s.setSelectionRange(S.nq.length, S.nq.length); });
   const sel = h('select', { 'aria-label': 'Sortierung', onchange: (e) => { S.nsort = e.target.value; drawNodes(); } },
     [['heard', 'Zuletzt gehört'], ['name', 'Name'], ['snr', 'Signal'], ['dist', 'Entfernung'], ['bat', 'Akku']].map(([v, t]) => h('option', { value: v, selected: S.nsort === v }, t)));
   const th = (t, c) => h('th', { scope: 'col', class: c || '' }, t);
   page.replaceChildren(
-    h('div', { class: 'pagehead' }, h('h2', {}, 'Nodes'), h('span', { class: 'muted' }, `${rows.length} von ${S.nodes.nodes.length}`)),
+    h('div', { class: 'pagehead' }, h('h2', {}, 'Nodes'), h('span', { class: 'muted' }, `${rows.length} von ${S.nodes.nodes.length - (S.nf === 'hidden' ? 0 : hiddenCount)}`),
+      hiddenCount && S.nf !== 'hidden' ? h('button', { class: 'link small', onclick: () => { S.nf = 'hidden'; drawNodes(); } }, `${hiddenCount} ausgeblendet`) : null),
     h('div', { class: 'tools' }, h('label', { class: 'search' }, icon('search', 'sm'), search),
-      h('div', { class: 'chips' }, filters.map(([k, t]) => h('button', { class: 'chip', 'aria-pressed': String(S.nf === k), onclick: () => { S.nf = k; drawNodes(); } }, t))), reachSel, sel),
+      h('div', { class: 'chips' }, filters.filter(([k]) => k !== 'hidden' || hiddenCount || S.nf === 'hidden').map(([k, t]) => h('button', { class: 'chip', 'aria-pressed': String(S.nf === k), onclick: () => { S.nf = k; drawNodes(); } }, t))), reachSel, linkSel, sel),
     h('div', { class: 'card tablewrap' }, rows.length ? h('table', { class: 'nodes' },
       h('thead', {}, h('tr', {}, th('Node'), th('Zuletzt gehört'), th('Weg', 'hide-sm'), th('Signal'), th('Akku', 'hide-sm num'), th('Entfernung', 'hide-sm num'), th('Hardware', 'hide-sm'))),
       h('tbody', {}, rows.map((n) => h('tr', { class: 'row' + (n.self ? ' self' : ''), tabindex: '0', onclick: () => openDetail(n.num), onkeydown: (e) => { if (e.key === 'Enter') openDetail(n.num); } },
         h('td', {}, h('div', { class: 'nm' }, avatar(n.num, n.short_name),
           h('div', { style: 'min-width:0' }, h('b', {}, n.is_favorite ? h('span', { class: 'star', title: 'Favorit' }, '★ ') : null, nodeName(n), n.self ? h('span', { class: 'pill ok', style: 'margin-left:8px' }, 'diese Node') : null,
-            n.is_ignored ? h('span', { class: 'pill mute', style: 'margin-left:8px' }, 'ignoriert') : null, n.is_muted ? h('span', { class: 'pill mute', style: 'margin-left:8px' }, 'stumm') : null, unmsgPill(n, 'margin-left:8px'), reachPill(n, 'margin-left:8px')),
-          h('span', { class: 'idl' }, `${n.short_name || ''} ${n.node_id || ''}`)))),
+            n.is_ignored ? h('span', { class: 'pill mute', style: 'margin-left:8px' }, 'ignoriert') : null, n.is_muted ? h('span', { class: 'pill mute', style: 'margin-left:8px' }, 'stumm') : null, unmsgPill(n, 'margin-left:8px'), reachPill(n, 'margin-left:8px'),
+            n.air ? airPill(n, 'margin-left:8px') : null, n.is_hidden ? h('span', { class: 'pill mute', style: 'margin-left:8px' }, 'ausgeblendet') : null,
+            n.note ? h('span', { class: 'notemark', title: snippet(n.note, 200) }, ' ✎') : null),
+          h('span', { class: 'idl' }, `${n.short_name || ''} ${n.node_id || ''}`), n.status_text ? h('span', { class: 'nstatus', translate: 'no', title: 'Statusmeldung der Node' }, `„${snippet(n.status_text, 60)}“`) : null))),
         h('td', {}, h('span', { class: 'dot ' + (isOnline(n) ? 'on' : isUnreach(n) ? 'off' : ''), title: reachTip(n.reach) || null }), agoEl(n.last_heard)),
-        h('td', { class: 'hide-sm' }, n.self ? '–' : n.via_mqtt ? 'MQTT' : hopsText(n.hops_away)),
+        h('td', { class: 'hide-sm' }, n.self ? '–' : linkOf(n) === 'mqtt' ? 'MQTT' : [hopsText(n.hops_away), linkOf(n) === 'udp' ? h('span', { class: 'tag' }, 'UDP') : null]),
         h('td', {}, n.self || n.last_snr == null ? '–' : h('span', { class: 'sig' }, snrCells(n.last_snr), `${fmtN(n.last_snr)} dB`)),
         h('td', { class: 'hide-sm num' }, n.battery == null ? '–' : n.battery > 100 ? 'Netz' : `${n.battery} %`),
         h('td', { class: 'hide-sm num' }, n.meters == null ? '–' : `${dist(n.meters)} ${compass(n.bearing)}`),
@@ -1678,7 +1845,8 @@ async function openDetail(num, refresh) {
     const quick = kinds.filter((r) => ['user', 'position', 'device'].includes(r.kind) || node.self);
     fill(box,
       h('div', { class: 'dhead' }, avatar(num, n.short_name),
-        h('div', { class: 't' }, h('h2', {}, nodeName(n)), h('div', { class: 'muted small' }, `${n.short_name || ''} · ${n.node_id || nodeIdOf(num)}${n.has_key ? ' · Schlüssel bekannt' : ''}`), unmsgPill(n, 'margin-top:4px'), reachPill(n, 'margin-top:4px;margin-left:4px')),
+        h('div', { class: 't' }, h('h2', {}, nodeName(n)), h('div', { class: 'muted small' }, `${n.short_name || ''} · ${n.node_id || nodeIdOf(num)}${n.has_key ? ' · Schlüssel bekannt' : ''}`), unmsgPill(n, 'margin-top:4px'), reachPill(n, 'margin-top:4px;margin-left:4px'),
+          n.air ? airPill(n, 'margin-top:4px;margin-left:4px') : null, n.is_hidden ? h('span', { class: 'pill mute', style: 'margin-top:4px;margin-left:4px' }, 'ausgeblendet') : null),
         h('button', { class: 'btn icon ghost', 'aria-label': 'Schließen', onclick: () => closeDrawer() }, icon('close'))),
       h('div', { class: 'actions' },
         h('a', { class: 'btn primary small', href: `#/node/${num}` }, icon('expand', 'sm'), 'Vollansicht'),
@@ -1688,9 +1856,12 @@ async function openDetail(num, refresh) {
       quick.length ? h('div', { class: 'actions', style: 'margin-top:0' }, quick.map((r) => reqBtn(num, r))) : null,
       node.self ? h('p', { class: 'muted', style: 'margin-top:4px' }, 'Das ist die Node, an der dieses Panel hängt. Ihre Einstellungen findest du unter „Einstellungen“. Alle Messwerte mit Verlauf zeigt die Vollansicht.') : null,
       !node.self ? flagToggles(num, node) : null,
+      n.status_text ? h('div', { class: 'statusmsg' }, h('span', { class: 'small muted' }, `Statusmeldung · ${ago(n.status_time)}`), h('div', { translate: 'no' }, n.status_text)) : null,
+      d?.note || n.note ? h('div', { class: 'notebox' }, h('span', { class: 'small muted' }, 'Notiz'), h('div', { translate: 'no' }, d?.note?.text || n.note)) : null,
       h('dl', { class: 'kv' },
         h('dt', {}, 'Zuletzt gehört'), h('dd', {}, `${ago(n.last_heard)}${n.last_heard ? ` (${new Date(n.last_heard).toLocaleString(LOC())})` : ''}`),
-        h('dt', {}, 'Weg'), h('dd', {}, node.self ? 'diese Node' : n.via_mqtt ? 'über MQTT' : hopsText(n.hops_away)),
+        h('dt', {}, 'Weg'), h('dd', {}, node.self ? 'diese Node' : linkOf(n) === 'mqtt' ? 'über MQTT' : `${hopsText(n.hops_away)}${linkOf(n) === 'udp' ? ' · über UDP' : ''}`),
+        !node.self && n.signs ? [h('dt', {}, 'Signatur'), h('dd', {}, 'signiert ihre Pakete (XEdDSA)')] : null,
         h('dt', {}, 'Signal (letztes)'), h('dd', {}, n.last_snr == null ? '–' : `${fmtN(n.last_snr)} dB SNR${n.last_rssi != null ? ` · ${n.last_rssi} dBm` : ''}`),
         d?.signal?.n ? [h('dt', {}, 'Signal (3 Tage)'), h('dd', {}, `Ø ${fmtN(d.signal.snr)} dB SNR · Ø ${d.signal.rssi} dBm · ${d.signal.n} Pakete`)] : null,
         h('dt', {}, 'Hardware'), h('dd', {}, (n.hw_model || '–').replaceAll('_', ' ')),
@@ -1804,16 +1975,22 @@ function drawNodeFull() {
     h('div', { style: 'min-width:0' }, h('h1', {}, n.is_favorite ? h('span', { class: 'star' }, '★ ') : null, nodeName(n)),
       h('div', { class: 'tags' }, h('span', { class: 'pill mute' }, n.short_name || '–'), h('span', { class: 'pill mute' }, n.node_id || nodeIdOf(num)),
         self ? h('span', { class: 'pill ok' }, 'diese Node') : null, n.has_key ? h('span', { class: 'pill info' }, 'Schlüssel bekannt') : null,
-        n.is_ignored ? h('span', { class: 'pill mute' }, 'ignoriert') : null, n.is_muted ? h('span', { class: 'pill mute' }, 'stumm') : null, unmsgPill(n), reachPill(n))),
+        n.is_ignored ? h('span', { class: 'pill mute' }, 'ignoriert') : null, n.is_muted ? h('span', { class: 'pill mute' }, 'stumm') : null, unmsgPill(n), reachPill(n),
+        n.air ? airPill(n) : null, n.is_hidden ? h('span', { class: 'pill mute' }, 'ausgeblendet') : null,
+        linkOf(n) && linkOf(n) !== 'rf' ? h('span', { class: 'pill info' }, linkOf(n) === 'mqtt' ? 'über MQTT' : 'über UDP') : null,
+        n.signs ? h('span', { class: 'pill ok', title: 'Diese Node signiert ihre Pakete (XEdDSA, Firmware 2.8)' }, '✓ signiert') : null),
+      n.status_text ? h('div', { class: 'statusmsg', style: 'margin-top:8px' }, h('span', { class: 'small muted' }, `Statusmeldung · ${ago(n.status_time)}`), h('div', { translate: 'no' }, n.status_text)) : null),
     h('div', { class: 'hact' },
       !self && n.is_unmessagable ? h('button', { class: 'btn', disabled: true, title: UNMSG_TIP }, icon('chat', 'sm'), 'Keine Direktnachrichten') : !self ? h('a', { class: 'btn primary', href: '#/chat/' + encodeURIComponent(`dm:${num}`) }, icon('chat', 'sm'), 'Nachricht') : h('a', { class: 'btn', href: '#/settings/owner' }, icon('settings', 'sm'), 'Einstellungen'),
       kindMap.user ? reqBtn(num, kindMap.user, 'btn') : null,
       kindMap.position ? reqBtn(num, kindMap.position, 'btn') : null,
       !self ? h('button', { class: 'btn', onclick: () => traceroute(num) }, icon('route', 'sm'), 'Traceroute') : null,
+      !self ? h('button', { class: 'btn', onclick: () => hideNode(num, !n.is_hidden) }, n.is_hidden ? 'Wieder einblenden' : 'Ausblenden') : null,
+      !self ? h('button', { class: 'btn danger', onclick: () => deleteNodeDialog(num, n) }, 'Löschen') : null,
       h('button', { class: 'btn icon', 'aria-label': 'Neu laden', title: 'Neu laden', onclick: () => loadNodeFull(num).catch(toastErr) }, icon('refresh', 'sm'))));
   const tiles = h('div', { class: 'tiles' },
     tile('Zuletzt gehört', agoEl(n.last_heard), n.last_heard ? new Date(n.last_heard).toLocaleString(LOC(), { dateStyle: 'short', timeStyle: 'short' }) : null),
-    tile('Weg', self ? 'diese Node' : n.via_mqtt ? 'MQTT' : hopsText(n.hops_away)),
+    tile('Weg', self ? 'diese Node' : linkOf(n) === 'mqtt' ? 'MQTT' : hopsText(n.hops_away), !self && linkOf(n) ? LINK_TEXT[linkOf(n)] : null),
     !self ? tile('Signal', n.last_snr == null ? '–' : h('span', { class: 'sig' }, snrCells(n.last_snr), `${fmtN(n.last_snr)} dB`), n.last_rssi != null ? `RSSI ${n.last_rssi} dBm` : null) : null,
     tile('Akku', battText(n.battery, n.voltage)),
     tile('Hardware', (n.hw_model || '–').replaceAll('_', ' '), roleText(n.role)),
@@ -1852,9 +2029,69 @@ function drawNodeFull() {
           h('dt', {}, 'Genauigkeit'), h('dd', {}, n.pos_precision ? `${Math.round(n.pos_precision)} m` : '–'),
           n.meters != null ? [h('dt', {}, 'Entfernung'), h('dd', {}, `${dist(n.meters)} Richtung ${compass(n.bearing)}`)] : null),
         n.lat != null ? h('div', { class: 'actions' }, h('a', { class: 'btn small primary', href: `#/map?node=${num}` }, icon('pin', 'sm'), 'Auf Karte zeigen'), h('a', { class: 'btn small', href: `https://www.openstreetmap.org/?mlat=${Number(n.lat)}&mlon=${Number(n.lon)}#map=15/${Number(n.lat)}/${Number(n.lon)}`, target: '_blank', rel: 'noopener noreferrer' }, icon('pin', 'sm'), 'OpenStreetMap')) : null)),
+    h('div', { class: 'sectitle' }, h('h2', {}, 'Notiz und Namen')),
+    h('div', { class: 'cols2' }, noteCard(num, d.note), namesCard(d.names || []),
+      d.beacons?.length ? beaconCard(d.beacons) : null,
+      !self && d.signatures?.total ? h('div', { class: 'card pad' }, h('h3', {}, 'Signatur (7 Tage)'),
+        h('p', { class: 'muted', style: 'margin-top:8px' }, `${d.signatures.signed} von ${d.signatures.total} Paketen (Text, Position, Node-Info, Telemetrie) signiert und geprüft.`),
+        h('p', { class: 'small muted' }, 'Firmware 2.8 signiert Pakete mit XEdDSA. Wie streng deine Node unsignierte Pakete behandelt, stellst du unter ', h('a', { href: '#/settings/config.security' }, 'Einstellungen › Sicherheit'), ' ein.')) : null),
     h('div', { class: 'sectitle' }, h('h2', {}, 'GPS-Verlauf'), h('span', { class: 'muted small' }, 'jede gespeicherte Position, neueste zuerst')),
     h('div', { class: 'card pad', id: 'gpsbox' }, gpsTable(num)));
 }
+
+// ---- Notiz, Namensverlauf, Beacons, Ausblenden und Löschen einer Node --------------------------------------------------
+function noteCard(num, note) {
+  const ta = h('textarea', { rows: 4, maxlength: 4000, placeholder: 'Eigene Notiz, z. B. Standort, Besitzer, Antenne. Wird nie gesendet.', 'aria-label': 'Notiz' });
+  ta.value = note?.text || '';
+  const save = async () => {
+    try { await api('POST', '/api/panel/node-note', { num, note: ta.value }); toast('Notiz gespeichert.'); await loadNodes(); loadNodeFull(num).catch(() => {}); } catch (e) { toastErr(e); }
+  };
+  return h('div', { class: 'card pad' }, h('h3', {}, 'Notiz'), ta,
+    h('div', { class: 'actions' }, h('button', { class: 'btn small primary', onclick: save }, 'Speichern'),
+      note?.updated ? h('span', { class: 'small muted' }, `zuletzt geändert ${ago(note.updated)}`) : h('span', { class: 'small muted' }, 'Nur in Mesh Control, auch in der Suche der Node-Liste.')));
+}
+function namesCard(names) {
+  return h('div', { class: 'card pad' }, h('h3', {}, 'Frühere Namen'),
+    names.length > 1 ? h('ul', { class: 'plain', style: 'margin-top:6px' }, names.map((x, i) => h('li', {}, h('b', { translate: 'no' }, x.long || '–'), h('span', { class: 'muted', translate: 'no' }, ` (${x.short || '–'})`),
+      h('span', { class: 'small muted' }, ` · ${i === 0 ? 'seit' : 'ab'} ${dateTime(x.time)}`))))
+      : h('p', { class: 'muted', style: 'margin-top:8px' }, 'Seit Mesh Control die Node kennt, hat sie ihren Namen nicht geändert.'));
+}
+function beaconText(b) {
+  return [b.channel ? `Kanal „${b.channel.name || '(ohne Name)'}“${b.channel.defaultKey ? ' (Standardschlüssel)' : b.channel.keyBytes ? ' (eigener Schlüssel)' : ' (unverschlüsselt)'}` : null,
+    b.region, b.preset, b.slot ? `Slot ${b.slot}` : null].filter(Boolean).join(' · ');
+}
+function beaconCard(list) {
+  return h('div', { class: 'card pad' }, h('h3', {}, 'Mesh-Beacon'),
+    list.map((b) => h('div', { style: 'margin-top:8px' }, b.message ? h('div', { translate: 'no' }, `„${b.message}“`) : null,
+      h('div', { class: 'small muted' }, `${ago(b.time)}${beaconText(b) ? ' · ' : ''}`, h('span', {}, beaconText(b))))),
+    h('p', { class: 'small muted' }, 'Ein Beacon lädt in ein Netz ein. Den angebotenen Kanal übernimmt die Firmware nie von selbst.'));
+}
+async function hideNode(num, hidden) {
+  try {
+    await api('POST', '/api/panel/node-hide', { num, hidden });
+    toast(hidden ? 'Ausgeblendet. Die Node steht jetzt nur noch im Filter „Ausgeblendet“ und fehlt in der Kartenansicht „Nodes“.' : 'Wieder eingeblendet.');
+    await loadNodes();
+    if (S.tab === 'node') loadNodeFull(num).catch(() => {}); else { drawNodes(); if (S.nsel === num) openDetail(num, true); }
+  } catch (e) { toastErr(e); }
+}
+async function deleteNodeDialog(num, n) {
+  const data = h('input', { type: 'checkbox' }), nodedb = h('input', { type: 'checkbox' });
+  const ok = await confirmDialog({ title: `${nodeName(n)} löschen?`, danger: true, okText: 'Löschen',
+    intro: 'Mesh Control vergisst die Node. Sobald sie wieder gehört wird, erscheint sie neu. Nachrichten bleiben erhalten.',
+    extra: h('div', {}, h('label', { style: 'display:flex;gap:8px;align-items:flex-start;margin:8px 0' }, data, h('span', {}, 'Auch gespeicherte Positionen, Messwerte, Nachbar-Infos und Traceroutes dieser Node löschen')),
+      h('label', { style: 'display:flex;gap:8px;align-items:flex-start;margin:8px 0' }, nodedb, h('span', {}, 'Auch aus der Node-Liste (NodeDB) der verbundenen Node entfernen'))) });
+  if (!ok) return;
+  try {
+    await api('POST', '/api/panel/node-delete', { num, data: data.checked, nodedb: nodedb.checked });
+    toast('Node gelöscht.');
+    closeDrawer();
+    await loadNodes();
+    if (S.tab === 'node') nav('/nodes'); else drawNodes();
+  } catch (e) { toastErr(e); }
+}
+// Weg des letzten Pakets (rf, mqtt, udp)
+const linkOf = (n) => n.last_transport || n.transport || (n.via_mqtt ? 'mqtt' : null);
+const airPill = (n, style) => h('span', { class: 'pill info', style: style || null, title: `Letzte Position in ${n.alt} m Höhe` }, '✈ Flieger');
 
 function metricCard(num, k, has, d, n, kindMap, hist) {
   const req = k.req ? kindMap[k.req] : null;
@@ -2221,6 +2458,7 @@ async function renderMap(page) {
   const box = h('div', { class: 'mapbox' }, h('div', { class: 'mapel', id: 'mapel' }), h('div', { class: 'mapover', id: 'mapover' }, h('div', {}, 'Lade Karte …')));
   fill(page,
     h('div', { class: 'pagehead' }, h('h2', {}, 'Karte'), modeSeg, h('span', { class: 'pill mute', id: 'mapcount' }, '…'), h('span', { class: 'grow' }), rangeSeg),
+    m.mode === 'nodes' ? h('div', { class: 'maptools', id: 'maptools' }) : null,
     h('div', { class: 'mapwrap' }, box, h('div', { class: 'mapside' }, h('div', { id: 'mapinfo' }), h('div', { class: 'card maplist', id: 'maplist' }))));
   if (m.lmap) { m.lmap.remove(); m.lmap = null; }
   m.wp.placing = false;
@@ -2236,7 +2474,13 @@ async function renderMap(page) {
   m.layer = L.layerGroup().addTo(m.lmap);
   m.trackLayer = L.layerGroup().addTo(m.lmap);
   m.ovLayer = L.layerGroup().addTo(m.lmap);
+  m.markLayer = L.layerGroup().addTo(m.lmap);
+  m.measureLayer = L.layerGroup().addTo(m.lmap);
+  m.tool = null; m.measure = [];
   m.lmap.on('click', (e) => {
+    // Werkzeuge der Knotenansicht: Markierung setzen, Entfernung messen
+    if (m.mode === 'nodes' && m.tool === 'mark') { m.tool = null; $('#mapel')?.classList.remove('placing'); markDialog(null, e.latlng.lat, e.latlng.lng); drawToolbar(); return; }
+    if (m.mode === 'nodes' && m.tool === 'measure') { addMeasure([e.latlng.lat, e.latlng.lng]); return; }
     if (m.mode === 'nodes' && m.sel != null) { m.sel = null; drawMapSide(); drawMarkers(); }
     if (m.mode === 'cov' && m.cov.sel != null) { m.cov.sel = null; drawCov(false); drawCovSide(); }
     if (m.mode === 'net' && m.net.sel != null) { m.net.sel = null; drawNet(false); drawNetSide(); }
@@ -2250,6 +2494,7 @@ async function renderMap(page) {
   else if (m.mode === 'cov') await loadCovData(true);
   else if (m.mode === 'wp') await loadWpData(true);
   else await loadMapData(true);
+  if (m.mode === 'nodes') { loadMarks().catch(() => {}); drawToolbar(); }
   if (pt && m.lmap) {
     // Position aus dem Verlauf: eigener Marker, Karte darauf zentriert (die Node selbst steht an ihrer letzten Position)
     L.circleMarker(pt, { radius: 9, color: cssVar('--s2'), weight: 3, fillColor: cssVar('--surface'), fillOpacity: 0.9 })
@@ -2263,7 +2508,7 @@ async function loadMapData(fit, noMap) {
   if (m.mode !== 'nodes' && !noMap) return;
   try { m.data = await api('GET', `/api/panel/positions?range=${m.range}`); m.err = null; } catch (e) { m.data = null; m.err = e.message; }
   if (S.tab !== 'map') return;
-  const list = (m.data?.nodes || []).filter((n) => n.lat != null && n.lon != null);
+  const list = mapNodes();
   const cnt = $('#mapcount');
   if (cnt) cnt.textContent = m.err ? 'Fehler' : `${list.length} ${list.length === 1 ? 'Node' : 'Nodes'} mit Position`;
   const over = $('#mapover');
@@ -2290,7 +2535,7 @@ function drawMarkers() {
   if (m.mode === 'wp') return drawWps(false);
   if (!m.lmap || !m.layer) return;
   m.layer.clearLayers();
-  const list = (m.data?.nodes || []).filter((n) => n.lat != null && n.lon != null);
+  const list = mapNodes();
   // ältere zuerst, damit frische und die eigene Node oben liegen
   list.sort((a, b) => (a.self ? 1 : 0) - (b.self ? 1 : 0) || toMs(a.time) - toMs(b.time));
   for (const n of list) {
@@ -2303,9 +2548,13 @@ function drawMarkers() {
     const mk = L.circleMarker([n.lat, n.lon], { radius: selected ? st.radius + 3 : st.radius, color: stroke, weight: selected ? 4 : unreach || n.is_unmessagable ? 3 : st.weight,
       dashArray: n.is_unmessagable ? '3 3' : null, fillColor: st.fill, fillOpacity: st.op, opacity: 1 });
     // Beschriftung als DOM-Element (Namen aus dem Funknetz nie als HTML)
-    const lbl = h('span', {}, n.short || n.name || nodeIdOf(n.num));
-    mk.bindTooltip(lbl, { permanent: true, direction: 'right', offset: [st.radius + 2, 0], className: 'mlabel' + (n.self ? ' self' : '') });
-    mk.on('click', (e) => { L.DomEvent.stopPropagation(e); m.sel = n.num; drawMarkers(); drawMapSide(); if (isMobile()) $('#mapinfo')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
+    const lbl = h('span', {}, n.air ? '✈ ' : '', n.short || n.name || nodeIdOf(n.num));
+    mk.bindTooltip(lbl, { permanent: true, direction: 'right', offset: [st.radius + 2, 0], className: 'mlabel' + (n.self ? ' self' : '') + (n.air ? ' air' : '') });
+    mk.on('click', (e) => {
+      L.DomEvent.stopPropagation(e);
+      if (m.tool === 'measure') { addMeasure([n.lat, n.lon], n.short || n.name); return; }
+      m.sel = n.num; drawMarkers(); drawMapSide(); if (isMobile()) $('#mapinfo')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    });
     mk.addTo(m.layer);
   }
 }
@@ -2318,7 +2567,7 @@ function drawMapSide() {
   if (m.mode === 'wp') return drawWpSide();
   const info = $('#mapinfo'), listEl = $('#maplist');
   if (!info || !listEl) return;
-  const list = (m.data?.nodes || []).filter((n) => n.lat != null && n.lon != null).sort((a, b) => (b.self ? 1 : 0) - (a.self ? 1 : 0) || toMs(b.time) - toMs(a.time));
+  const list = mapNodes().sort((a, b) => (b.self ? 1 : 0) - (a.self ? 1 : 0) || toMs(b.time) - toMs(a.time));
   const n = list.find((x) => x.num === m.sel);
   const trackOn = m.track === n?.num;
   fill(info, n ? h('div', { class: 'card mapinfo' },
@@ -2334,7 +2583,9 @@ function drawMapSide() {
       n.battery != null ? [h('dt', {}, 'Akku'), h('dd', {}, battText(n.battery))] : null,
       n.alt != null ? [h('dt', {}, 'Höhe'), h('dd', {}, `${n.alt} m`)] : null,
       n.precision > 0 ? [h('dt', {}, 'Genauigkeit'), h('dd', {}, `etwa ${dist(Math.round(n.precision))}`)] : null,
-      n.hw_model || n.role ? [h('dt', {}, 'Gerät'), h('dd', {}, [(n.hw_model || '').replaceAll('_', ' '), roleText(n.role)].filter((x) => x && x !== '–').join(' · '))] : null),
+      n.hw_model || n.role ? [h('dt', {}, 'Gerät'), h('dd', {}, [(n.hw_model || '').replaceAll('_', ' '), roleText(n.role)].filter((x) => x && x !== '–').join(' · '))] : null,
+      n.transport && !n.self ? [h('dt', {}, 'Übertragung'), h('dd', {}, LINK_TEXT[n.transport])] : null,
+      n.status ? [h('dt', {}, 'Statusmeldung'), h('dd', { translate: 'no' }, n.status)] : null),
     h('div', { class: 'actions', style: 'margin-bottom:0' },
       h('a', { class: 'btn small primary', href: `#/node/${n.num}` }, icon('expand', 'sm'), 'Vollansicht'),
       !n.self && !n.is_unmessagable ? h('a', { class: 'btn small', href: '#/chat/' + encodeURIComponent(`dm:${n.num}`) }, icon('chat', 'sm'), 'Nachricht') : null,
@@ -2343,8 +2594,10 @@ function drawMapSide() {
       h('span', {}, h('i', { style: `background:${cssVar('--accent')}` }), 'unter 24 Std.'), h('span', {}, h('i', { style: `background:${cssVar('--faint')};opacity:.6` }), 'älter'),
       h('span', {}, h('i', { style: `background:${cssVar('--accent')};outline:2px solid var(--text)` }), 'diese Node'),
       h('span', {}, h('i', { style: `background:${cssVar('--faint')};outline:2px solid var(--danger)` }), 'nicht erreichbar'),
-      h('span', {}, h('i', { style: `background:${cssVar('--faint')};outline:2px dashed var(--text)` }), 'nicht ansprechbar')),
-    h('p', { class: 'small muted', style: 'margin:8px 0 0' }, 'Antippen eines Punkts zeigt Details. Kreise um einen Punkt zeigen eine ungenaue Position.')));
+      h('span', {}, h('i', { style: `background:${cssVar('--faint')};outline:2px dashed var(--text)` }), 'nicht ansprechbar'),
+      h('span', {}, '✈ Flieger'), h('span', {}, h('i', { class: 'markdot' }), 'eigene Markierung')),
+    h('p', { class: 'small muted', style: 'margin:8px 0 0' }, 'Antippen eines Punkts zeigt Details. Kreise um einen Punkt zeigen eine ungenaue Position.'),
+    m.data?.hidden ? h('p', { class: 'small muted', style: 'margin:4px 0 0' }, `${m.data.hidden} ausgeblendete Nodes fehlen auf der Karte.`) : null));
   fill(listEl, list.length ? list.map((x) => h('button', { 'aria-current': String(x.num === m.sel), onclick: () => {
     m.sel = x.num; drawMarkers(); drawMapSide();
     if (m.lmap) m.lmap.setView([x.lat, x.lon], Math.max(m.lmap.getZoom(), 14));
@@ -2370,6 +2623,100 @@ async function showTrack(num, fit) {
   } catch (e) { toastErr(e); }
 }
 function hideTrack() { const m = S.map; m.track = null; m.trackLayer?.clearLayers(); drawMapSide(); }
+
+// Nodes der Knotenansicht nach Weg (Funk, MQTT, UDP) und Fliegern gefiltert. Flieger: wie unter Einstellungen › Nodes & Karte
+// eingestellt (zeigen, nur die letzten 24 Std., ausblenden)
+function mapNodes() {
+  const m = S.map;
+  const air = m.data?.nodeSettings?.airMap || 'show';
+  return (m.data?.nodes || []).filter((n) => n.lat != null && n.lon != null
+    && (!m.link || (n.self ? 'rf' : linkOf(n)) === m.link)
+    && (!n.air || n.self || air === 'show' || (air === 'recent' && Date.now() - toMs(n.time) < 24 * 3600e3)));
+}
+
+// ---- Karte: Werkzeuge (Weg-Filter, eigene Markierungen, Entfernung messen) ------------------------------------------------
+function drawToolbar() {
+  const m = S.map, el = $('#maptools');
+  if (!el) return;
+  const linkSel = h('select', { 'aria-label': 'Übertragungsweg', onchange: (e) => { m.link = e.target.value || null; loadMapData(false, false); } },
+    [['', 'Jeder Weg'], ['rf', 'Funk'], ['mqtt', 'MQTT'], ['udp', 'UDP']].map(([v, t]) => h('option', { value: v, selected: (m.link || '') === v }, t)));
+  const tool = (k, ic, label, hint) => h('button', { class: 'btn small' + (m.tool === k ? ' primary' : ''), 'aria-pressed': String(m.tool === k), title: hint, onclick: () => {
+    m.tool = m.tool === k ? null : k;
+    $('#mapel')?.classList.toggle('placing', !!m.tool);
+    if (k === 'measure' && m.tool !== 'measure') clearMeasure();
+    drawToolbar();
+  } }, icon(ic, 'sm'), label);
+  const total = measureTotal();
+  fill(el, linkSel,
+    tool('mark', 'pin', 'Markierung setzen', 'Eigene Markierung für die Planung, wird nie gesendet'),
+    tool('measure', 'route', 'Entfernung messen', 'Punkte oder Nodes nacheinander antippen'),
+    h('label', { class: 'small muted', style: 'display:flex;gap:6px;align-items:center' }, h('input', { type: 'checkbox', checked: m.marksOn !== false, onchange: (e) => { m.marksOn = e.target.checked; drawMarks(); } }), 'Markierungen zeigen'),
+    m.tool === 'mark' ? h('span', { class: 'small muted' }, 'Tippe auf die Karte, wo die Markierung hin soll.') : null,
+    m.tool === 'measure' ? h('span', { class: 'small' }, m.measure.length < 2 ? 'Tippe den ersten und weitere Punkte an (auch Nodes).' : h('b', {}, `Gesamt ${dist(Math.round(total))}`)) : null,
+    m.tool === 'measure' && m.measure.length ? h('button', { class: 'btn small ghost', onclick: () => { clearMeasure(); drawToolbar(); } }, 'Zurücksetzen') : null);
+}
+async function loadMarks() {
+  const m = S.map;
+  m.marks = (await api('GET', '/api/panel/marks')).marks;
+  drawMarks();
+}
+function drawMarks() {
+  const m = S.map;
+  if (!m.lmap || !m.markLayer) return;
+  m.markLayer.clearLayers();
+  if (m.marksOn === false || m.mode !== 'nodes') return;
+  for (const k of m.marks || []) {
+    const mk = L.marker([k.lat, k.lon], { icon: L.divIcon({ className: 'markpin', html: '', iconSize: [18, 18], iconAnchor: [9, 18] }) });
+    mk.bindTooltip(h('span', {}, k.name), { permanent: true, direction: 'top', offset: [0, -18], className: 'mlabel mark' });
+    mk.on('click', (e) => { L.DomEvent.stopPropagation(e); if (m.tool === 'measure') addMeasure([k.lat, k.lon], k.name); else markDialog(k); });
+    mk.addTo(m.markLayer);
+  }
+}
+function markDialog(k, lat, lon) {
+  const dlg = $('#dlg');
+  const name = h('input', { type: 'text', maxlength: 60, value: k?.name || '', placeholder: 'z. B. Möglicher Repeater Kirchturm', 'aria-label': 'Name' });
+  const note = h('textarea', { rows: 3, maxlength: 500, placeholder: 'Notiz (optional)', 'aria-label': 'Notiz' });
+  note.value = k?.note || '';
+  const pos = { lat: k?.lat ?? lat, lon: k?.lon ?? lon };
+  const home = S.map.data?.home;
+  const save = async () => {
+    try { S.map.marks = (await api('POST', '/api/panel/mark', { id: k?.id, lat: pos.lat, lon: pos.lon, name: name.value, note: note.value })).marks; dlg.close(); drawMarks(); } catch (e) { toastErr(e); }
+  };
+  fill(dlg, h('div', { class: 'in' }, h('h2', {}, k ? 'Markierung' : 'Neue Markierung'),
+    h('p', { class: 'muted small', style: 'margin-top:4px' }, `${fmtN(pos.lat, 5)}, ${fmtN(pos.lon, 5)}${home ? ` · ${dist(Math.round(geoDist(home, pos)))} von deiner Node` : ''}. Nur in Mesh Control, wird nie gesendet.`),
+    h('label', { style: 'display:block;margin:10px 0 6px' }, h('span', { class: 'small muted', style: 'display:block;margin-bottom:4px' }, 'Name'), name),
+    h('label', { style: 'display:block;margin:6px 0' }, h('span', { class: 'small muted', style: 'display:block;margin-bottom:4px' }, 'Notiz'), note)),
+  h('div', { class: 'foot' },
+    k ? h('button', { class: 'btn danger', onclick: async () => { try { S.map.marks = (await api('POST', '/api/panel/mark-delete', { id: k.id })).marks; dlg.close(); drawMarks(); } catch (e) { toastErr(e); } } }, 'Löschen') : null,
+    h('span', { class: 'grow' }), h('button', { class: 'btn', onclick: () => dlg.close() }, 'Abbrechen'), h('button', { class: 'btn primary', onclick: save }, 'Speichern')));
+  dlg.onclose = null;
+  dlg.showModal();
+  name.focus();
+}
+// Entfernung über die Erdkugel (wie der Server)
+function geoDist(a, b) {
+  const R = 6371008.8, rad = Math.PI / 180;
+  const dLat = (b.lat - a.lat) * rad, dLon = (b.lon - a.lon) * rad;
+  const x = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(x)));
+}
+const measureTotal = () => S.map.measure.reduce((s, p, i, a) => (i ? s + geoDist({ lat: a[i - 1][0], lon: a[i - 1][1] }, { lat: p[0], lon: p[1] }) : 0), 0);
+function addMeasure(pt, label) {
+  const m = S.map;
+  m.measure.push(pt);
+  m.measureLayer.clearLayers();
+  L.polyline(m.measure, { color: cssVar('--s3') || cssVar('--accent'), weight: 3, dashArray: '6 6' }).addTo(m.measureLayer);
+  m.measure.forEach((p, i) => {
+    const c = L.circleMarker(p, { radius: 5, color: cssVar('--text'), weight: 2, fillColor: cssVar('--surface'), fillOpacity: 1, interactive: false }).addTo(m.measureLayer);
+    if (i) {
+      const seg = geoDist({ lat: m.measure[i - 1][0], lon: m.measure[i - 1][1] }, { lat: p[0], lon: p[1] });
+      c.bindTooltip(h('span', {}, i === 1 ? dist(Math.round(seg)) : `+${dist(Math.round(seg))}`), { permanent: true, direction: 'right', offset: [8, 0], className: 'mlabel' });
+    }
+  });
+  if (label && m.measure.length === 1) toast(`Start: ${label}`);
+  drawToolbar();
+}
+function clearMeasure() { const m = S.map; m.measure = []; m.measureLayer?.clearLayers(); }
 
 // ---- Karte: Wegpunkte ----------------------------------------------------------------------------------------------
 // Wegpunkte aus dem Netz und eigene. Neu: "Neuer Wegpunkt" und dann auf die Karte tippen. Ändern/Löschen nur, wenn der Wegpunkt
@@ -3034,7 +3381,7 @@ function drawReport(page, head) {
           d.coverage.far.map((x) => h('tr', {}, h('td', {}, nodeLink(x.num, x.name)), h('td', {}, dist(x.meters)), h('td', {}, x.best == null ? '–' : `${fmtN(x.best)} dB`), h('td', {}, String(x.packets)))))
           : h('p', { class: 'muted small' }, 'Keine direkt gehörte Node mit Position (oder die eigene Node hat keine Position).'),
         h('div', { class: 'actions', style: 'margin-bottom:0' }, h('button', { class: 'btn small', onclick: () => { S.map.mode = 'cov'; store.set('panel.mapmode', 'cov'); nav('/map'); } }, icon('pin', 'sm'), 'Abdeckungskarte öffnen'))),
-      rc ? card('Bericht per Benachrichtigung', 'history', 'Eine kurze Zusammenfassung mit den Problem-Nodes über ntfy oder Push (Einrichtung unter Verbindung › Benachrichtigungen).',
+      rc ? card('Bericht per Benachrichtigung', 'history', 'Eine kurze Zusammenfassung mit den Problem-Nodes über ntfy oder Push (Einrichtung unter Einstellungen › Benachrichtigungen).',
         h('div', { class: 'bkrow' },
           h('label', { style: 'flex-direction:row;align-items:center;gap:8px' }, h('span', { class: 'switch' }, enabled), h('span', {}, 'Bericht senden')),
           h('label', {}, h('span', { class: 'small muted' }, 'Rhythmus'), sel([['week', 'wöchentlich (letzte 7 Tage)'], ['day', 'täglich (letzte 24 Std.)']], rc.every, (v) => { rc.every = v; }, 'Rhythmus')),
@@ -3226,15 +3573,15 @@ async function weatherSettings(page) {
 const SL_LEVELS = [['', 'Alle'], ['6', 'Info'], ['4', 'Warnung'], ['3', 'Fehler']];
 const SL_SEV = ['EMERG', 'ALERT', 'CRIT', 'ERROR', 'WARN', 'NOTICE', 'INFO', 'DEBUG'];
 S.sl = { src: null, level: store.get('panel.sllevel', ''), q: '', live: true, lines: [], data: null, timer: null, hasMore: false, srcPicked: false };
-const statusViewSeg = (page) => h('div', { class: 'seg', role: 'group', 'aria-label': 'Ansicht' }, [['main', 'Übersicht'], ['syslog', 'Geräte-Log']].map(([v, t]) =>
-  h('button', { 'aria-pressed': String((S.stView || 'main') === v), onclick: () => { S.stView = v; store.set('panel.stview', v); renderStatus(page); } }, v === 'syslog' ? [icon('terminal', 'xs'), ' ', t] : t)));
+const statusViewSeg = () => h('div', { class: 'seg', role: 'group', 'aria-label': 'Ansicht' }, [['main', 'Übersicht'], ['syslog', 'Geräte-Log'], ['maint', 'Wartung']].map(([v, t]) =>
+  h('button', { 'aria-pressed': String((S.stView || 'main') === v), onclick: () => { S.stView = v; store.set('panel.stview', v); nav('/status/' + v); } }, v === 'syslog' ? [icon('terminal', 'xs'), ' ', t] : v === 'maint' ? [icon('tool', 'xs'), ' ', t] : t)));
 
 async function renderSyslog(page) {
   const sl = S.sl;
   clearInterval(sl.timer);
   sl.busy = false;
   const gen = sl.gen = (sl.gen || 0) + 1; // nur der letzte Aufruf startet die Live-Abfrage
-  fill(page, h('div', { class: 'pagehead' }, h('h2', {}, 'Status'), statusViewSeg(page)), h('div', { class: 'skel' }, 'Lade Geräte-Log …'));
+  fill(page, h('div', { class: 'pagehead' }, h('h2', {}, 'Status'), statusViewSeg()), h('div', { class: 'skel' }, 'Lade Geräte-Log …'));
   const qs = () => new URLSearchParams(Object.entries({ src: sl.src || '', level: sl.level, q: sl.q, limit: 300 }).filter(([, v]) => v !== '' && v != null)).toString();
   try {
     let d = await api('GET', `/api/syslog?${qs()}`);
@@ -3245,7 +3592,7 @@ async function renderSyslog(page) {
       if (mine) { sl.src = mine.src; d = await api('GET', `/api/syslog?${qs()}`); }
     }
     sl.data = d; sl.lines = d.lines.slice().reverse(); sl.hasMore = d.hasMore;
-  } catch (e) { fill(page, h('div', { class: 'pagehead' }, h('h2', {}, 'Status'), statusViewSeg(page)), h('div', { class: 'empty' }, h('b', {}, 'Laden fehlgeschlagen'), e.message)); return; }
+  } catch (e) { fill(page, h('div', { class: 'pagehead' }, h('h2', {}, 'Status'), statusViewSeg()), h('div', { class: 'empty' }, h('b', {}, 'Laden fehlgeschlagen'), e.message)); return; }
   if (S.tab !== 'status' || S.stView !== 'syslog' || gen !== sl.gen) return;
   drawSyslog(page);
   clearInterval(sl.timer);
@@ -3320,7 +3667,7 @@ function drawSyslog(page) {
       h('li', {}, 'Für die gerade angezeigte Node: ', h('a', { href: '#/settings/config.network' }, 'Einstellungen › Netzwerk öffnen'), '.')),
     h('p', { class: 'small muted' }, 'Nur Nodes mit WLAN oder Ethernet (ESP32) können Syslog senden. In Docker muss der Port als UDP freigegeben sein (5514:5514/udp). Wie alles andere nur aus dem lokalen Netz.'));
   fill(page,
-    h('div', { class: 'pagehead' }, h('h2', {}, 'Status'), statusViewSeg(page), h('span', { class: 'grow' }),
+    h('div', { class: 'pagehead' }, h('h2', {}, 'Status'), statusViewSeg(), h('span', { class: 'grow' }),
       h('span', { class: 'pill ' + (d.enabled ? 'ok' : 'bad') }, h('span', { class: 'dot ' + (d.enabled ? 'on' : 'off') }), d.enabled ? `UDP ${d.port}` : 'Empfang aus')),
     h('div', { class: 'sgrid' },
       h('section', { class: 'card pad wide slcard' },
@@ -3349,17 +3696,22 @@ function drawSyslog(page) {
 // Status
 async function renderStatus(page) {
   if (S.query?.get('view') === 'syslog') { S.stView = 'syslog'; S.query.delete('view'); }
+  // #/status/<ansicht>: main, syslog, maint, audit (= Wartung, zum Änderungsprotokoll gescrollt)
+  if (['main', 'syslog', 'maint', 'audit'].includes(S.arg)) S.stView = S.arg === 'audit' ? 'maint' : S.arg;
   S.stView = S.stView || store.get('panel.stview', 'main');
+  if (!['main', 'syslog', 'maint'].includes(S.stView)) S.stView = 'main';
   if (S.stView === 'syslog') return renderSyslog(page);
+  if (S.stView === 'maint') return renderMaint(page);
   clearInterval(S.sl?.timer);
   await loadState();
   try { S.envpoll = await api('GET', '/api/panel/envpoll'); } catch { S.envpoll = null; }
+  try { S.beacons = (await api('GET', '/api/panel/beacons')).beacons; } catch { S.beacons = null; }
   if (S.tab !== 'status') return;
   drawStatus(page);
 }
 function drawStatus(page) {
   page = page || $('.page');
-  if (!page || S.tab !== 'status' || S.stView === 'syslog') return;
+  if (!page || S.tab !== 'status' || S.stView !== 'main') return;
   const st = S.state, l = st.link, r = l.report, b = l.bridge, ep = S.envpoll;
   const kv = (rows) => h('dl', { class: 'kv' }, rows.filter(Boolean).map(([k, v]) => [h('dt', {}, k), h('dd', {}, v)]));
   const air = r?.airtime?.utilization_tx ?? l.airUtilTx;
@@ -3370,7 +3722,7 @@ function drawStatus(page) {
   const total = act.reduce((a, c) => a + c, 0);
   const card = (title, ic, ...kids) => h('section', { class: 'card pad' }, h('h3', {}, icon(ic, 'sm'), title), kids);
   page.replaceChildren(
-    h('div', { class: 'pagehead' }, h('h2', {}, 'Status'), statusViewSeg(page), h('span', { class: 'pill ' + (online ? 'ok' : 'bad') }, h('span', { class: 'dot ' + (online ? 'on' : 'off') }), online ? 'Node erreichbar' : 'Node nicht erreichbar'), h('span', { class: 'grow' }), themeSwitch()),
+    h('div', { class: 'pagehead' }, h('h2', {}, 'Status'), statusViewSeg(), h('span', { class: 'pill ' + (online ? 'ok' : 'bad') }, h('span', { class: 'dot ' + (online ? 'on' : 'off') }), online ? 'Node erreichbar' : 'Node nicht erreichbar'), h('span', { class: 'grow' }), themeSwitch()),
     h('div', { class: 'sgrid' },
       h('section', { class: 'card pad wide' }, h('h3', {}, icon('stats', 'sm'), 'Funkverkehr der letzten 60 Minuten'),
         h('div', { class: 'bigfall' }, h('div', { class: 'bars', role: 'img', 'aria-label': `${total} Pakete in 60 Minuten` }, act.map((n, i) => h('i', { style: `height:${Math.max(2, Math.round(90 * Math.sqrt(n / max)))}px;opacity:${n ? 0.45 + 0.55 * (n / max) : 0.18}`, title: n === 1 ? `1 Paket, vor ${59 - i} Min.` : `${n} Pakete, vor ${59 - i} Min.` }))),
@@ -3416,6 +3768,11 @@ function drawStatus(page) {
         h('div', { class: 'actions' }, h('button', { class: 'btn small', onclick: async () => { try { await api('POST', '/api/panel/envpoll', {}); toast('Abfrage gesendet.'); setTimeout(() => renderStatus($('.page')).catch(() => {}), 2500); } catch (e) { toastErr(e); } } }, icon('refresh', 'sm'), 'Jetzt abfragen'))),
       card('Kanäle', 'chat',
         S.convs?.channels?.length ? h('ul', { class: 'plain' }, S.convs.channels.map((c) => h('li', {}, h('b', {}, c.name), h('span', { class: 'muted' }, ` · Kanal ${c.index}${c.primary ? ' · Hauptkanal' : ''}`)))) : h('p', { class: 'muted' }, 'Noch nicht geladen.')),
+      card('Mesh-Beacons (30 Tage)', 'wifi',
+        S.beacons?.length ? h('ul', { class: 'plain' }, S.beacons.map((b) => h('li', { style: 'margin-bottom:6px' }, h('a', { href: `#/node/${b.num}`, translate: 'no' }, b.name),
+          h('span', { class: 'small muted' }, ` · ${ago(b.time)}${b.viaMqtt ? ' · MQTT' : b.hops != null ? ' · ' + hopsText(b.hops) : ''}`),
+          b.message ? h('div', { translate: 'no' }, `„${b.message}“`) : null, beaconText(b) ? h('div', { class: 'small muted' }, beaconText(b)) : null)))
+          : h('p', { class: 'muted' }, 'Noch keine. Beacons laden in ein Netz ein (ab Firmware 2.8); empfangen werden sie, wenn unter Einstellungen › Mesh-Beacon das Empfangen an ist.')),
       h('section', { class: 'card pad wide' }, h('h3', {}, icon('history', 'sm'), 'Letzte Ereignisse'),
         st.events.length ? h('ul', { class: 'log' }, st.events.map((e) => h('li', {}, h('span', { class: 'muted' }, time(e.time)), h('span', {}, h('span', { class: 'pill mute' }, e.kind)), h('span', {}, e.text || '')))) : h('p', { class: 'muted' }, 'Keine Ereignisse.'))));
 }
@@ -3543,26 +3900,62 @@ function drawConnect(page) {
     } }, 'Löschen'));
 
   page.replaceChildren(
-    h('div', { class: 'pagehead' }, h('h2', {}, 'Verbindung'), nActive > 1 ? h('span', { class: 'pill info' }, icon('layers', 'xs'), `${nActive} Nodes gleichzeitig`) : null, h('span', { class: 'grow' }), themeSwitch()),
+    h('div', { class: 'pagehead' }, h('h2', {}, 'Verbindung'), nActive > 1 ? h('span', { class: 'pill info' }, icon('layers', 'xs'), `${nActive} Nodes gleichzeitig`) : null),
     h('div', { class: 'sgrid' },
       h('section', { class: 'card pad wide' }, h('h3', {}, icon('wifi', 'sm'), nActive > 1 ? 'Verbundene Nodes' : 'Aktuelle Verbindung'), h('div', { id: 'connstate' }, connStateView())),
       card('Gespeicherte Nodes', 'nodes', S.conn.list.length ? h('ul', { class: 'plain' }, S.conn.list.map(row)) : h('p', { class: 'muted' }, 'Noch keine Node gespeichert.')),
       card('Node hinzufügen', 'plus', form),
       h('section', { class: 'card pad wide' }, h('h3', {}, icon('info', 'sm'), 'Gut zu wissen'),
         h('ul', { class: 'plain small', style: 'display:grid;gap:6px' },
-          h('li', {}, 'Eine Node nimmt per TCP nur EINEN Client an. Verbinde die Meshtastic-App deshalb mit Mesh Control statt mit der Node (siehe „Handy-App gleichzeitig nutzen“) oder per Bluetooth/USB.'),
+          h('li', {}, 'Eine Node nimmt per TCP nur EINEN Client an. Verbinde die Meshtastic-App deshalb mit Mesh Control statt mit der Node (siehe Einstellungen › Handy-App) oder per Bluetooth/USB.'),
           h('li', {}, `Mehrere Nodes können gleichzeitig verbunden sein (höchstens ${st.maxActive || 8}). Jede hat ihre eigene Datenablage; oben links wählst du, welche die Oberfläche zeigt.`),
           h('li', {}, 'Die Haupt-Node bedient die Handy-App und sendet geplante Nachrichten. Warnungen, Berichte und automatische Antworten gelten für alle verbundenen Nodes.'),
           h('li', {}, 'Das Panel sendet nur, wenn du etwas auslöst. Beim Verbinden fordert es einmal die Konfiguration und die Node-Liste an.'))),
-      card('Oberfläche & Zugang', 'logout',
-        h('label', { style: 'display:flex;gap:10px;align-items:center;margin-bottom:10px' }, h('span', { class: 'small muted' }, 'Sprache'), langSelect()),
-        h('div', { class: 'actions' },
-          h('button', { class: 'btn small', onclick: () => wizard(1) }, 'Einrichtung starten'),
-          h('button', { class: 'btn small', onclick: changePasswordDialog }, 'Passwort ändern'),
-          h('button', { class: 'btn small', onclick: async () => { try { await api('POST', '/api/auth/logout', {}); } catch { /* egal */ } location.href = '/login'; } }, icon('logout', 'sm'), 'Abmelden')))));
-  const grid = page.querySelector('.sgrid');
-  grid.append(relayCard(), aboutCard());
-  notifyCard().then((c) => { if (S.tab === 'connect' && grid.isConnected) grid.append(c); }).catch(() => {});
+      uiCard(),
+      S.sessionNum ? card('Weitere Einstellungen', 'settings',
+        h('p', { class: 'muted', style: 'margin-top:8px' }, 'Benachrichtigungen, die Handy-App und die Aufbewahrung der Daten stehen unter Einstellungen › Mesh Control.'),
+        h('div', { class: 'actions' }, Object.entries(APP_PAGES).filter(([k]) => k !== '_ui').map(([k, [, title]]) => h('a', { class: 'btn small', href: '#/settings/' + k }, title)))) : null,
+      aboutCard()));
+}
+
+// Sprache, Darstellung, Einrichtung, Passwort, Abmelden (unter Verbindung und unter Einstellungen › Mesh Control)
+function uiCard() {
+  return h('section', { class: 'card pad' }, h('h3', {}, icon('logout', 'sm'), 'Oberfläche & Zugang'),
+    h('label', { style: 'display:flex;gap:10px;align-items:center;margin:8px 0 10px' }, h('span', { class: 'small muted' }, 'Sprache'), langSelect()),
+    h('div', { style: 'display:flex;gap:10px;align-items:center;margin-bottom:10px' }, h('span', { class: 'small muted' }, 'Darstellung'), themeSwitch()),
+    h('div', { class: 'actions' },
+      h('button', { class: 'btn small', onclick: () => wizard(1) }, 'Einrichtung starten'),
+      h('button', { class: 'btn small', onclick: changePasswordDialog }, 'Passwort ändern'),
+      h('button', { class: 'btn small', onclick: async () => { try { await api('POST', '/api/auth/logout', {}); } catch { /* egal */ } location.href = '/login'; } }, icon('logout', 'sm'), 'Abmelden')));
+}
+// Einstellungen › Mesh Control › Nodes & Karte: Flieger
+function nodesSetPage() {
+  const box = h('div', {}, h('div', { class: 'skel' }, 'Lade …'));
+  api('GET', '/api/panel/node-settings').then((st) => {
+    const alt = h('input', { type: 'number', min: 0, max: 20000, step: 100, value: st.airAlt, style: 'width:120px' });
+    const map = h('select', { 'aria-label': 'Flieger auf der Karte' }, [['show', 'zeigen'], ['recent', 'nur Positionen der letzten 24 Std.'], ['hide', 'ausblenden']].map(([v, tx]) => h('option', { value: v, selected: st.airMap === v }, tx)));
+    const save = async () => {
+      try { await api('POST', '/api/panel/node-settings', { airAlt: Number(alt.value), airMap: map.value }); toast('Gespeichert.'); S.nodes = null; } catch (e) { toastErr(e); }
+    };
+    fill(box, h('section', { class: 'card pad' }, h('h3', {}, '✈ Flieger'),
+      h('p', { class: 'muted small', style: 'margin-top:6px' }, 'Nodes, deren letzte Position über dieser Höhe liegt (Ballon, Flugzeug, Drohne), sind in der Node-Liste als Flieger markiert und über den Filter „Flieger“ zu finden. Ihre Positionen sagen wenig über die Reichweite am Boden.'),
+      h('div', { class: 'bkrow' }, h('label', {}, h('span', { class: 'small muted' }, 'Flieger ab'), h('span', { style: 'display:flex;gap:6px;align-items:center' }, alt, h('span', { class: 'small muted' }, 'm Höhe (0 = aus)'))),
+        h('label', {}, h('span', { class: 'small muted' }, 'Auf der Karte'), map)),
+      h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: save }, 'Speichern'))),
+    h('section', { class: 'card pad', style: 'margin-top:12px' }, h('h3', {}, 'Nodes aufräumen'),
+      h('p', { class: 'muted small', style: 'margin-top:6px' }, 'Einzelne Nodes blendest du in ihrer Ansicht aus oder löschst sie dort. Nodes, die lange nicht gehört wurden, löscht Mesh Control auf Wunsch selbst: '),
+      h('div', { class: 'actions' }, h('a', { class: 'btn small', href: '#/settings/_retention' }, 'Aufbewahrung der Daten'))));
+  }).catch((e) => fill(box, h('div', { class: 'card pad' }, h('p', { class: 'muted' }, e.message))));
+  return [h('div', { class: 'fhead' }, h('h2', {}, 'Nodes & Karte'), h('span', { class: 'grow' }), wikiLink('Panel-settings', 'nodes-and-map')), box];
+}
+// Verweis ins Wiki auf GitHub (Seite, optional Abschnitt)
+const wikiLink = (pg, anchor) => h('a', { class: 'wikilink', href: WIKI + pg + (anchor ? '#' + anchor : ''), target: '_blank', rel: 'noopener', title: 'Ausführliche Erklärung im Wiki auf GitHub' }, icon('book', 'xs'), 'Mehr dazu im Wiki');
+// Einstellungen › Mesh Control › Benachrichtigungen
+function notifyPage() {
+  const box = h('div', {}, h('div', { class: 'skel' }, 'Lade …'));
+  notifyCard().then((c) => fill(box, c)).catch((e) => fill(box, h('div', { class: 'card pad' }, h('p', { class: 'muted' }, e.message))));
+  return [h('div', { class: 'fhead' }, h('h2', {}, 'Benachrichtigungen'), wikiLink('Panel-settings', 'notifications')),
+    h('p', { class: 'muted' }, 'Wohin Mesh Control neue Nachrichten, Warnungen und Berichte meldet: an ntfy und/oder als Push im Browser.'), box];
 }
 
 function formDialog({ title, intro, fields, okText }) {
@@ -3647,7 +4040,7 @@ function wizard(step) {
     dlg.replaceChildren(h('div', { class: 'in' }, head(2, 'Node verbinden', 'Gib die IP-Adresse deiner Meshtastic-Node ein. Sie muss im WLAN oder per Ethernet erreichbar sein (TCP-Port 4403, bei WLAN-Nodes Standard).'),
       field('IP-Adresse oder Hostname der Node', host), field('Port', port), field('Name (frei wählbar)', name),
       h('div', { class: 'actions' }, search), found,
-      h('div', { class: 'warnbox small', style: 'margin-top:10px' }, 'Eine Node nimmt per TCP nur EINEN Client an. Verbinde die Meshtastic-App deshalb mit Mesh Control statt mit der Node (siehe „Handy-App gleichzeitig nutzen“) oder per Bluetooth/USB.')),
+      h('div', { class: 'warnbox small', style: 'margin-top:10px' }, 'Eine Node nimmt per TCP nur EINEN Client an. Verbinde die Meshtastic-App deshalb mit Mesh Control statt mit der Node (siehe Einstellungen › Handy-App) oder per Bluetooth/USB.')),
     h('div', { class: 'foot' }, h('button', { class: 'btn', onclick: () => wizard(1) }, 'Zurück'), skip, go));
     setTimeout(() => host.focus(), 50);
   } else {
@@ -3699,11 +4092,35 @@ async function qrSvg(text, size = 220) {
 // Export (Datei-Download über einen Link; die Anmeldung steckt im Cookie)
 function exportCard() {
   const what = h('select', { 'aria-label': 'Daten' }, [['messages', 'Nachrichten'], ['telemetry', 'Messwerte'], ['positions', 'Positionen'], ['nodes', 'Node-Liste']].map(([v, t]) => h('option', { value: v }, t)));
+  // Nur für Nachrichten: Gespräch, Absender, Text, Zeitraum von/bis (statt der festen Tage)
+  const conv = h('select', { 'aria-label': 'Gespräch' }, h('option', { value: '' }, 'Alle Gespräche'),
+    (S.convs?.conversations || []).map((c) => h('option', { value: c.key }, c.kind === 'channel' ? `# ${c.title}` : c.title)));
+  const sender = h('select', { 'aria-label': 'Absender' }, h('option', { value: '' }, 'Alle Absender'),
+    [...(S.nodes?.nodes || [])].sort((a, b) => nodeName(a).localeCompare(nodeName(b))).map((n) => h('option', { value: n.num }, `${nodeName(n)}${n.short_name ? ` (${n.short_name})` : ''}`)));
+  const q = h('input', { type: 'search', placeholder: 'Text enthält', 'aria-label': 'Text enthält', maxlength: 100 });
+  const from = h('input', { type: 'date', 'aria-label': 'Von' }), until = h('input', { type: 'date', 'aria-label': 'Bis' });
+  const mfil = h('div', { class: 'xfil' }, conv, sender, q, h('label', { class: 'small muted' }, 'von ', from), h('label', { class: 'small muted' }, 'bis ', until));
+  const syncF = () => { mfil.style.display = what.value === 'messages' ? '' : 'none'; };
+  what.addEventListener('change', syncF);
+  if (!S.convs) loadConvs().then(() => fill(conv, h('option', { value: '' }, 'Alle Gespräche'), S.convs.conversations.map((c) => h('option', { value: c.key }, c.kind === 'channel' ? `# ${c.title}` : c.title)))).catch(() => {});
+  if (!S.nodes) loadNodes().then(() => fill(sender, h('option', { value: '' }, 'Alle Absender'), [...S.nodes.nodes].sort((a, b) => nodeName(a).localeCompare(nodeName(b))).map((n) => h('option', { value: n.num }, `${nodeName(n)}${n.short_name ? ` (${n.short_name})` : ''}`)))).catch(() => {});
   const days = h('select', { 'aria-label': 'Zeitraum' }, [['7', '7 Tage'], ['30', '30 Tage'], ['120', '120 Tage'], ['0', 'Alles']].map(([v, t]) => h('option', { value: v }, t)));
-  const dl = (format) => () => { const a = h('a', { href: withConn(`/api/panel/export?what=${what.value}&format=${format}&days=${days.value}`), download: '' }); document.body.append(a); a.click(); a.remove(); };
+  const dl = (format) => () => {
+    const p = new URLSearchParams({ what: what.value, format, days: days.value });
+    if (what.value === 'messages') {
+      if (conv.value) p.set('conv', conv.value);
+      if (sender.value) p.set('from', sender.value);
+      if (q.value.trim()) p.set('q', q.value.trim());
+      if (from.value) p.set('since', from.value);
+      if (until.value) p.set('until', until.value);
+    }
+    const a = h('a', { href: withConn(`/api/panel/export?${p}`), download: '' }); document.body.append(a); a.click(); a.remove();
+  };
+  syncF();
   return h('div', { class: 'card pad' }, h('h3', {}, icon('history', 'sm'), 'Daten exportieren'),
     h('p', { class: 'muted', style: 'margin-top:8px' }, 'Lädt die gespeicherten Daten dieser Node als Datei herunter, zum Beispiel für eine Tabellenkalkulation.'),
-    h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;margin:10px 0' }, what, days),
+    h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;margin:10px 0' }, what, days), mfil,
+    h('p', { class: 'small muted', style: 'margin:0 0 6px' }, 'Bei Nachrichten gilt ein gewähltes Datum „von“ statt der Tage. Spalten: Zeit, Richtung, Absender, Empfänger, Kanal, Text, Signal, Hops, Weg (Funk/MQTT/UDP), Signatur, Status.'),
     h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: dl('csv') }, 'CSV herunterladen'), h('button', { class: 'btn', onclick: dl('json') }, 'JSON herunterladen')));
 }
 
@@ -3723,7 +4140,7 @@ function aboutCard() {
       ['Neueste Version', !u?.enabled ? 'Prüfung abgeschaltet (UPDATE_CHECK=false)' : u.latest ? (u.updateAvailable ? h('a', { href: u.url, target: '_blank', rel: 'noopener' }, `${u.latest} (Update verfügbar)`) : `${u.latest} (aktuell)`) : (u.error ? `nicht abrufbar: ${u.error}` : 'noch nicht geprüft')],
     ]),
     h('div', { class: 'actions' },
-      u?.enabled ? h('button', { class: 'btn small', onclick: async () => { try { await api('POST', '/api/about/check', {}); await loadAbout(); drawConnect(); renderHead(); } catch (e) { toastErr(e); } } }, icon('refresh', 'sm'), 'Jetzt prüfen') : null,
+      u?.enabled ? h('button', { class: 'btn small', onclick: async () => { try { await api('POST', '/api/about/check', {}); await loadAbout(); drawConnect(); drawSettings(); renderHead(); } catch (e) { toastErr(e); } } }, icon('refresh', 'sm'), 'Jetzt prüfen') : null,
       h('a', { class: 'btn small', href: 'https://github.com/stadler0/Mesh-Control/releases', target: '_blank', rel: 'noopener' }, 'Alle Versionen')),
     h('p', { class: 'small muted', style: 'margin-top:8px' }, 'Update: docker compose pull && docker compose up -d'),
     h('p', { class: 'small muted', style: 'margin-top:4px' }, a?.metrics
@@ -3751,7 +4168,7 @@ function relayCard() {
 async function notifyCard() {
   let n;
   try { n = await api('GET', '/api/notify'); } catch (e) { return h('section', { class: 'card pad' }, h('h3', {}, 'Benachrichtigungen'), h('p', { class: 'muted' }, e.message)); }
-  const dm = h('input', { type: 'checkbox', checked: n.dm }), ch = h('input', { type: 'checkbox', checked: n.channels });
+  const dm = h('input', { type: 'checkbox', checked: n.dm }), ch = h('input', { type: 'checkbox', checked: n.channels }), mn = h('input', { type: 'checkbox', checked: n.mentions !== false });
   const nOn = h('input', { type: 'checkbox', checked: n.ntfy.enabled });
   const nUrl = h('input', { type: 'text', value: n.ntfy.url, placeholder: 'https://ntfy.sh', spellcheck: 'false' });
   const nTopic = h('input', { type: 'text', value: n.ntfy.topic, placeholder: 'z. B. meshcontrol-ab12cd', spellcheck: 'false' });
@@ -3759,7 +4176,7 @@ async function notifyCard() {
   const row = (el, label) => h('label', { style: 'display:flex;gap:8px;align-items:center;margin:6px 0' }, el, h('span', {}, label));
   const field = (label, el) => h('label', { style: 'display:block;margin:8px 0' }, h('span', { class: 'small muted', style: 'display:block;margin-bottom:4px' }, label), el);
   const save = async () => {
-    try { await api('POST', '/api/notify', { dm: dm.checked, channels: ch.checked, ntfy: { enabled: nOn.checked, url: nUrl.value, topic: nTopic.value, token: nTok.value } }); toast('Gespeichert.'); nTok.value = ''; } catch (e) { toastErr(e); }
+    try { S.notify = null; await api('POST', '/api/notify', { dm: dm.checked, channels: ch.checked, mentions: mn.checked, ntfy: { enabled: nOn.checked, url: nUrl.value, topic: nTopic.value, token: nTok.value } }); toast('Gespeichert.'); nTok.value = ''; } catch (e) { toastErr(e); }
   };
   const test = async () => {
     try {
@@ -3792,7 +4209,8 @@ async function notifyCard() {
   drawPush().catch((e) => fill(pushBox, h('p', { class: 'small muted' }, 'Push ist in diesem Browser nicht verfügbar: ', h('span', { translate: 'no' }, e.message))));
   return h('section', { class: 'card pad' }, h('h3', {}, icon('chat', 'sm'), 'Benachrichtigungen'),
     h('p', { class: 'muted', style: 'margin-top:8px' }, 'Meldet neue Nachrichten, auch wenn die Seite geschlossen ist.'),
-    row(dm, 'Direktnachrichten an mich'), row(ch, 'Nachrichten auf Kanälen'),
+    row(dm, 'Direktnachrichten an mich'), row(ch, 'Nachrichten auf Kanälen'), row(mn, 'Erwähnungen (@Name) auf Kanälen immer melden'),
+    h('p', { class: 'small muted', style: 'margin:2px 0 6px' }, 'Je Kanal lässt sich das im Chat oben rechts ändern: alle Nachrichten, nur bei Erwähnung oder keine.'),
     h('h4', { style: 'margin:12px 0 4px' }, 'ntfy'),
     row(nOn, 'An ntfy senden'), field('Server', nUrl), field('Thema', nTopic), field('Zugangstoken oder Benutzer:Passwort', nTok),
     h('p', { class: 'small muted' }, 'Die ntfy-App abonniert dasselbe Thema. Auf ntfy.sh kann jeder ein Thema mitlesen, der seinen Namen kennt: wähle einen schwer zu erratenden Namen oder einen eigenen Server.'),
@@ -3813,27 +4231,39 @@ async function loadCfg() { S.cfg = await api('GET', '/api/panel/config'); }
 async function renderSettings(page) {
   if (!S.cfg) { fill(page, h('div', { class: 'skel' }, 'Lade Einstellungen …')); await loadCfg(); }
   drawSettings(page);
-  api('GET', '/api/panel/audit?limit=20').then((a) => { S.audit = a; const t = $('#audit'); if (t) fillAudit(t); }).catch(() => {});
+  // Handy-App und Version brauchen /api/about
+  if (!S.about && (S.csec === '_relay' || S.csec === '_ui')) loadAbout().then(() => { if (S.tab === 'settings') drawSettings(); }).catch(() => {});
 }
 
 const dirtyCount = (key) => Object.keys(S.cedits[key] || {}).length;
 const rangeText = (f) => (f.type === 'int' && f.min != null && !(f.min === 0 && f.max === 4294967295) && f.max < 4294967295 ? `Erlaubt: ${f.min} bis ${f.max}${f.unit ? ' ' + f.unit : ''}.` : '');
-// Übersichtlichere Gruppen als die Server-Gruppen (Node/Funk/Kanäle/Module)
+// Übersichtlichere Gruppen als die Server-Gruppen (Node/Funk/Kanäle/Module). Unter „Einstellungen“ stehen nur Einstellungen:
+// die der Node und die von Mesh Control selbst. Funktionen (Warnungen, Wartung, Backups, Protokoll) haben ihren eigenen Platz
+// und stehen hier nur als Verweis („Weitere Bereiche“).
 const SGROUPS = [
-  ['dev', 'Gerät & Benutzer'], ['radio', 'Funk (LoRa) & Kanäle'], ['pos', 'Position & Energie'], ['net', 'Netzwerk & Bluetooth'], ['sec', 'Sicherheit'], ['mod', 'Module'], ['ro', 'Weitere Daten (nur Ansicht)'],
-  ['app', 'Warnungen & Daten'], ['maint', 'Wartung & Verlauf'],
+  ['dev', 'Gerät & Benutzer'], ['radio', 'Funk (LoRa) & Kanäle'], ['pos', 'Position & Energie'], ['net', 'Netzwerk & Bluetooth'], ['sec', 'Sicherheit'],
+  ['mod', 'Module'], ['hw', 'Module für Zusatz-Hardware'], ['ro', 'Weitere Daten (nur Ansicht)'], ['app', 'Mesh Control'], ['link', 'Weitere Bereiche'],
 ];
+// Module, die nur mit angeschlossener Hardware etwas tun (Taster, Buzzer, Sensoren, serielle Geräte …)
+const HW_MODULES = new Set(['module.serial', 'module.externalNotification', 'module.cannedMessage', 'module.audio', 'module.remoteHardware',
+  'module.ambientLighting', 'module.detectionSensor', 'module.paxcounter', 'module.tak']);
 // Seiten des Panels selbst (keine Abschnitte der Node)
-const APP_PAGES = { _alerts: ['app', 'Warnungen'], _retention: ['app', 'Aufbewahrung der Daten'], _cfgfile: ['maint', 'Konfiguration sichern'] };
+const APP_PAGES = { _notify: ['app', 'Benachrichtigungen'], _nodes: ['app', 'Nodes & Karte'], _relay: ['app', 'Handy-App (Weiterleitung)'], _retention: ['app', 'Aufbewahrung der Daten'], _ui: ['app', 'Oberfläche & Zugang'] };
+// Verweise auf Funktionen in anderen Bereichen: [Ziel, Titel, Bereich]
+const SLINKS = [['/status/maint', 'Neustart, Backup & Export', 'Status'], ['/status/audit', 'Änderungsprotokoll', 'Status']];
+// Frühere Adressen (bis v0.6) zeigen auf den neuen Platz
+const OLD_SETTINGS = { _alerts: '/alerts', _maint: '/status/maint', _cfgfile: '/status/maint', _audit: '/status/audit' };
+// Wiki auf GitHub: ausführliche Erklärungen zu den Abschnitten
+const WIKI = 'https://github.com/stadler0/Mesh-Control/wiki/';
 function sgroupOf(key, srvGroup) {
   if (key === 'owner' || key === 'config.device' || key === 'config.display') return 'dev';
   if (key === 'config.lora' || key.startsWith('channel.')) return 'radio';
   if (key === 'config.position' || key === 'config.power') return 'pos';
   if (key === 'config.network' || key === 'config.bluetooth') return 'net';
   if (key === 'config.security') return 'sec';
+  if (HW_MODULES.has(key)) return 'hw';
   if (key.startsWith('module.')) return 'mod';
   if (key.startsWith('ro:')) return 'ro';
-  if (key === '_audit' || key === '_maint') return 'maint';
   if (APP_PAGES[key]) return APP_PAGES[key][0];
   return { Node: 'dev', Funk: 'radio', Kanäle: 'radio', Module: 'mod' }[srvGroup] || 'dev';
 }
@@ -3851,37 +4281,54 @@ function drawSettings(page) {
     S.cpending ? h('span', { class: 'pill info' }, h('span', { class: 'spin', style: 'width:11px;height:11px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;display:inline-block;animation:spin .8s linear infinite' }), `Warte auf Bestätigung der Node (${S.cpending}) …`) : null,
     h('span', { class: 'grow' }),
     h('button', { class: 'btn small', onclick: reload }, icon('refresh', 'sm'), 'Neu von der Node laden'));
+  // Scrollstand merken: Beim Neuzeichnen (Abschnitt gewählt, Live-Meldung der Node, Suche) bleibt die Abschnittsleiste,
+  // wo sie war, und im selben Abschnitt auch die Seite. Sonst springt die Leiste bei jedem Klick nach oben.
+  const oldNav = page.querySelector('.snav');
+  if (oldNav) S.snavTop = oldNav.scrollTop;
+  const mainEl = $('#main');
+  const keepMain = S.drawnSec === S.csec && !!page.querySelector('.settings') ? mainEl.scrollTop : null;
+  const advOpen = S.advOpen ||= {};
+  for (const d of page.querySelectorAll('details.adv[data-sec]')) advOpen[d.dataset.sec] = d.open;
   if (!cfg.loaded && !APP_PAGES[S.csec]) {
     fill(page, top, h('div', { class: 'card pad' }, h('p', { class: 'muted', style: 'margin:0' }, 'Das Panel hat die Einstellungen der Node noch nicht. Drücke „Neu von der Node laden“. Das dauert ein paar Sekunden.'),
-      h('div', { class: 'actions', style: 'margin-bottom:0' }, h('a', { class: 'btn small', href: '#/settings/_alerts' }, 'Warnungen'), h('a', { class: 'btn small', href: '#/settings/_retention' }, 'Aufbewahrung der Daten'))),
+      h('div', { class: 'actions', style: 'margin-bottom:0' }, Object.entries(APP_PAGES).map(([k, [, title]]) => h('a', { class: 'btn small', href: '#/settings/' + k }, title)))),
       cfg.readonly?.length ? h('div', { class: 'card pad', style: 'margin-top:14px' }, h('h3', {}, 'Zuletzt gespeicherter Stand (nur Ansicht)'), cfg.readonly.map((ro) => h('details', {}, h('summary', { style: 'cursor:pointer;padding:6px 0' }, ro.title), readonlyFor(ro)))) : null);
     return;
   }
-  const valid = (k) => secs.some((s) => s.key === k) || cfg.readonly.some((r) => 'ro:' + r.key === k) || k === '_audit' || k === '_maint' || !!APP_PAGES[k];
+  const valid = (k) => secs.some((s) => s.key === k) || cfg.readonly.some((r) => 'ro:' + r.key === k) || !!APP_PAGES[k];
   if (!valid(S.csec)) S.csec = secs[0].key;
   // Einträge der Navigation
   const entries = [
     ...secs.map((s) => ({ key: s.key, title: secTitle(s), g: sgroupOf(s.key, s.group), sec: s })),
     ...cfg.readonly.map((r) => ({ key: 'ro:' + r.key, title: r.title, g: 'ro' })),
     ...Object.entries(APP_PAGES).map(([key, [g, title]]) => ({ key, title, g })),
-    { key: '_maint', title: 'Neustart, Neu laden, Export', g: 'maint' }, { key: '_audit', title: 'Änderungsprotokoll', g: 'maint' },
   ];
   const href = (k) => '#/settings/' + encodeURIComponent(k);
   const search = h('input', { type: 'search', placeholder: 'Alle Einstellungen durchsuchen', value: S.sq, 'aria-label': 'Einstellungen durchsuchen', id: 'ssearch' });
   search.addEventListener('input', () => { S.sq = search.value; drawSettings(); const s = $('#ssearch'); if (s && !isMobile()) { s.focus(); s.setSelectionRange(S.sq.length, S.sq.length); } else if (s) { const m = $('#ssearch2'); if (m) { m.focus(); m.setSelectionRange(S.sq.length, S.sq.length); } } });
   const snav = h('nav', { class: 'snav', 'aria-label': 'Abschnitte' }, h('label', { class: 'search' }, icon('search', 'sm'), search));
   for (const [g, gt] of SGROUPS) {
+    if (g === 'link') {
+      snav.append(h('h4', {}, gt), h('div', { class: 'slinks' }, SLINKS.map(([to, title, area]) => h('a', { class: 'slink', href: '#' + to },
+        h('span', {}, title, h('span', { class: 'small muted' }, area)), icon('chevron', 'xs')))));
+      continue;
+    }
     const list = entries.filter((e) => e.g === g);
     if (!list.length && g !== 'radio') continue;
     snav.append(h('h4', {}, gt), ...list.map((e) => h('a', { href: href(e.key), 'aria-current': String(S.csec === e.key && !S.sq) },
       h('span', {}, e.title), h('span', {}, dirtyCount(e.key) ? h('span', { class: 'dirty', title: 'ungesendete Änderungen' }, '● ') : null, e.sec ? tierTag(e.sec) : null))));
     if (g === 'radio') snav.append(h('button', { class: 'addch', disabled: !cfg.channels.free.length, onclick: addChannelDialog, title: cfg.channels.free.length ? '' : 'Alle 8 Kanalplätze sind belegt' }, icon('plus', 'sm'), 'Kanal hinzufügen'));
   }
+  snav.addEventListener('scroll', () => { S.snavTop = snav.scrollTop; }, { passive: true });
   // Handy: Auswahlliste statt langer Leiste
   const msearch = h('input', { type: 'search', placeholder: 'Alle Einstellungen durchsuchen', value: S.sq, 'aria-label': 'Einstellungen durchsuchen', id: 'ssearch2' });
   msearch.addEventListener('input', () => { S.sq = msearch.value; drawSettings(); const m = $('#ssearch2'); if (m) { m.focus(); m.setSelectionRange(S.sq.length, S.sq.length); } });
-  const msel = h('select', { 'aria-label': 'Abschnitt wählen', onchange: (e) => { S.sq = ''; nav('/settings/' + encodeURIComponent(e.target.value)); } },
-    SGROUPS.map(([g, gt]) => { const list = entries.filter((e) => e.g === g); return list.length ? h('optgroup', { label: gt }, list.map((e) => h('option', { value: e.key, selected: S.csec === e.key }, `${e.title}${dirtyCount(e.key) ? ' ●' : ''}${e.sec?.tier >= 3 ? ' (gefährlich)' : e.sec?.tier === 2 ? ' (kritisch)' : ''}`))) : null; }).filter(Boolean));
+  const msel = h('select', { 'aria-label': 'Abschnitt wählen', onchange: (e) => { S.sq = ''; const v = e.target.value; nav(v.startsWith('/') ? v : '/settings/' + encodeURIComponent(v)); } },
+    SGROUPS.map(([g, gt]) => {
+      if (g === 'link') return h('optgroup', { label: gt }, SLINKS.map(([to, title, area]) => h('option', { value: to }, `${title} (${area}) →`)));
+      const list = entries.filter((e) => e.g === g);
+      return list.length ? h('optgroup', { label: gt }, list.map((e) => h('option', { value: e.key, selected: S.csec === e.key }, `${e.title}${dirtyCount(e.key) ? ' ●' : ''}${e.sec?.tier >= 3 ? ' (gefährlich)' : e.sec?.tier === 2 ? ' (kritisch)' : ''}`))) : null;
+    }).filter(Boolean));
   const mnav = h('div', { class: 'snavsel' }, h('label', { class: 'search', style: 'max-width:none' }, icon('search', 'sm'), msearch), msel,
     h('button', { class: 'btn small', disabled: !cfg.channels.free.length, onclick: addChannelDialog }, icon('plus', 'sm'), 'Kanal hinzufügen'));
   const body = h('div', { class: 'form' });
@@ -3889,15 +4336,17 @@ function drawSettings(page) {
   else {
     const sec = secs.find((s) => s.key === S.csec);
     if (sec) body.append(...kidsOf(formFor(sec)));
-    else if (S.csec === '_audit') body.append(h('div', { class: 'fhead' }, h('h2', {}, 'Änderungsprotokoll')), h('p', { class: 'muted' }, 'Jede Änderung über dieses Panel mit altem und neuem Wert. Schlüssel und Passwörter stehen hier nie.'), h('div', { class: 'card pad', id: 'audit' }, h('div', { class: 'skel' }, 'Lade …')));
-    else if (S.csec === '_maint') body.append(...kidsOf(maintenance()));
-    else if (S.csec === '_alerts') body.append(...kidsOf(alertsPage()));
     else if (S.csec === '_retention') body.append(...kidsOf(retentionPage()));
-    else if (S.csec === '_cfgfile') body.append(...kidsOf(cfgFilePage()));
+    else if (S.csec === '_notify') body.append(...kidsOf(notifyPage()));
+    else if (S.csec === '_nodes') body.append(...kidsOf(nodesSetPage()));
+    else if (S.csec === '_relay') body.append(h('div', { class: 'fhead' }, h('h2', {}, 'Handy-App (Weiterleitung)'), wikiLink('Panel-settings', 'phone-app-relay')), relayCard());
+    else if (S.csec === '_ui') body.append(h('div', { class: 'fhead' }, h('h2', {}, 'Oberfläche & Zugang'), wikiLink('Panel-settings', 'interface-and-access')), h('div', { class: 'cols2' }, uiCard(), aboutCard()));
     else { const ro = cfg.readonly.find((r) => 'ro:' + r.key === S.csec); if (ro) body.append(h('div', { class: 'fhead' }, h('h2', {}, ro.title), h('span', { class: 'pill mute' }, 'nur Ansicht')), h('p', { class: 'muted' }, 'Nur zur Ansicht. Schlüssel und Passwörter sind ausgeblendet.'), h('div', { class: 'card pad' }, readonlyFor(ro))); }
   }
   fill(page, top, h('div', { class: 'settings' }, snav, h('div', {}, mnav, body)));
-  if (S.csec === '_audit') { const t = $('#audit'); if (t && S.audit) fillAudit(t); }
+  if (S.snavTop) snav.scrollTop = S.snavTop;
+  if (keepMain != null) mainEl.scrollTop = keepMain;
+  S.drawnSec = S.csec;
   if (S.focusField) {
     const k = S.focusField; S.focusField = null;
     const row = document.querySelector(`.field[data-k="${CSS.escape(k)}"]`);
@@ -3917,7 +4366,7 @@ function searchResults(q) {
   return [h('div', { class: 'fhead' }, h('h2', {}, 'Suche'), h('span', { class: 'muted' }, `${hits.length} Treffer für „${q}“`), h('button', { class: 'btn small ghost', onclick: () => { S.sq = ''; drawSettings(); } }, icon('close', 'sm'), 'Suche leeren')),
     hits.length ? h('div', { class: 'sres' }, hits.slice(0, 80).map(({ s, f }) => h('a', { href: '#/settings/' + encodeURIComponent(s.key), onclick: () => { S.sq = ''; S.focusField = f.k; if (S.csec === s.key) setTimeout(drawSettings, 0); } },
       h('span', {}, h('b', {}, f.label), f.tier >= 3 ? h('span', { class: 'tag3' }, 'gefährlich') : f.tier === 2 ? h('span', { class: 'tag2' }, 'kritisch') : null),
-      h('span', { class: 'p' }, `${secTitle(s)}${f.advanced ? ' · Weitere Felder' : ''}`),
+      h('span', { class: 'p' }, `${secTitle(s)}${f.advanced ? ' · Weitere Einstellungen' : ''}`),
       h('span', { class: 'val' }, String(show(f) ?? ''))))) : h('div', { class: 'empty' }, h('b', {}, 'Nichts gefunden'), 'Versuch es mit einem anderen Begriff, z. B. „MQTT“, „Sende“ oder „Position“.')];
 }
 
@@ -3958,18 +4407,19 @@ function formFor(sec) {
   const edits = S.cedits[sec.key] ||= {};
   const restart = restartOf(sec.key);
   const out = [h('div', { class: 'fhead' }, h('h2', {}, sec.title), tierTag(sec),
-    h('span', { class: 'pill ' + (restart ? 'warn' : 'mute') }, restart ? 'Speichern startet die Node neu' : 'ohne Neustart')),
+    h('span', { class: 'pill ' + (restart ? 'warn' : 'mute') }, restart ? 'Speichern startet die Node neu' : 'ohne Neustart'),
+    sec.wiki ? [h('span', { class: 'grow' }), wikiLink(...sec.wiki)] : null),
   sec.hint ? h('p', { class: 'muted', style: 'margin-top:2px' }, sec.hint) : null];
   if (sec.tier >= 3) out.push(h('div', { class: 'note t3' }, icon('info', 'sm'), 'Gefährlicher Bereich: Falsche Werte können die Node dauerhaft vom Panel trennen (Rückweg dann nur per USB oder Bluetooth). Das Panel verlangt vor dem Senden ein Wort als Bestätigung.'));
   else if (sec.tier === 2) out.push(h('div', { class: 'note t2' }, icon('info', 'sm'), 'Kritischer Bereich: Falsche Werte können die Node vom Netz trennen. Das Panel fragt vor dem Senden nach.'));
-  if (sec.key === 'owner') out.push(h('div', { class: 'note info' }, icon('info', 'sm'), h('span', {}, 'Neustart der Node und „Neu von der Node laden“ stehen unter ', h('a', { href: '#/settings/_maint' }, 'Wartung'), '.')));
+  if (sec.key === 'owner') out.push(h('div', { class: 'note info' }, icon('info', 'sm'), h('span', {}, 'Neustart der Node und „Neu von der Node laden“ stehen unter ', h('a', { href: '#/status/maint' }, 'Status › Wartung'), '.')));
   const disabled = !S.cfg.loaded || !!S.cpending;
 
   const row = (f) => {
     const dirty = f.k in edits;
     const cur = dirty ? edits[f.k] : f.value;
     let ctl;
-    const mark = () => { refreshBar(sec); const r = ctl?.closest?.('.field'); if (r) r.classList.toggle('dirty', f.k in edits); };
+    const mark = () => { refreshBar(sec); const r = ctl?.closest?.('.field'); if (r) r.classList.toggle('dirty', f.k in edits); refreshDeps(); if (sec.key === 'config.lora') loraCheck(sec); };
     const setVal = (v, same) => { if (same) delete edits[f.k]; else edits[f.k] = v; mark(); };
     if (f.type === 'bool') ctl = h('span', { class: 'switch' }, h('input', { type: 'checkbox', role: 'switch', id: 'f_' + f.k, checked: !!cur, disabled, onchange: (e) => setVal(e.target.checked, e.target.checked === f.value) }));
     else if (f.type === 'enum') ctl = h('select', { id: 'f_' + f.k, disabled, onchange: (e) => { const v = f.numeric ? Number(e.target.value) : e.target.value; setVal(v, String(v) === String(f.value)); } },
@@ -4002,20 +4452,54 @@ function formFor(sec) {
         h('button', { type: 'button', class: 'btn small', disabled, onclick: () => { edits[f.k] = ['', '', '']; drawSettings(); } }, 'Alle entfernen'));
     } else ctl = h('input', { type: 'text', id: 'f_' + f.k, value: cur ?? '', maxlength: f.maxBytes || 100, disabled, oninput: (e) => setVal(e.target.value, e.target.value === f.value) });
     const rt = rangeText(f);
-    return h('div', { class: 'field' + (f.tier >= 3 ? ' t3' : f.tier === 2 ? ' t2' : '') + (dirty ? ' dirty' : ''), 'data-k': f.k },
-      h('label', { for: 'f_' + f.k }, f.label, f.tier >= 3 && sec.tier < 3 ? h('span', { class: 'tag3' }, 'gefährlich') : f.tier === 2 && sec.tier < 2 ? h('span', { class: 'tag2' }, 'kritisch') : null, f.advanced ? h('div', { class: 'raw' }, f.raw) : null),
+    return h('div', { class: 'field' + (f.tier >= 3 ? ' t3' : f.tier === 2 ? ' t2' : '') + (dirty ? ' dirty' : '') + (f.dep ? ' sub' : '') + (depOff(f) ? ' inactive' : ''), 'data-k': f.k, 'data-dep': f.dep?.k || null },
+      h('label', { for: 'f_' + f.k, title: f.raw }, f.label, f.tier >= 3 && sec.tier < 3 ? h('span', { class: 'tag3' }, 'gefährlich') : f.tier === 2 && sec.tier < 2 ? h('span', { class: 'tag2' }, 'kritisch') : null),
       h('div', { class: 'ctl' + (f.type === 'keys' || f.type === 'secret' || f.type === 'secretbytes' ? ' wide' : '') }, ctl, f.unit ? h('span', { class: 'unit' }, f.unit) : null),
-      f.help || rt ? h('div', { class: 'help' + (f.help && f.help.startsWith('ACHTUNG') ? ' warn' : '') }, f.help || '', f.help && rt ? ' ' : '', rt) : null);
+      f.help || rt ? h('div', { class: 'help' + (f.help && f.help.startsWith('ACHTUNG') ? ' warn' : '') }, f.help || '', f.help && rt ? ' ' : '', rt) : null,
+      f.dep ? h('div', { class: 'help depnote' }, `Wirkt nur, wenn „${depLabel(f)}“ ${f.dep.not != null ? 'nicht auf ' + depValLabel(f, f.dep.not) + ' steht' : f.dep.eq === true ? 'an ist' : 'auf ' + depValLabel(f, f.dep.eq) + ' steht'}.`) : null);
   };
+  // Abhängige Felder (z. B. feste IP nur bei „Feste IP-Adresse“) werden blass gezeigt, wenn sie gerade nichts bewirken
+  const curOf = (k) => { const g = sec.fields.find((x) => x.k === k); return g ? (k in edits ? edits[k] : g.value) : undefined; };
+  const depOff = (f) => { if (!f.dep) return false; const v = curOf(f.dep.k); return f.dep.not != null ? String(v) === String(f.dep.not) : f.dep.eq === true ? !v : String(v) !== String(f.dep.eq); };
+  const depLabel = (f) => sec.fields.find((x) => x.k === f.dep.k)?.label || f.dep.k;
+  const depValLabel = (f, v) => { const g = sec.fields.find((x) => x.k === f.dep.k); return `„${(g?.options || []).find((o) => String(o.v) === String(v))?.label ?? v}“`; };
+  const refreshDeps = () => { for (const r of document.querySelectorAll('.field[data-dep]')) { const f = sec.fields.find((x) => x.k === r.dataset.k); if (f) r.classList.toggle('inactive', depOff(f)); } };
 
   if (!S.cfg.loaded) out.push(h('div', { class: 'note t2' }, 'Die Werte sind noch nicht von der Node geladen. Drücke oben „Neu von der Node laden“.'));
+  if (sec.key === 'config.lora') { out.push(h('div', { id: 'lorachk' })); setTimeout(() => loraCheck(sec), 0); }
   const main = sec.fields.filter((f) => !f.advanced), adv = sec.fields.filter((f) => f.advanced);
   if (main.length) out.push(h('div', { class: 'card fcard' }, main.map(row)));
-  if (adv.length) out.push(h('details', { class: 'adv', open: !main.length || adv.some((f) => f.k in edits) }, h('summary', {}, `Weitere Felder (${adv.length})`), h('div', { class: 'card fcard' }, adv.map(row))));
+  if (adv.length) {
+    const was = S.advOpen?.[sec.key];
+    out.push(h('details', { class: 'adv', 'data-sec': sec.key, open: !main.length || adv.some((f) => f.k in edits) || !!was },
+      h('summary', {}, h('span', {}, `Weitere Einstellungen (${adv.length})`), h('span', { class: 'small muted' }, 'Selten nötig. Im Zweifel so lassen.')),
+      h('div', { class: 'card fcard' }, adv.map(row))));
+  }
   out.push(...tools(sec));
   out.push(h('div', { class: 'savebar', id: 'savebar' }));
   setTimeout(() => refreshBar(sec), 0);
   return out;
+}
+
+// Region und Preset prüfen: Firmware 2.8 meldet, welche Presets in welcher Region erlaubt sind und welche Regionen nur für
+// Funkamateure gelten (regionPresets). Ältere Firmware meldet das nicht, dann prüft das Panel nur „Region nicht gesetzt“.
+function loraCheck(sec) {
+  const el = $('#lorachk');
+  if (!el) return;
+  const ed = S.cedits[sec.key] || {};
+  const fld = (k) => sec.fields.find((f) => f.k === k);
+  const val = (k) => (k in ed ? ed[k] : fld(k)?.value);
+  const lab = (k, v) => (fld(k)?.options || []).find((o) => String(o.v) === String(v))?.label || v;
+  const region = val('region'), preset = val('modemPreset'), usePreset = val('usePreset') !== false;
+  const g = S.cfg.regionPresets?.[region];
+  const licensed = !!S.cfg.sections.find((s) => s.key === 'owner')?.fields.find((f) => f.k === 'isLicensed')?.value;
+  const notes = [];
+  if (region === 'UNSET') notes.push(['t3', 'Keine Region gesetzt: Die Node sendet erst, wenn eine Region eingestellt ist.']);
+  if (g && usePreset && preset && !g.presets.includes(preset)) {
+    notes.push(['t3', `Das Preset „${lab('modemPreset', preset)}“ ist in der Region „${lab('region', region)}“ nicht erlaubt. Erlaubt sind: ${g.presets.map((p) => lab('modemPreset', p)).join(', ')}${g.def ? `. Standard: ${lab('modemPreset', g.def)}` : ''}.`]);
+  }
+  if (g?.licensed && !licensed) notes.push(['t2', `Die Region „${lab('region', region)}“ ist nur für lizenzierte Funkamateure. Setze unter „Name“ das Kennzeichen „Lizenzierter Funkamateur“, wenn du eine Lizenz hast.`]);
+  fill(el, notes.map(([c, t]) => h('div', { class: 'note ' + c }, icon('info', 'sm'), h('span', {}, t))));
 }
 
 function refreshBar(sec) {
@@ -4074,6 +4558,21 @@ async function reload() {
 }
 
 // Wartung: Neu laden, Neustart, Hinweis auf feste Position
+// Status › Wartung: Neu laden, Neustart, Export, Datenbank-Backup, Konfiguration sichern, Änderungsprotokoll
+async function renderMaint(page) {
+  clearInterval(S.sl?.timer);
+  fill(page, h('div', { class: 'pagehead' }, h('h2', {}, 'Status'), statusViewSeg()), h('div', { class: 'skel' }, 'Lade …'));
+  if (!S.cfg) { try { await loadCfg(); } catch { /* Seite geht auch ohne */ } }
+  if (S.tab !== 'status' || S.stView !== 'maint') return;
+  fill(page, h('div', { class: 'pagehead' }, h('h2', {}, 'Status'), statusViewSeg(), h('span', { class: 'grow' }), wikiLink('Maintenance-and-backup')),
+    ...maintenance(), h('div', { style: 'height:22px' }), ...cfgFilePage(), h('div', { style: 'height:22px' }),
+    h('div', { class: 'fhead', id: 'auditsec' }, h('h2', {}, 'Änderungsprotokoll')),
+    h('p', { class: 'muted' }, 'Jede Änderung über dieses Panel mit altem und neuem Wert. Schlüssel und Passwörter stehen hier nie.'),
+    h('div', { class: 'card pad', id: 'audit' }, h('div', { class: 'skel' }, 'Lade …')));
+  try { S.audit = await api('GET', '/api/panel/audit?limit=30'); } catch { /* egal */ }
+  const t = $('#audit'); if (t) fillAudit(t);
+  if (S.arg === 'audit') $('#auditsec')?.scrollIntoView({ block: 'start' });
+}
 function maintenance() {
   return [h('div', { class: 'fhead' }, h('h2', {}, 'Wartung')),
     h('div', { class: 'cols2' },
@@ -4089,9 +4588,6 @@ function maintenance() {
       h('div', { class: 'card pad' }, h('h3', {}, icon('pin', 'sm'), 'Feste Position'),
         h('p', { class: 'muted', style: 'margin-top:8px' }, `Setzen und Entfernen der festen Position stehen im Abschnitt „Position senden“.${S.cfg.fixedPosition ? ' Aktuell ist eine feste Position gesetzt.' : ''}`),
         h('div', { class: 'actions' }, h('a', { class: 'btn', href: '#/settings/config.position' }, 'Zu „Position senden“'))),
-      h('div', { class: 'card pad' }, h('h3', {}, icon('history', 'sm'), 'Änderungsprotokoll'),
-        h('p', { class: 'muted', style: 'margin-top:8px' }, 'Alle Änderungen über das Panel mit altem und neuem Wert und dem Ergebnis der Kontrolle.'),
-        h('div', { class: 'actions' }, h('a', { class: 'btn', href: '#/settings/_audit' }, 'Protokoll öffnen'))),
       exportCard(), backupCard())];
 }
 
@@ -4101,7 +4597,7 @@ function alertsPage() {
   const box = h('div', { id: 'alertsbox' }, h('div', { class: 'skel' }, 'Lade …'));
   Promise.all([api('GET', '/api/alerts'), S.nodes ? null : loadNodes()]).then(([a]) => { S.alerts = a; drawAlerts(); })
     .catch((e) => fill(box, h('div', { class: 'card pad' }, h('p', { class: 'muted' }, e.message))));
-  return [h('div', { class: 'fhead' }, h('h2', {}, 'Warnungen')),
+  return [h('div', { class: 'pagehead' }, h('h2', {}, 'Warnungen'), h('span', { class: 'grow' }), wikiLink('Automation-and-alerts', 'alerts')),
     h('p', { class: 'muted' }, 'Mesh Control prüft alle paar Minuten die Daten der verbundenen Node und meldet Auffälliges über die Benachrichtigungen (ntfy oder Push im Browser). Eine Warnung kommt einmal, wenn es passiert, und erst nach der eingestellten Zeit wieder, solange es anhält.'),
     box];
 }
@@ -4170,7 +4666,7 @@ function drawAlerts() {
   };
   const RULE = { offline: 'Nicht gehört', back: 'Wieder da', battery: 'Akku', voltage: 'Spannung', newNode: 'Neue Node', airtime: 'Auslastung' };
   fill(box,
-    h('div', { class: 'warnbox', style: 'margin-bottom:12px' }, 'Warnungen kommen nur an, wenn unter ', h('a', { href: '#/connect' }, 'Verbindung › Benachrichtigungen'), ' ntfy oder Push eingerichtet ist.'),
+    h('div', { class: 'warnbox', style: 'margin-bottom:12px' }, 'Warnungen kommen nur an, wenn unter ', h('a', { href: '#/settings/_notify' }, 'Einstellungen › Benachrichtigungen'), ' ntfy oder Push eingerichtet ist.'),
     card(R.offline, 'Node nicht mehr gehört', 'Zum Beispiel wenn ein Repeater oder eine Solar-Node ausfällt.',
       h('div', { class: 'bkrow' }, fld('Nicht gehört seit', bind(numIn(R.offline.hours, { min: 0.5, max: 720, step: 0.5 }), R.offline, 'hours'), 'Std.')),
       scopeRow(R.offline, false),
@@ -4201,7 +4697,7 @@ function autoPage() {
   const box = h('div', { id: 'autobox' }, h('div', { class: 'skel' }, 'Lade …'));
   Promise.all([api('GET', '/api/automation'), S.nodes ? null : loadNodes()]).then(([a]) => { S.auto = a; S.autoEdit = JSON.parse(JSON.stringify(a.config)); drawAuto(); })
     .catch((e) => fill(box, h('div', { class: 'card pad' }, h('p', { class: 'muted' }, e.message))));
-  return [h('div', { class: 'pagehead' }, h('h2', {}, 'Automatisierung')),
+  return [h('div', { class: 'pagehead' }, h('h2', {}, 'Automatisierung'), h('span', { class: 'grow' }), wikiLink('Automation-and-alerts')),
     h('p', { class: 'muted' }, 'Mesh Control antwortet selbst auf Stichworte (z. B. „ping“) und sendet geplante Nachrichten über die verbundene Node. Automatische Nachrichten sind im Chat als „Bot“ markiert und zählen zum Stundenlimit des Panels.'),
     box];
 }
@@ -4289,7 +4785,8 @@ function drawAuto() {
 const RET_KINDS = [['messages', 'Nachrichten', 'Text- und Direktnachrichten, auch die aus dem Panel gesendeten.'],
   ['packets', 'Andere Pakete', 'Alle übrigen empfangenen Pakete (Rohdaten), Sendeaufträge und Ereignisse.'],
   ['telemetry', 'Messwerte', 'Telemetrie (Akku, Umwelt, Statistik) und Nachbar-Infos.'],
-  ['positions', 'Positionen und Traceroutes', 'Positionsverlauf (Spuren, Abdeckung) und vergangene Traceroutes.']];
+  ['positions', 'Positionen und Traceroutes', 'Positionsverlauf (Spuren, Abdeckung) und vergangene Traceroutes.'],
+  ['nodes', 'Nicht mehr gehörte Nodes', 'Nodes, die so lange nicht gehört wurden, verschwinden aus der Liste (nie die eigene, nie Favoriten). Hört die Node sie wieder, erscheinen sie neu.']];
 const RET_OPTS = [[0, 'Unbegrenzt'], [7, '7 Tage'], [30, '30 Tage'], [90, '90 Tage'], [120, '120 Tage'], [180, '180 Tage'], [365, '1 Jahr'], [730, '2 Jahre'], [1825, '5 Jahre']];
 function retentionPage() {
   const box = h('div', { id: 'retbox' }, h('div', { class: 'skel' }, 'Lade …'));
@@ -4679,6 +5176,7 @@ function connectLive() {
     if (['verified', 'mismatch', 'failed', 'unverified', 'loaded'].includes(d.event)) {
       try { S.cfg = await api('GET', '/api/panel/config'); S.audit = await api('GET', '/api/panel/audit?limit=15'); } catch { /* egal */ }
       if (S.tab === 'settings') drawSettings();
+      if (S.tab === 'status' && S.stView === 'maint') { const t = $('#audit'); if (t) fillAudit(t); }
     }
   });
 }

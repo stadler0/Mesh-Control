@@ -37,6 +37,9 @@
     TRACEROUTE_APP: { cat: 'traceroute', label: 'Traceroute', type: 'meshtastic.RouteDiscovery' },
     NEIGHBORINFO_APP: { cat: 'neighbor', label: 'Nachbarn', type: 'meshtastic.NeighborInfo' },
     ADMIN_APP: { cat: 'other', label: 'Admin' },
+    // Firmware 2.7.20 / 2.8
+    NODE_STATUS_APP: { cat: 'nodeinfo', label: 'Statusmeldung', type: 'meshtastic.StatusMessage' },
+    MESH_BEACON_APP: { cat: 'other', label: 'Beacon', type: 'meshtastic.MeshBeacon' },
   };
 
   // Daten, die man bei einem Node anfragen kann (wie in der Android-App): Paket mit want_response
@@ -91,11 +94,16 @@
     return 23905787.925 / 2 ** bits;
   }
 
+  // Positionen bei 0,0 ("Null Island") und knapp daneben (bis ca. 11 km) stammen von Nodes ohne GPS-Fix oder mit falschem
+  // Eintrag: dort steht keine echte Node (offener Atlantik). Ebenso unmögliche Werte.
+  const NULL_ISLAND = 0.1;
+  const isNullIsland = (lat, lon) => Math.abs(lat) < NULL_ISLAND && Math.abs(lon) < NULL_ISLAND;
   function convertPosition(p) {
     if (!p || p.latitudeI == null || p.longitudeI == null) return null;
-    if (p.latitudeI === 0 && p.longitudeI === 0) return null;
+    const lat = p.latitudeI * 1e-7, lon = p.longitudeI * 1e-7;
+    if (!(lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180) || isNullIsland(lat, lon)) return null;
     return {
-      lat: p.latitudeI * 1e-7, lon: p.longitudeI * 1e-7, alt: p.altitude ?? null,
+      lat, lon, alt: p.altitude ?? null,
       time: p.time || null, precision: precisionMeters(p.precisionBits), sats: p.satsInView ?? null,
       speed: p.groundSpeed ?? null,
     };
@@ -127,7 +135,8 @@
       };
       this.payloadTypes = {};
       for (const [port, info] of Object.entries(PORTS)) {
-        if (info.type && info.type !== 'text') this.payloadTypes[port] = protoRoot.lookupType(info.type);
+        // Typen neuerer Firmware fehlen in älteren Protobufs: dann bleibt der Inhalt undekodiert
+        if (info.type && info.type !== 'text') { try { this.payloadTypes[port] = protoRoot.lookupType(info.type); } catch { /* fehlt */ } }
       }
       this.listeners = {};
       this.reset();
@@ -135,6 +144,8 @@
 
     reset() {
       this.nodes = new Map();
+      // In Mesh Control gelöschte Nodes: erst wieder speichern, wenn ein Paket VON ihnen kommt (nicht schon, wenn andere sie erwähnen)
+      this.deleted = new Set();
       this.packets = [];
       this.myNum = null;
       this.myInfo = null;
@@ -481,6 +492,7 @@
         n.lastHeard = Math.max(n.lastHeard, p.time);
         if (p.hops != null) n.hopsAway = p.hops;
         n.viaMqtt = p.viaMqtt;
+        n.transport = transportKind(p) || n.transport || null;
         if (p.snr != null || p.rssi != null) {
           n.snr = p.snr;
           n.rssi = p.rssi;
@@ -530,6 +542,7 @@
           if (pl.localStats && p.from === this.myNum) this.localStats = { ...pl.localStats, at: p.time };
           break;
         case 'PAXCOUNTER_APP': n.pax = { ...pl, at: p.time }; break;
+        case 'NODE_STATUS_APP': n.status = { text: String(pl.status || '').slice(0, 200), at: p.time }; break;
         case 'NEIGHBORINFO_APP':
           n.neighbors = { list: (pl.neighbors || []).map((x) => ({ num: x.nodeId >>> 0, snr: x.snr })), at: p.time };
           for (const x of n.neighbors.list) this.node(x.num);
@@ -687,6 +700,10 @@
           return `WLAN ${pl.wifi ?? 0} · BLE ${pl.ble ?? 0}`;
         case 'STORE_FORWARD_APP':
           return pl.rr ? String(pl.rr).replace(/_/g, ' ').toLowerCase() : 'Store & Forward';
+        case 'NODE_STATUS_APP':
+          return pl.status || '';
+        case 'MESH_BEACON_APP':
+          return [pl.message, pl.offerChannel?.name && `Kanal ${pl.offerChannel.name}`, pl.offerRegion, pl.offerPreset].filter(Boolean).join(' · ');
         default:
           if (pl.text != null) return pl.text;
           return '';
@@ -950,8 +967,19 @@
     return out;
   }
 
+  // Übertragungsweg eines Pakets: rf (LoRa), mqtt (über das Internet), udp (LAN, Firmware 2.6+); null = unbekannt/lokal.
+  // Ältere Firmware schickt transport_mechanism nicht: dann zählt ein gemessenes Funksignal als rf.
+  function transportKind(p) {
+    if (p.local || p.replay) return null;
+    const t = p.packetObj?.transportMechanism;
+    if (p.viaMqtt || t === 'TRANSPORT_MQTT') return 'mqtt';
+    if (t === 'TRANSPORT_MULTICAST_UDP' || t === 'TRANSPORT_UNICAST_UDP') return 'udp';
+    if (typeof t === 'string' && t.startsWith('TRANSPORT_LORA')) return 'rf';
+    return p.rssi != null ? 'rf' : null;
+  }
+
   global.Mesh = {
     MeshCore, CATEGORIES, PORTS, REQUESTS, ROUTING_ERRORS, BROADCAST, nodeId, distance, bearing,
-    fmtDistance, fmtDuration, parseFrames, convertPosition,
+    fmtDistance, fmtDuration, parseFrames, convertPosition, isNullIsland, transportKind,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

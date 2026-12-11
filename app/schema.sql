@@ -426,3 +426,65 @@ BEGIN
   RETURN NULL;
 END $$;
 CREATE OR REPLACE TRIGGER packets_heard_nodes AFTER INSERT ON packets FOR EACH ROW WHEN (NOT NEW.replay) EXECUTE FUNCTION heard_nodes_track();
+
+-- ---------------------------------------------------------------------------
+-- v0.7: Notizen und Namensverlauf je Node, Ausblenden, Statusmeldung (Firmware 2.7.20+), Übertragungsweg, Kartenmarkierungen
+
+ALTER TABLE nodes ADD COLUMN IF NOT EXISTS is_hidden      BOOLEAN;      -- in Mesh Control ausgeblendet (Liste, Karte); nur über den Filter sichtbar
+ALTER TABLE nodes ADD COLUMN IF NOT EXISTS status_text    TEXT;         -- letzte Statusmeldung (NODE_STATUS_APP)
+ALTER TABLE nodes ADD COLUMN IF NOT EXISTS status_time    TIMESTAMPTZ;
+ALTER TABLE nodes ADD COLUMN IF NOT EXISTS last_transport TEXT;         -- Weg des letzten Pakets: rf | mqtt | udp
+
+-- Eigene Notiz je Node (nur in Mesh Control, wird nie gesendet)
+CREATE TABLE IF NOT EXISTS node_notes (
+  num      BIGINT PRIMARY KEY,
+  note     TEXT NOT NULL,
+  updated  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Verlauf der Namen: ein Eintrag je Wechsel von langem oder kurzem Namen (Trigger auf nodes)
+CREATE TABLE IF NOT EXISTS node_names (
+  num         BIGINT NOT NULL,
+  time        TIMESTAMPTZ NOT NULL,
+  long_name   TEXT,
+  short_name  TEXT,
+  PRIMARY KEY (num, time)
+);
+CREATE OR REPLACE FUNCTION node_names_track() RETURNS trigger LANGUAGE plpgsql SET search_path FROM CURRENT AS $$
+BEGIN
+  IF NEW.long_name IS NULL AND NEW.short_name IS NULL THEN RETURN NULL; END IF;
+  IF TG_OP = 'UPDATE' AND NEW.long_name IS NOT DISTINCT FROM OLD.long_name AND NEW.short_name IS NOT DISTINCT FROM OLD.short_name THEN RETURN NULL; END IF;
+  -- gleicher Stand wie der letzte Eintrag (z. B. Node gelöscht und wieder gehört): nichts eintragen
+  IF EXISTS (SELECT 1 FROM (SELECT long_name, short_name FROM node_names WHERE num = NEW.num ORDER BY time DESC LIMIT 1) x
+             WHERE x.long_name IS NOT DISTINCT FROM NEW.long_name AND x.short_name IS NOT DISTINCT FROM NEW.short_name) THEN RETURN NULL; END IF;
+  INSERT INTO node_names (num, time, long_name, short_name) VALUES (NEW.num, clock_timestamp(), NEW.long_name, NEW.short_name) ON CONFLICT DO NOTHING;
+  RETURN NULL;
+END $$;
+CREATE OR REPLACE TRIGGER nodes_names AFTER INSERT OR UPDATE OF long_name, short_name ON nodes FOR EACH ROW EXECUTE FUNCTION node_names_track();
+-- Bestehende Nodes: heutiger Name als erster Eintrag
+INSERT INTO node_names (num, time, long_name, short_name)
+SELECT n.num, COALESCE(n.first_seen, now()), n.long_name, n.short_name FROM nodes n
+WHERE (n.long_name IS NOT NULL OR n.short_name IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM node_names x WHERE x.num = n.num)
+ON CONFLICT DO NOTHING;
+
+-- Eigene Markierungen auf der Karte (Planung, z. B. möglicher Standort eines Repeaters); werden nie ins Netz gesendet
+CREATE TABLE IF NOT EXISTS map_marks (
+  id       BIGSERIAL PRIMARY KEY,
+  lat      DOUBLE PRECISION NOT NULL,
+  lon      DOUBLE PRECISION NOT NULL,
+  name     TEXT NOT NULL,
+  note     TEXT,
+  created  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Positionen bei 0,0 ("Null Island"): kommen von Nodes ohne GPS-Fix oder mit falsch eingetragener Position. Einmalig aufräumen,
+-- neue verwirft core.convertPosition.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM meta WHERE key = 'v07_null_island') THEN
+    DELETE FROM positions WHERE abs(lat) < 0.1 AND abs(lon) < 0.1;
+    UPDATE nodes SET lat = NULL, lon = NULL, alt = NULL, pos_precision = NULL WHERE abs(lat) < 0.1 AND abs(lon) < 0.1;
+    INSERT INTO meta (key, value) VALUES ('v07_null_island', now()::text) ON CONFLICT (key) DO NOTHING;
+  END IF;
+END $$;

@@ -19,7 +19,9 @@ function createStore({ pool, core, log, afterIngest = () => {} }) {
         hopsAway: r.hops_away, viaMqtt: !!r.via_mqtt, snr: r.last_snr, rssi: r.last_rssi, firmware: r.firmware,
         isFavorite: !!r.is_favorite, isIgnored: !!r.is_ignored, isMuted: !!r.is_muted, keyVerified: !!r.key_verified,
         unmessagable: !!r.is_unmessagable, unmsgKnown: r.unmsg_known ?? undefined, // nur zum Lesen; n.user bleibt leer, damit ein unbekannter Wert in der Datenbank nicht überschrieben wird
+        transport: r.last_transport || null,
       });
+      if (r.status_text != null) n.status = { text: r.status_text, at: r.status_time ? r.status_time.getTime() : 0 };
       if (r.lat != null) n.pos = { lat: r.lat, lon: r.lon, alt: r.alt, precision: r.pos_precision || 0, at: r.pos_time ? r.pos_time.getTime() : 0 };
     }
     log(`Bereit: ${rows.length} Nodes geladen, eigener Node ${core.myNum ? nodeId(core.myNum) : 'unbekannt'}`);
@@ -145,8 +147,9 @@ function createStore({ pool, core, log, afterIngest = () => {} }) {
     await c.query(
       `INSERT INTO nodes (num, node_id, long_name, short_name, hw_model, role, public_key, is_licensed, is_unmessagable, firmware,
          first_seen, last_heard, hops_away, via_mqtt, last_snr, last_rssi, lat, lon, alt, pos_precision, pos_time,
-         battery, voltage, ch_util, air_util, uptime, metrics_time, is_favorite, is_ignored, is_muted, key_verified, unmsg_known, updated_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32, now())
+         battery, voltage, ch_util, air_util, uptime, metrics_time, is_favorite, is_ignored, is_muted, key_verified, unmsg_known,
+         status_text, status_time, last_transport, updated_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35, now())
        ON CONFLICT (num) DO UPDATE SET
          is_favorite = COALESCE(EXCLUDED.is_favorite, nodes.is_favorite),
          is_ignored = COALESCE(EXCLUDED.is_ignored, nodes.is_ignored),
@@ -180,13 +183,18 @@ function createStore({ pool, core, log, afterIngest = () => {} }) {
          air_util = CASE WHEN EXCLUDED.metrics_time >= nodes.metrics_time OR nodes.metrics_time IS NULL THEN COALESCE(EXCLUDED.air_util, nodes.air_util) ELSE nodes.air_util END,
          uptime = CASE WHEN EXCLUDED.metrics_time >= nodes.metrics_time OR nodes.metrics_time IS NULL THEN COALESCE(EXCLUDED.uptime, nodes.uptime) ELSE nodes.uptime END,
          metrics_time = GREATEST(nodes.metrics_time, EXCLUDED.metrics_time),
+         status_text = CASE WHEN EXCLUDED.status_time IS NOT NULL AND (nodes.status_time IS NULL OR EXCLUDED.status_time >= nodes.status_time) THEN EXCLUDED.status_text ELSE nodes.status_text END,
+         status_time = GREATEST(nodes.status_time, EXCLUDED.status_time),
+         last_transport = CASE WHEN nodes.last_heard IS NULL OR EXCLUDED.last_heard >= nodes.last_heard
+                               THEN COALESCE(EXCLUDED.last_transport, nodes.last_transport) ELSE nodes.last_transport END,
          updated_at = now()`,
       [n.num, n.id, n.longName || null, n.shortName || null, n.hwModel || null, n.role || null, n.publicKey || null,
         u.isLicensed ?? null, u.isUnmessagable ?? null, n.firmware || null,
         ts(n.firstSeen || n.lastHeard), ts(n.lastHeard), n.hopsAway ?? null, n.viaMqtt ?? null, n.snr ?? null, n.rssi ?? null,
         n.pos?.lat ?? null, n.pos?.lon ?? null, n.pos?.alt ?? null, n.pos?.precision ?? null, ts(n.pos?.at || n.pos?.time * 1000),
         m.batteryLevel ?? null, m.voltage ?? null, m.channelUtilization ?? null, m.airUtilTx ?? null, m.uptimeSeconds ?? null,
-        ts(m.at || n.lastHeard), n.isFavorite ?? null, n.isIgnored ?? null, n.isMuted ?? null, n.keyVerified ?? null, u.unmsgKnown ?? null]);
+        ts(m.at || n.lastHeard), n.isFavorite ?? null, n.isIgnored ?? null, n.isMuted ?? null, n.keyVerified ?? null, u.unmsgKnown ?? null,
+        n.status ? n.status.text : null, n.status ? ts(n.status.at) : null, n.transport || null]);
   }
 
   // ---------------------------------------------------------------------------
@@ -330,6 +338,7 @@ function createStore({ pool, core, log, afterIngest = () => {} }) {
         await safeTrackRadio(c, f, receiver);
         if (p) {
           touched.add(p.from);
+          core.deleted?.delete(p.from); // wieder gehört: gelöschte Node darf neu entstehen
           // Node zuerst anlegen, damit packet_count hochzählen kann
           await upsertNode(c, core.nodes.get(p.from));
           // Empfangszeit bei Mesh Control: Sekunden aus dem Frame-Kopf, Millisekunden im Feld seq (siehe session.js)
@@ -346,7 +355,7 @@ function createStore({ pool, core, log, afterIngest = () => {} }) {
           }
         }
       }
-      for (const num of touched) await upsertNode(c, core.nodes.get(num));
+      for (const num of touched) if (!core.deleted?.has(num)) await upsertNode(c, core.nodes.get(num));
       if (core.myNum && core.myNum !== savedMyNum) {
         await c.query(`INSERT INTO meta (key, value) VALUES ('my_num', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, [String(core.myNum)]);
         savedMyNum = core.myNum;

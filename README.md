@@ -4,16 +4,21 @@ Self-hosted web panel for **Meshtastic® nodes with WiFi or Ethernet**. The serv
 node (TCP interface, port 4403), stores everything in a database and gives you, in any browser including phones:
 
 - **Messages**: read and write on channels and direct messages, with delivery status, unread counters, full-text
-  search, **replies and emoji reactions**, and per-message details (receive time to the millisecond, relaying node, hops)
+  search, **replies and emoji reactions**, **@mentions** (suggestions while typing, highlighted, per channel: notify on all
+  messages, on mention only or never), markers for messages via MQTT or UDP and for **signed** messages (XEdDSA, firmware
+  2.8), and per-message details (receive time to the millisecond, relaying node, hops)
 - **Nodes**: searchable list with filters, full view per node with readings and up to 120 days of history
   (device, environment, air quality, power, statistics, signal, neighbours), GPS history, requests, traceroute,
   favourite/ignore/mute; nodes that are **not reachable** (not heard for a set time, or the last message to them failed)
   and nodes that are **not messageable** (routers, sensors) are marked in the list, the full view and on the map;
-  infrastructure nodes on older firmware that does not send this flag are marked **probably unattended**
+  infrastructure nodes on older firmware that does not send this flag are marked **probably unattended**; your own
+  **notes** per node, **name history**, **status messages** and **mesh beacons** (firmware 2.8), **aircraft** marked by
+  altitude, filter by transport (radio, MQTT, UDP), **hide** or **delete** nodes (optionally also from the node's NodeDB,
+  or automatically after a set time without being heard); positions at 0,0 ("Null Island") are ignored
 - **Map**: positions of all nodes with tracks, a **network graph** (who hears whom, from neighbour info, directly heard
   packets and traceroutes, with the key nodes that hold the mesh together), past traceroutes as lines between the nodes
   (SNR per hop), a **coverage map** (hexagons showing where your node heard others and how well) and **waypoints** (view, create, edit,
-  delete), on OpenStreetMap
+  delete), your own **planning marks** (never sent) and a **distance tool**, on OpenStreetMap
 - **Alerts** via ntfy/push: node not heard for a while, low battery, voltage dropping over days (solar), new node,
   high airtime
 - **Automation**: automatic replies to keywords (e.g. `ping` → `pong · direct · SNR 6.5 dB`) in direct messages and
@@ -27,8 +32,10 @@ node (TCP interface, port 4403), stores everything in a database and gives you, 
   deviation, farthest node)
 - **Status**: connection, radio, airtime, radio traffic of the last hour, events. **Device log**: collects the syslog of
   your radios (WiFi/Ethernet nodes) for troubleshooting without a USB cable, live, with filters and search
-- **Settings**: every node setting (device, LoRa, channels, modules, network, security …) with risk levels, confirmation
-  for dangerous changes, verification after writing and a change log. Create channels, import them from a link, share
+- **Settings**: every node setting (device, LoRa, channels, modules, network, security …) as a tidy overview per section,
+  with rarely needed fields folded away, a one-line explanation where a field is not obvious and links to the
+  [wiki](https://github.com/stadler0/Mesh-Control/wiki); risk levels, confirmation for dangerous changes, verification after
+  writing and a change log. Create channels, import them from a link, share
   and remove them
 - **Multiple nodes at the same time**: connect several nodes at once (default up to 8), switch the view in the header;
   each node has its own data store. Alerts, reports, automatic replies and metrics cover all connected nodes
@@ -36,7 +43,7 @@ node (TCP interface, port 4403), stores everything in a database and gives you, 
   a rate limit so no app can overload the node
 - **Prometheus metrics** at `/metrics` for Grafana (with a token)
 - **Notifications** for new messages via [ntfy](https://ntfy.sh) and browser push
-- **Installable as an app** (PWA), **CSV/JSON export** of messages, readings, positions and nodes, QR codes for channels
+- **Installable as an app** (PWA), **CSV/JSON export** of messages (filtered by conversation, sender, text and dates), readings, positions and nodes, QR codes for channels
 - **Database backup** from the UI: on demand or on a schedule (daily/weekly) with retention, download as a file
 - **Node configuration backup**: save all node settings as a file, compare a file with the node and restore selected
   sections (WiFi credentials, private keys and passwords never go into the file)
@@ -128,7 +135,7 @@ Update: `docker compose pull && docker compose up -d`. Build it yourself instead
 
 Then open `http://<host>:8080`. A setup dialog guides you through three steps: **language** (English or German),
 **password**, **connect node** (enter the IP address or search the network). The node's IP is shown in the Meshtastic
-app (Settings > Network) or in your router. Language and nodes can be changed later under **Connection**.
+app (Settings > Network) or in your router. Nodes can be changed later under **Connection**, language and password there or under **Settings › Interface & access**.
 
 Requirement on the node: WiFi (or Ethernet) is set up. The TCP interface on port 4403 is always on for WiFi nodes
 running the standard firmware.
@@ -188,7 +195,7 @@ scrape_configs:
 
 ### Notifications and app install
 
-- **ntfy** works everywhere: enter server and topic under **Connection > Notifications** and subscribe to the same topic in
+- **ntfy** works everywhere: enter server and topic under **Settings › Notifications** and subscribe to the same topic in
   the [ntfy app](https://ntfy.sh). On the public ntfy.sh server anyone who knows the topic name can read it, so pick a
   hard-to-guess name or run your own server.
 - **Browser push** and **installing as an app** require HTTPS (a browser rule, except for `localhost`). Put Mesh Control
@@ -206,7 +213,7 @@ or walk around with a tracker that sends its position often.
 
 ### Database backup and restore
 
-**Settings > Maintenance > Database backup** creates a backup of the whole database with `pg_dump` (included in the
+**Status › Maintenance › Database backup** creates a backup of the whole database with `pg_dump` (included in the
 image), on demand or automatically every day or week at a set hour, keeping the last N automatic backups. Backups are
 stored in the Docker volume `backups` (`/data/backups` in the container) and can be downloaded from the UI. A backup
 contains your messages and the password hash, so store it safely.
@@ -314,11 +321,12 @@ cd app && npm install && cd ..
 DATABASE_URL=postgres://user:pass@localhost:5432/meshcontrol_test bash test/run.sh
 ```
 
-Starts a simulated node (`test/mock-node.js`) and the server and checks the settings (117 checks), the panel
+Starts a simulated node (`test/mock-node.js`) and the server and checks the settings (125 checks), the panel
 (214 checks: sending, requests, writing and verifying settings, channels, map, history, access control) and the newer
 features (relay, export, notifications, app files, analytics, traceroutes, coverage, search, backups, alerts, waypoints,
 reachability, rate limit, automation, network graph, reports, metrics, several nodes at once, syslog, radio weather,
-"probably unattended").
+"probably unattended", notes and name history, hiding and deleting nodes, Null Island, aircraft, mentions, map marks,
+filtered export, signatures, beacons, status messages, transport).
 Contributions are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 If Mesh Control is useful to you, you can support its development with a coffee on [Ko-fi](https://ko-fi.com/stadler0). ☕

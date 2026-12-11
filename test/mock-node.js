@@ -105,6 +105,28 @@ http.createServer((req, res) => {
     });
     return;
   }
+  // Test-Hilfe (v0.7): beliebiges Paket schicken. {from, to, port (Nummer), type (Protobuf-Typ, z. B. "Position"), payload (Objekt),
+  // text, hops, viaMqtt, transport (TransportMechanism-Nummer), signed (xeddsa_signed)}
+  if (req.method === 'POST' && req.url === '/_packet') {
+    const ch = [];
+    req.on('data', (c) => ch.push(c));
+    req.on('end', () => {
+      try {
+        const b = JSON.parse(Buffer.concat(ch).toString() || '{}');
+        if (!sendToClient) throw new Error('kein Client');
+        let payload;
+        if (b.type) { const T = root.lookupType('meshtastic.' + b.type); payload = Buffer.from(T.encode(T.fromObject(b.payload || {})).finish()); } else payload = Buffer.from(b.text || '');
+        const hops = b.hops || 0;
+        const pkt = { from: b.from || SENDER, to: b.to ?? BROADCAST, id: 700001 + Math.floor(Math.random() * 1e6), channel: b.channel || 0, rxTime: Math.floor(Date.now() / 1000),
+          rxSnr: 5, rxRssi: -90, hopStart: 3, hopLimit: 3 - hops, viaMqtt: !!b.viaMqtt, decoded: { portnum: b.port, payload } };
+        if (b.transport != null) pkt.transportMechanism = b.transport;
+        if (b.signed) pkt.xeddsaSigned = true;
+        sendToClient({ packet: pkt });
+        res.writeHead(200); res.end('ok');
+      } catch (e) { res.writeHead(400); res.end(e.message); }
+    });
+    return;
+  }
   if (req.url === '/_noenv') { noEnv = true; res.writeHead(200); return res.end('ok'); }
   if (req.url === '/_env') { noEnv = false; res.writeHead(200); return res.end('ok'); }
   if (req.url === '/_hang') { hangReport = true; res.writeHead(200); return res.end('ok'); }
