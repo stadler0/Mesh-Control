@@ -153,7 +153,8 @@ async function until(fn, ms = 15000) { const end = Date.now() + ms; for (;;) { c
       check('Zustand: kind serial, Adresse = Pfad', ready?.link?.kind === 'serial' && ready?.link?.address === tty && ready?.active?.address === tty, JSON.stringify(ready?.link));
       const row = (await get('/api/connections')).json.list.find((c) => String(c.id) === id);
       check('Liste: kind serial, Baudrate 115200', row?.kind === 'serial' && row?.port === 115200 && row?.address === tty, JSON.stringify(row));
-      const nodes = (await get('/api/panel/nodes', id)).json;
+      // Neue Datenablage: die eigene Nummer steht erst nach der Node-Info der Node fest (kurz nach dem Verbinden)
+      const nodes = await until(async () => { const n = (await get('/api/panel/nodes', id)).json; return n?.me === MOCK3_NUM ? n : null; }, 15000);
       check('Panel-Daten der USB-Node', nodes?.me === MOCK3_NUM, JSON.stringify(nodes?.me));
       r = await post('/api/connections', { name: 'USB doppelt', kind: 'serial', host: tty, activate: true });
       check('Dasselbe Gerät nicht zweimal verbunden', r.status === 409, r.text);
