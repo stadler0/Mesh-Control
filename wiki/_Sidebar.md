@@ -1,6 +1,7 @@
 **[Mesh Control](Home)**
 
 - [Getting started](Getting-started)
+- [USB connection](USB-connection)
 - [Node settings](Node-settings)
   - [Device and user](Node-settings#device-and-user)
   - [Radio (LoRa) and channels](Node-settings#radio-lora-and-channels)

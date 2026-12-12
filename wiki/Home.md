@@ -1,4 +1,4 @@
-**Mesh Control** is a self-hosted web panel for Meshtastic® nodes with WiFi or Ethernet. It keeps a permanent connection
+**Mesh Control** is a self-hosted web panel for Meshtastic® nodes over WiFi, Ethernet or USB. It keeps a permanent connection
 to your node, stores everything in a database and lets you read and write messages, see nodes on a map, analyse your
 mesh and change every node setting from any browser.
 
@@ -8,6 +8,7 @@ The settings pages in Mesh Control link here with **More in the wiki**.
 ## Pages
 
 - [Getting started](Getting-started): install, first connection, using the phone app at the same time
+- [USB connection](USB-connection): nodes without WiFi, Docker and Proxmox setup, device log over USB, tested devices
 - [Node settings](Node-settings): name, device, radio (LoRa) and channels, position and power, network, Bluetooth, security
 - [Node settings: modules](Node-settings-modules): MQTT, telemetry, neighbour info, Store & Forward and all other modules
 - [Nodes and map](Nodes-and-map): notes, name history, hiding and deleting nodes, aircraft, signatures, map marks and distances, planner, filtered export

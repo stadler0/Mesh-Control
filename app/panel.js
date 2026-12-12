@@ -1072,6 +1072,21 @@ function createPanel({ pool, core, log, scrub, mesh }) {
     if (key.startsWith('channel.')) return core.channels[Number(key.slice(8))] || null;
     return null;
   }
+  // Nachbar-Info über Funk: Die Firmware (NeighborInfoModule) sendet trotz "Auch über Funk senden" nur an Apps und MQTT,
+  // wenn der Hauptkanal der Standardkanal ist (Schlüssel = Standard [0x01] und Name = Name des Presets) UND die Node auf dem
+  // Standard-Frequenzplatz funkt. Frequenzplatz: nur channel_num 0 zählt hier als Standard (ein von Hand gesetzter Platz kann
+  // zufällig derselbe sein; dann fehlt der Hinweis eben). true = sendet nicht über Funk.
+  function neighborNoLora() {
+    const lora = core.config.lora;
+    if (!lora || lora.usePreset === false) return false;
+    const i = Object.keys(core.channels).map(Number).find((n) => core.channels[n]?.role === 'PRIMARY') ?? 0;
+    const psk = core.channels[i]?.settings?.psk || '';
+    const key = psk ? Buffer.from(psk, 'base64') : Buffer.alloc(0);
+    const defaultKey = key.length === 1 && key[0] === 1;
+    const name = core.channels[i]?.settings?.name || '';
+    const defaultName = !name || name === core.presetName();
+    return defaultKey && defaultName && !lora.channelNum;
+  }
   const isChannelActive = (i) => { const ch = core.channels[i]; return !!ch && (ch.role === 'PRIMARY' || ch.role === 'SECONDARY'); };
   const freeSlots = () => { const out = []; for (let i = 1; i < SET.MAX_CHANNELS; i++) if (!isChannelActive(i)) out.push(i); return out; };
 
@@ -1086,6 +1101,7 @@ function createPanel({ pool, core, log, scrub, mesh }) {
       return { key, ...meta, title: `Kanal ${i}: ${core.channelName(i)}`, fields, keyBytes: SET.b64len(core.channels[i]?.settings?.psk || '') };
     }
     if (key !== 'owner' && !currentSection(key)) return null;
+    if (key === 'module.neighborInfo') return { key, ...meta, title: SET.TITLES[key], fields, noLora: neighborNoLora() };
     return { key, ...meta, title: SET.TITLES[key], fields };
   }
 
@@ -1114,7 +1130,7 @@ function createPanel({ pool, core, log, scrub, mesh }) {
         if (!s) continue;
         const cur = currentSection(key);
         sections.push({
-          key, group: s.group, title: s.title, hint: s.hint || null, tier: s.tier || 1, wiki: s.wiki || null, keyBytes: s.keyBytes ?? null,
+          key, group: s.group, title: s.title, hint: s.hint || null, tier: s.tier || 1, wiki: s.wiki || null, keyBytes: s.keyBytes ?? null, noLora: s.noLora ?? null,
           fields: fieldsView(s.fields, cur),
         });
       }
@@ -1622,20 +1638,22 @@ function createPanel({ pool, core, log, scrub, mesh }) {
         return list.sort((x, y) => new Date(x.time) - new Date(y.time));
       },
     },
+    // Messwerte und Positionen können über Monate Millionen Zeilen werden: in Blöcken lesen (nach Zeit und ID) und gleich
+    // weiterschreiben, statt alles in den Speicher zu laden (früher: Grenze 500 000 Zeilen, darüber fehlten Werte ohne Hinweis).
     telemetry: {
       cols: ['time', 'node_id', 'node_name', 'kind', 'field', 'value'],
-      async rows(since) {
-        const { rows } = await pool.query(`SELECT t.time, t.num, t.kind, e.key AS field, e.value::text AS value FROM telemetry t, jsonb_each(t.data) e
-          WHERE t.time >= $1 AND jsonb_typeof(e.value) IN ('number', 'boolean') ORDER BY t.time LIMIT 500000`, [since]);
-        return rows.map((r) => ({ time: r.time, node_id: nodeId(Number(r.num)), node_name: nameOf(Number(r.num)), kind: r.kind, field: r.field, value: Number.isNaN(Number(r.value)) ? r.value : Number(r.value) }));
-      },
+      batches: (since) => keyset('SELECT id, time, num, kind, data FROM telemetry', since, (r) => {
+        const out = [];
+        for (const [field, value] of Object.entries(r.data || {})) {
+          if (typeof value === 'number' || typeof value === 'boolean') out.push({ time: r.time, node_id: nodeId(Number(r.num)), node_name: nameOf(Number(r.num)), kind: r.kind, field, value });
+        }
+        return out;
+      }),
     },
     positions: {
       cols: ['time', 'node_id', 'node_name', 'lat', 'lon', 'alt', 'precision', 'source'],
-      async rows(since) {
-        const { rows } = await pool.query('SELECT time, num, lat, lon, alt, precision, source FROM positions WHERE time >= $1 ORDER BY time LIMIT 500000', [since]);
-        return rows.map((r) => ({ time: r.time, node_id: nodeId(Number(r.num)), node_name: nameOf(Number(r.num)), lat: r.lat, lon: r.lon, alt: r.alt, precision: r.precision, source: r.source }));
-      },
+      batches: (since) => keyset('SELECT id, time, num, lat, lon, alt, precision, source FROM positions', since,
+        (r) => [{ time: r.time, node_id: nodeId(Number(r.num)), node_name: nameOf(Number(r.num)), lat: r.lat, lon: r.lon, alt: r.alt, precision: r.precision, source: r.source }]),
     },
     nodes: {
       cols: ['node_id', 'num', 'long_name', 'short_name', 'hw_model', 'role', 'firmware', 'first_seen', 'last_heard', 'hops_away', 'last_snr', 'last_rssi',
@@ -1647,6 +1665,18 @@ function createPanel({ pool, core, log, scrub, mesh }) {
       },
     },
   };
+  // Blockweise lesen, sortiert nach (time, id); expand macht aus einer Zeile null bis viele Export-Zeilen
+  async function* keyset(select, since, expand, size = 2000) {
+    let lastT = since, lastId = -1;
+    for (;;) {
+      const { rows } = await pool.query(`${select} WHERE (time, id) > ($1, $2) ORDER BY time, id LIMIT ${size}`, [lastT, lastId]);
+      if (!rows.length) return;
+      yield rows.flatMap(expand);
+      const l = rows[rows.length - 1];
+      lastT = l.time; lastId = Number(l.id);
+      if (rows.length < size) return;
+    }
+  }
   const csvCell = (v) => {
     if (v == null) return '';
     const str = v instanceof Date ? v.toISOString() : String(v);
@@ -1673,14 +1703,43 @@ function createPanel({ pool, core, log, scrub, mesh }) {
       if (g('from')) f.from = Number(g('from')) >>> 0;
       if (g('q')) f.q = String(g('q')).slice(0, 100).replace(/[%_\\]/g, (c) => '\\' + c);
     }
-    const rows = await def.rows(since, f);
     const stamp = new Date().toISOString().slice(0, 10);
     const file = `mesh-control-${what}-${myNum() ? nodeId(myNum()).slice(1) : 'node'}-${stamp}.${format}`;
-    const body = format === 'json'
-      ? JSON.stringify({ exported: new Date().toISOString(), node: myNum() ? nodeId(myNum()) : null, what, days: days || null, rows }, null, 1)
-      : '\ufeff' + [def.cols.join(','), ...rows.map((r) => def.cols.map((c) => csvCell(r[c])).join(','))].join('\r\n') + '\r\n';
-    res.setHeader('Content-Disposition', `attachment; filename="${file}"`);
-    return json(res, 200, body, format === 'json' ? 'application/json; charset=utf-8' : 'text/csv; charset=utf-8');
+    const batches = def.batches ? def.batches(since, f) : (async function* () { yield await def.rows(since, f); })();
+    // Gestreamt: Kopf sofort, dann Block für Block (mit Gegendruck, falls der Browser langsamer liest)
+    res.writeHead(200, {
+      'Content-Type': format === 'json' ? 'application/json; charset=utf-8' : 'text/csv; charset=utf-8',
+      'Content-Disposition': `attachment; filename="${file}"`, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
+      'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': CSP,
+    });
+    let gone = false;
+    res.on('close', () => { gone = true; });
+    const write = (s) => (res.write(s) ? null : new Promise((r) => { res.once('drain', r); res.once('close', r); }));
+    try {
+      if (format === 'json') {
+        await write(`{"exported":${JSON.stringify(new Date().toISOString())},"node":${JSON.stringify(myNum() ? nodeId(myNum()) : null)},"what":${JSON.stringify(what)},"days":${days || 'null'},"rows":[`);
+        let first = true;
+        for await (const rows of batches) {
+          if (gone) break;
+          if (!rows.length) continue;
+          await write((first ? '\n' : ',\n') + rows.map((r) => JSON.stringify(r)).join(',\n'));
+          first = false;
+        }
+        if (!gone) res.end('\n]}\n');
+      } else {
+        await write('\ufeff' + def.cols.join(',') + '\r\n');
+        for await (const rows of batches) {
+          if (gone) break;
+          if (rows.length) await write(rows.map((r) => def.cols.map((c) => csvCell(r[c])).join(',')).join('\r\n') + '\r\n');
+        }
+        if (!gone) res.end();
+      }
+    } catch (e) {
+      // Kopf ist schon gesendet: Verbindung abbrechen, damit der Browser die Datei nicht für vollständig hält
+      log('Export abgebrochen:', e.message);
+      res.destroy(e);
+    }
+    return undefined;
   }
 
   // ---- Router -----------------------------------------------------------------------------------------------------------

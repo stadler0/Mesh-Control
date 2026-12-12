@@ -1,11 +1,12 @@
 // Mesh Control: Web-Oberfläche für eine Meshtastic-Node mit WLAN/Ethernet (TCP-Stream-API, Port 4403).
 // - /login                Anmeldung (beim ersten Start: Passwort festlegen)
 // - /panel, /api/panel/*  Control Panel der verbundenen Node (Chat, Nodes, Karte, Status, Einstellungen)
-// - /api/connections*     gespeicherte Nodes, verbinden/trennen; /api/discover  Suche im LAN (mDNS)
+// - /api/connections*     gespeicherte Nodes, verbinden/trennen; /api/discover  Suche im LAN (mDNS); /api/serial/ports  USB-Geräte
 // - /api/health           Lebenszeichen (ohne Anmeldung, ohne Inhalte)
 'use strict';
 
 const http = require('http');
+const net = require('net');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -18,6 +19,7 @@ const { createAutomation } = require('./automation.js');
 const { createReports } = require('./reports.js');
 const { createMetrics } = require('./metrics.js');
 const { discover } = require('./discover.js');
+const transport = require('./transport.js');
 const { createRelay } = require('./relay.js');
 const { createNotifier } = require('./notify.js');
 const { createUpdateCheck } = require('./updates.js');
@@ -42,6 +44,9 @@ const RELAY_PORT = Number(process.env.RELAY_PORT ?? 4403); // Weiterleitung für
 const RELAY_EXTRA_PORTS = String(process.env.RELAY_EXTRA_PORTS || '').split(',').map((x) => Number(x.trim())).filter((p) => Number.isInteger(p) && p > 0 && p < 65536 && p !== RELAY_PORT);
 const SYSLOG_PORT = Number(process.env.SYSLOG_PORT ?? 5514); // Syslog der Funkgeräte (UDP, 0 = aus)
 const PUBLIC_URL = (process.env.PUBLIC_URL || '').replace(/\/+$/, ''); // z. B. https://mesh.example.org (Links in Benachrichtigungen)
+// Weitere Hostnamen, unter denen die Oberfläche im LAN erreichbar ist (Schutz gegen DNS-Rebinding), z. B. "mesh.example.org,*.home.example.org"
+const ALLOWED_HOSTS = String(process.env.ALLOWED_HOSTS || '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
+const PUBLIC_HOST = (() => { try { return PUBLIC_URL ? new URL(PUBLIC_URL).hostname.toLowerCase() : null; } catch { return null; } })();
 
 if (!DB_URL) { console.error('DATABASE_URL fehlt'); process.exit(1); }
 
@@ -59,6 +64,7 @@ const manager = createManager({ adminPool, dbUrl: DB_URL, root, log, hooks: {
   linkDown: () => relay?.dropAll(),
   primaryChanged: () => relay?.dropAll(),
   texts: (list, session) => { notifier.onTexts(list, session); automation?.onTexts(list, session); },
+  log: (rec, who) => syslog.ingest(rec, who),
 } });
 const retention = createRetention({ adminPool, log });
 const alerts = createAlerts({ adminPool, log, notifier, getSessions: () => manager.sessions(), getLang: () => getLang() });
@@ -125,10 +131,28 @@ const PUBLIC_FILES = {
 // Herkunft der Anfrage
 
 const PRIVATE = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|127\.|169\.254\.|::1$|f[cd][0-9a-f]{2}:|fe80:)/i;
+// Hinter einem Proxy zählt der LETZTE Eintrag von X-Forwarded-For: den hängt der eigene Proxy an. Die Einträge davor
+// kann der Client selbst mitschicken (sonst ließen sich LAN-Sperre und Bremse bei Fehlversuchen umgehen).
+const lastOf = (v) => String(v || '').split(',').map((x) => x.trim()).filter(Boolean).pop() || '';
 function clientIp(req) {
   const sock = (req.socket.remoteAddress || '').replace(/^::ffff:/, '');
-  if (TRUST_PROXY && req.headers['x-forwarded-for']) return String(req.headers['x-forwarded-for']).split(',')[0].trim().replace(/^::ffff:/, '');
+  if (TRUST_PROXY && req.headers['x-forwarded-for']) return lastOf(req.headers['x-forwarded-for']).replace(/^::ffff:/, '');
   return sock;
+}
+// Schutz gegen DNS-Rebinding: Eine fremde Webseite kann den Browser eines Geräts im LAN dazu bringen, Mesh Control unter
+// ihrem eigenen Hostnamen anzusprechen (die Anfrage kommt dann wirklich aus dem LAN). Mit LAN_ONLY gelten deshalb nur
+// IP-Adressen, Namen ohne Punkt (localhost, nas), übliche LAN-Endungen, der Host aus PUBLIC_URL und ALLOWED_HOSTS.
+const LAN_SUFFIX = /\.(local|lan|home|home\.arpa|internal|localdomain|intranet|box|localhost)$/;
+function hostOf(req) {
+  let host = String(req.headers.host || '').trim().toLowerCase();
+  if (host.startsWith('[')) return host.slice(1, host.indexOf(']'));
+  return host.replace(/:\d+$/, '').replace(/\.$/, '');
+}
+function hostAllowed(req) {
+  if (!LAN_ONLY) return true;
+  const host = hostOf(req);
+  if (!host || net.isIP(host) || !host.includes('.') || LAN_SUFFIX.test(host) || host === PUBLIC_HOST) return true;
+  return ALLOWED_HOSTS.some((a) => a === host || (a.startsWith('*.') && host.endsWith(a.slice(1))));
 }
 function allowedOrigin(req) {
   if (!LAN_ONLY) return true;
@@ -136,7 +160,7 @@ function allowedOrigin(req) {
   if (!TRUST_PROXY && (h['x-forwarded-for'] || h['cf-connecting-ip'] || h['x-real-ip'] || h.forwarded)) return false;
   return PRIVATE.test(clientIp(req));
 }
-const isHttps = (req) => !!req.socket.encrypted || (TRUST_PROXY && String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https');
+const isHttps = (req) => !!req.socket.encrypted || (TRUST_PROXY && lastOf(req.headers['x-forwarded-proto']) === 'https');
 
 // ---------------------------------------------------------------------------
 // Anmeldung: ein Administrator-Passwort (scrypt), Sitzungs-Cookie (HttpOnly, SameSite=Strict), Token nur als Hash in der Datenbank
@@ -187,15 +211,17 @@ async function newSession(req) {
   return setCookie(req, tok, SESSION_DAYS * 86400);
 }
 
-// Fehlversuche je Adresse: höchstens 10 in 15 Minuten
+// Fehlversuche je Adresse: höchstens 10 in 15 Minuten; insgesamt (alle Adressen zusammen) höchstens 100
 const fails = new Map();
+let allFails = [];
 function tooMany(ip) {
   const now = Date.now();
   const l = (fails.get(ip) || []).filter((t) => now - t < 15 * 60000);
   fails.set(ip, l);
-  return l.length >= 10;
+  allFails = allFails.filter((t) => now - t < 15 * 60000);
+  return l.length >= 10 || allFails.length >= 100;
 }
-const noteFail = (ip) => { fails.set(ip, [...(fails.get(ip) || []), Date.now()]); };
+const noteFail = (ip) => { fails.set(ip, [...(fails.get(ip) || []), Date.now()]); allFails.push(Date.now()); };
 setInterval(() => { const now = Date.now(); for (const [ip, l] of fails) if (!l.some((t) => now - t < 15 * 60000)) fails.delete(ip); }, 600000).unref();
 
 async function authRoute(req, res, p) {
@@ -250,6 +276,11 @@ const connOf = (req, url) => req.headers['x-conn'] || url.searchParams.get('conn
 async function connectionsRoute(req, res, p, url) {
   if (p === '/api/connections' && req.method === 'GET') return send(res, 200, { list: await manager.list(), state: manager.state(connOf(req, url)) });
   if (p === '/api/discover' && req.method === 'GET') return send(res, 200, await discover(url.searchParams.get('secs')));
+  if (p === '/api/serial/ports' && req.method === 'GET') {
+    const used = manager.serialInUse();
+    const ports = (await transport.listSerial()).map((x) => ({ path: x.path, name: x.name, used: used.find((u) => u.real === x.real)?.name || null }));
+    return send(res, 200, { ports, platform: process.platform, docker: require('fs').existsSync('/.dockerenv'), bauds: transport.BAUDS, baud: transport.DEFAULT_BAUD });
+  }
   if (req.method !== 'POST') return send(res, 405, { error: 'Nicht erlaubt' });
   if (p === '/api/connections') {
     const d = await readJson(req, 4096);
@@ -284,6 +315,10 @@ async function route(req, res) {
     return send(res, 200, { ok: true, version: VERSION, connected: manager.anyConnected(), node: st.session?.id || null, nodes: manager.sessions().length });
   }
   if (!allowedOrigin(req)) return send(res, 403, { error: 'Nur aus dem lokalen Netz erreichbar (LAN_ONLY).' });
+  if (!hostAllowed(req)) {
+    log(`Anfrage mit unbekanntem Hostnamen abgelehnt: ${hostOf(req).slice(0, 80)} (von ${clientIp(req)})`);
+    return send(res, 403, { error: `Unbekannter Hostname „${hostOf(req).slice(0, 80)}“ (Schutz gegen DNS-Rebinding). Wenn du Mesh Control unter diesem Namen aufrufst: ALLOWED_HOSTS=${hostOf(req).slice(0, 80)} in der .env setzen.` });
+  }
   // Prometheus: eigener Token statt Anmeldung (nur mit METRICS_TOKEN)
   if (p === '/metrics') {
     if (!metrics.enabled) return send(res, 404, { error: 'Nicht aktiviert (METRICS_TOKEN setzen).' });
@@ -317,7 +352,7 @@ async function route(req, res) {
   // Schreibende Aufrufe nur aus der eigenen Oberfläche (eigener Header erzwingt bei fremden Seiten einen CORS-Preflight, den wir nie erlauben)
   if (req.method !== 'GET' && req.headers['x-panel-ui'] !== '1') return send(res, 403, { error: 'Anfrage nicht zulässig' });
 
-  if (p.startsWith('/api/connections') || p === '/api/discover') return connectionsRoute(req, res, p, url);
+  if (p.startsWith('/api/connections') || p === '/api/discover' || p === '/api/serial/ports') return connectionsRoute(req, res, p, url);
   if (p === '/api/settings/lang' && req.method === 'POST') return send(res, 200, { lang: await setLang((await readJson(req, 1024)).lang) });
   // Benachrichtigungen
   if (p === '/api/notify' && req.method === 'GET') return send(res, 200, await notifier.view());
@@ -343,7 +378,11 @@ async function route(req, res) {
   if (p === '/api/retention' && req.method === 'POST') return send(res, 200, await retention.save(await readJson(req, 4096)));
   if (p === '/api/retention/run' && req.method === 'POST') { await retention.run(); return send(res, 200, await retention.view()); }
   // Warnungen
-  if (p === '/api/alerts' && req.method === 'GET') return send(res, 200, await alerts.view());
+  if (p === '/api/alerts' && req.method === 'GET') {
+    // Ob Warnungen überhaupt ankommen können (ntfy eingeschaltet mit Thema oder mindestens ein Browser für Push)
+    const nv = await notifier.view();
+    return send(res, 200, { ...await alerts.view(), notifyReady: !!(nv.ntfy.enabled && nv.ntfy.topic) || nv.push.subscriptions > 0 });
+  }
   if (p === '/api/alerts' && req.method === 'POST') return send(res, 200, await alerts.save(await readJson(req, 32768)));
   if (p === '/api/alerts/check' && req.method === 'POST') { const r = await alerts.check(); return send(res, 200, { ...(await alerts.view()), fired: r.fired }); }
   // Automatisierung (automatische Antworten, geplante Nachrichten)

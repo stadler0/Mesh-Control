@@ -161,7 +161,7 @@ const L = {
   'config.security.isManaged': ['Verwalteter Modus (Managed)', 'ACHTUNG: Danach ignoriert die Node alle lokalen Änderungen, auch dieses Panel; nur noch per Admin-Schlüssel änderbar.'],
   'config.security.packetSignaturePolicy': ['Signierte Pakete (Firmware 2.8)', 'Wie streng die Node Pakete ohne gültige Signatur behandelt. Im Zweifel „Kompatibel“.',
     { labels: { PACKET_SIGNATURE_POLICY_COMPATIBLE: 'Kompatibel: unsignierte Pakete annehmen', PACKET_SIGNATURE_POLICY_BALANCED: 'Ausgewogen: Signatur bevorzugen', PACKET_SIGNATURE_POLICY_STRICT: 'Streng: nur signierte Pakete (ältere Nodes fallen raus)' } }],
-  'config.security.serialEnabled': ['Serielle Konsole', 'Aus, wenn die USB-Konsole nicht gebraucht wird.'],
+  'config.security.serialEnabled': ['Serielle Konsole', 'Muss an sein, wenn Mesh Control oder ein anderes Programm die Node per USB nutzt; aus trennt eine USB-Verbindung.', { tier: 2 }],
   'config.security.debugLogApiEnabled': ['Debug-Log über die Verbindung', 'Nur zur Fehlersuche; für dauerhaftes Mitlesen besser den Syslog-Server unter „WLAN und Netzwerk“.'],
   'config.security.adminChannelEnabled': ['Alter Admin-Kanal (Legacy)', 'Erlaubt Fernwartung über einen Kanal namens „admin“. Nur für alte Setups.'],
 
@@ -445,7 +445,7 @@ const HINTS = {
   'config.position': 'Wie oft die Node ihre Position ins Netz gibt. Die Genauigkeit stellst du je Kanal ein.',
   'config.display': 'Gilt nur für Geräte mit Bildschirm.',
   'config.power': 'Schlafmodi und Abschaltung. Falsche Werte machen die Node per WLAN unerreichbar.',
-  'config.network': 'Falsche Werte trennen die Node dauerhaft vom Panel. Dann hilft nur USB oder Bluetooth mit der Meshtastic-App.',
+  'config.network': 'Bei Verbindung per WLAN trennen falsche Werte die Node dauerhaft vom Panel. Dann hilft nur USB oder Bluetooth mit der Meshtastic-App.',
   'config.bluetooth': 'Die Handy-App nutzt Bluetooth, weil das Panel die TCP-Verbindung (WLAN) belegt.',
   'config.security': 'Schlüssel und Verwaltung. Schlüssel zeigt das Panel nie, du kannst sie nur neu setzen.',
   'config.lora': 'Falsche Werte trennen die Node vom Netz: Mit anderer Region oder anderem Preset hört sie die anderen Nodes nicht mehr.',

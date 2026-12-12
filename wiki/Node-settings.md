@@ -93,4 +93,6 @@ with a random PIN (shown on the display), a fixed PIN or no PIN.
   the node with an admin key.
 - **Signed packets** (firmware 2.8): *Compatible* accepts unsigned packets, *Balanced* prefers signed ones but still
   accepts unsigned packets from nodes not known to sign, *Strict* only accepts signed packets (older nodes drop out).
-- Under *More settings*: serial console, debug log over the connection, legacy admin channel.
+- Under *More settings*: **serial console** (must stay on while the node is connected by [USB](USB-connection); turning
+  it off cuts that connection, so it asks for confirmation), **debug log over the connection** (the node's log in
+  **Status › Device log**, also over USB), legacy admin channel.

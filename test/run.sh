@@ -49,5 +49,9 @@ if [ $RC -eq 0 ]; then
   PANEL_URL="http://127.0.0.1:$PORT" MOCK_URL="http://127.0.0.1:$MHTTP" PANEL_PASSWORD=$PW RELAY_PORT=$RPORT RELAY_EXTRA_PORTS=$RXPORTS ELEVATION_PORT=$EPORT node test/v08-test.js
   RC=$?
 fi
+if [ $RC -eq 0 ]; then
+  PANEL_URL="http://127.0.0.1:$PORT" MOCK_URL="http://127.0.0.1:$MHTTP" PANEL_PASSWORD=$PW MOCK3_PORT=${TEST_MOCK3_PORT:-14405} MOCK3_HTTP=${TEST_MOCK3_HTTP:-18083} node test/v09-test.js
+  RC=$?
+fi
 [ $RC -ne 0 ] && { echo "--- Server-Log (Ende) ---"; tail -40 "$LOG/server.log"; }
 exit $RC

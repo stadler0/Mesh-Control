@@ -794,6 +794,7 @@ const ICONS = {
   star: ['M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z'],
   link: ['M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7'],
   wifi: ['M5 12.6a10 10 0 0 1 14 0M8.5 16.1a5 5 0 0 1 7 0M2 8.8a15 15 0 0 1 20 0M12 20h.01'],
+  usb: ['M4.7 19.3 19 5', 'm21 3-3 1 2 2Z', 'M9.26 7.68 5 12l2 5', 'm10 14 5 2 3.5-3.5', 'm18 12 1-1 1 1-1 1Z', 'M11 7a1 1 0 1 1-2 0a1 1 0 1 1 2 0', 'M5 20a1 1 0 1 1-2 0a1 1 0 1 1 2 0'],
   logout: ['M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9'],
   terminal: ['M4 17l6-5-6-5M12 19h8'],
   cloud: ['M17.5 19H8a6 6 0 1 1 5.7-7.9A4.5 4.5 0 1 1 17.5 19z'],
@@ -1163,9 +1164,9 @@ function connSwitch(...kids) {
   const esc = (e) => { if (e.key === 'Escape') { close(); btn.focus(); } };
   const item = (c) => {
     const ok = c.connected && c.session;
-    const sub = c.session ? `${c.session.id} · ${c.host}` : `${c.host}:${c.port}`;
+    const sub = c.session ? `${c.session.id} · ${c.kind === 'serial' ? c.host.split('/').pop() : c.host}` : connAddr(c);
     return h('button', { class: 'nsitem' + (c.id === cur ? ' on' : ''), role: 'menuitemradio', 'aria-checked': String(c.id === cur), onclick: () => { close(); if (c.id !== cur) viewConn(c.id); } },
-      c.session ? avatar(c.session.num, c.session.short, 'sm') : h('span', { class: 'avatar sm ghost' }, icon('wifi', 'xs')),
+      c.session ? avatar(c.session.num, c.session.short, 'sm') : h('span', { class: 'avatar sm ghost' }, icon(connIcon(c), 'xs')),
       h('span', { class: 'nst' }, h('b', { translate: 'no' }, c.session?.name || c.name), h('span', { class: 'small muted', translate: 'no' }, sub)),
       c.primary ? h('span', { class: 'pill info', title: 'Haupt-Node: Handy-App und geplante Nachrichten laufen über sie' }, icon('star', 'xs'), 'Haupt') : null,
       h('span', { class: 'dot ' + (ok ? 'on' : 'off'), title: ok ? 'verbunden' : c.connecting ? 'verbinde …' : 'nicht verbunden' }));
@@ -3849,7 +3850,7 @@ function drawSyslog(page) {
   const sources = d.sources;
   const srcSel = h('select', { 'aria-label': 'Quelle', onchange: (e) => { sl.src = e.target.value || null; renderSyslog(page); } },
     h('option', { value: '' }, 'Alle Quellen'),
-    sources.map((x) => h('option', { value: x.src, selected: x.src === sl.src, translate: 'no' }, `${x.name || x.hostname || x.src}${x.name ? ` · ${x.src}` : ''} (${x.count})`)));
+    sources.map((x) => h('option', { value: x.src, selected: x.src === sl.src, translate: 'no' }, `${x.name || x.hostname || x.src}${x.name ? ` · ${x.via === 'api' ? 'API' : x.src}` : ''} (${x.count})`)));
   const lvl = h('div', { class: 'seg', role: 'group', 'aria-label': 'Schweregrad' }, SL_LEVELS.map(([v, t2]) => h('button', { 'aria-pressed': String(sl.level === v),
     onclick: () => { sl.level = v; store.set('panel.sllevel', v); renderSyslog(page); } }, t2)));
   let qTimer = null;
@@ -3872,7 +3873,11 @@ function drawSyslog(page) {
       h('li', {}, 'In den Einstellungen der Node unter Netzwerk › Syslog-Server eintragen:', h('div', { class: 'slcopy' }, h('code', { translate: 'no' }, target), h('button', { class: 'btn small ghost', onclick: copy(target) }, 'Kopieren'))),
       h('li', {}, 'Speichern. Die Node startet neu und schickt ab dann jede Log-Zeile per UDP an Mesh Control.'),
       h('li', {}, 'Für die gerade angezeigte Node: ', h('a', { href: '#/settings/config.network' }, 'Einstellungen › Netzwerk öffnen'), '.')),
-    h('p', { class: 'small muted' }, 'Nur Nodes mit WLAN oder Ethernet (ESP32) können Syslog senden. In Docker muss der Port als UDP freigegeben sein (5514:5514/udp). Wie alles andere nur aus dem lokalen Netz.'));
+    h('p', { class: 'small muted' }, 'Nur Nodes mit WLAN oder Ethernet (ESP32) können Syslog senden. In Docker muss der Port als UDP freigegeben sein (5514:5514/udp). Wie alles andere nur aus dem lokalen Netz.'),
+    h('h4', { style: 'margin:14px 0 4px' }, 'Ohne WLAN, z. B. per USB'),
+    h('p', { class: 'small' }, 'In den Einstellungen der Node unter Sicherheit „Debug-Log über die Verbindung“ einschalten. Die Node schickt ihr Log dann über die bestehende Verbindung mit, solange Mesh Control verbunden ist. ',
+      h('a', { href: '#/settings/config.security' }, 'Einstellungen › Sicherheit öffnen'), '.'),
+    h('p', { class: 'small muted' }, 'Das gilt nur für eine direkt verbundene Node (USB oder WLAN), nicht über ein Relay. Für die Fehlersuche gedacht: Im Debug-Modus schreibt die Firmware viel.'));
   fill(page,
     h('div', { class: 'pagehead' }, h('h2', {}, 'Status'), statusViewSeg(), h('span', { class: 'grow' }),
       h('span', { class: 'pill ' + (d.enabled ? 'ok' : 'bad') }, h('span', { class: 'dot ' + (d.enabled ? 'on' : 'off') }), d.enabled ? `UDP ${d.port}` : 'Empfang aus')),
@@ -3891,7 +3896,8 @@ function drawSyslog(page) {
         h('ul', { class: 'plain' }, sources.map((x) => h('li', { class: 'crow', style: 'cursor:pointer', onclick: () => { sl.src = x.src; renderSyslog(page); } },
           h('span', { class: 'dot ' + (Date.now() - new Date(x.last).getTime() < 600e3 ? 'on' : 'off') }),
           h('span', { style: 'flex:1;min-width:0' }, h('b', { translate: 'no' }, x.name || x.hostname || x.src),
-            h('span', { class: 'small muted', style: 'display:block', translate: 'no' }, [x.src, x.node_id, x.hostname && x.name ? x.hostname : null].filter(Boolean).join(' · '))),
+            h('span', { class: 'small muted', style: 'display:block', translate: 'no' }, [x.via === 'api' ? null : x.src, x.node_id, x.hostname && x.name ? x.hostname : null].filter(Boolean).join(' · '),
+              x.via === 'api' ? h('span', { translate: 'yes' }, ' · über die Verbindung') : null)),
           x.errors ? h('span', { class: 'pill bad' }, `${x.errors} Fehler`) : null,
           h('span', { class: 'small muted' }, ago(x.last)))))) : null,
       setup));
@@ -3936,8 +3942,8 @@ function drawStatus(page) {
           h('div', { class: 'cap', style: 'margin-top:4px' }, h('span', {}, 'vor 60 Min.'), h('span', {}, `${total} Pakete`), h('span', {}, 'jetzt')))),
       card('Verbindung', 'route', kv([
         ['Node', h('span', {}, h('span', { class: 'dot ' + (online ? 'on' : 'off') }), online ? 'erreichbar' : 'nicht erreichbar')],
-        ['Adresse', b?.host ? `${b.host}:${b.port}` : '–'],
-        ['TCP-Verbindung', b ? (b.connected ? `verbunden seit ${dur(b.connectedSecs)}` : 'getrennt') : '–'],
+        ['Adresse', b?.host ? connAddr(b) : '–'],
+        [b?.kind === 'serial' ? 'USB-Verbindung' : 'TCP-Verbindung', b ? (b.connected ? `verbunden seit ${dur(b.connectedSecs)}` : 'getrennt') : '–'],
         ['Letzte Daten', b?.lastFrameAgoSecs != null ? `vor ${dur(b.lastFrameAgoSecs)}` : '–'],
         ['Empfangene Frames', b ? `${b.frames} (${b.reconnects} Neuverbindungen)` : '–'],
         ['Zustandsbericht', l.statusAgeSecs != null ? `vor ${dur(l.statusAgeSecs)}` : '–'],
@@ -4022,21 +4028,22 @@ function connTile(c) {
   const act = (label, ic, fn, cls = 'btn small') => h('button', { class: cls, onclick: async (e) => { e.currentTarget.disabled = true; try { await fn(); } catch (x) { toastErr(x); } finally { e.currentTarget.disabled = false; } } }, ic ? icon(ic, 'sm') : null, label);
   return h('article', { class: 'ctile' + (viewed ? ' viewed' : '') + (ok ? '' : ' down') },
     h('div', { class: 'ctop' },
-      c.session ? avatar(c.session.num, c.session.short) : h('span', { class: 'avatar ghost' }, icon('wifi', 'sm')),
+      c.session ? avatar(c.session.num, c.session.short) : h('span', { class: 'avatar ghost' }, icon(connIcon(c), 'sm')),
       h('div', { class: 'ct' }, h('b', { translate: 'no' }, c.session?.name || c.name),
-        h('span', { class: 'small muted', translate: 'no' }, [c.session?.id, c.name !== c.session?.name ? c.name : null].filter(Boolean).join(' · ') || `${c.host}:${c.port}`)),
+        h('span', { class: 'small muted', translate: 'no' }, [c.session?.id, c.name !== c.session?.name ? c.name : null].filter(Boolean).join(' · ') || connAddr(c))),
       h('div', { class: 'cbadges' }, pill, several && c.primary ? h('span', { class: 'pill info', title: 'Über die Haupt-Node laufen die Handy-App und geplante Nachrichten' }, icon('star', 'xs'), 'Haupt-Node') : null)),
     h('dl', { class: 'kv' },
-      h('dt', {}, 'Adresse'), h('dd', { translate: 'no' }, `${c.host}:${c.port}`),
+      h('dt', {}, c.kind === 'serial' ? 'USB-Gerät' : 'Adresse'), h('dd', { translate: 'no' }, connAddr(c)),
       h('dt', {}, 'Zustand'), h('dd', {}, connLine(l, c)),
       !l.connected && l.lastError ? [h('dt', {}, 'Letzter Fehler'), h('dd', {}, l.lastError)] : null,
       c.error ? [h('dt', {}, 'Datenablage'), h('dd', { class: 'bad' }, c.error)] : null),
+    usbSilent(l) ? h('div', { class: 'warnbox small', style: 'margin-top:8px' }, USB_SILENT) : null,
     h('div', { class: 'actions' },
       several ? (viewed ? h('span', { class: 'pill mute' }, icon('expand', 'xs'), 'wird angezeigt') : act('Anzeigen', 'expand', async () => viewConn(c.id), 'btn small primary')) : null,
       several && !c.primary ? act('Als Haupt-Node', 'star', async () => { await api('POST', `/api/connections/${c.id}/primary`, {}); toast('Haupt-Node geändert. Mit Mesh Control verbundene Apps verbinden sich neu.'); await loadConn(); drawConnect(); }) : null,
       act('Neu verbinden', 'refresh', async () => { await api('POST', '/api/connections/reconnect', { id: c.id }); toast('Verbinde neu …'); }),
       act('Trennen', 'close', async () => {
-        if (!await confirmDialog({ title: 'Verbindung trennen?', intro: `Mesh Control gibt die TCP-Verbindung zu „${c.name}“ frei. Danach kann sich z. B. die Handy-App per WLAN direkt verbinden. Gespeicherte Daten bleiben erhalten.`, okText: 'Trennen' })) return;
+        if (!await confirmDialog({ title: 'Verbindung trennen?', intro: c.kind === 'serial' ? `Mesh Control gibt die USB-Schnittstelle von „${c.name}“ frei. Gespeicherte Daten bleiben erhalten.` : `Mesh Control gibt die TCP-Verbindung zu „${c.name}“ frei. Danach kann sich z. B. die Handy-App per WLAN direkt verbinden. Gespeicherte Daten bleiben erhalten.`, okText: 'Trennen' })) return;
         await api('POST', `/api/connections/${c.id}/disconnect`, {});
         if (viewed) { setConn(null); location.reload(); } else { await loadConn(); drawConnect(); }
       })));
@@ -4047,6 +4054,74 @@ function connStateView() {
   if (!list.length) return h('div', { class: 'empty', style: 'padding:18px' }, h('b', {}, 'Keine Node verbunden'), 'Wähle unten eine gespeicherte Node oder füge eine neue hinzu.');
   return h('div', { class: 'ctiles' }, list.map(connTile));
 }
+// Adresse einer Verbindung zur Anzeige: TCP "host:port", USB der Gerätepfad
+const connAddr = (c) => c.address || (c.kind === 'serial' ? c.host : `${c.host}:${c.port}`);
+const connIcon = (c) => (c.kind === 'serial' ? 'usb' : 'wifi');
+// USB offen, aber die Node schickt nichts: fast immer ist die serielle Konsole der Node aus
+const usbSilent = (l) => l?.kind === 'serial' && l.connected && !l.frames && l.connectedSecs >= 10;
+const USB_SILENT = 'Die USB-Schnittstelle ist offen, aber die Node antwortet nicht. In der Meshtastic-App unter Sicherheit „Serielle Konsole“ einschalten; die Node startet dann neu.';
+// Eingabe einer Node für "Node hinzufügen" und die Einrichtung: Netzwerk (IP/Hostname, Suche per mDNS) oder USB/Seriell
+// (Gerät aus der Liste oder Pfad, Baudrate). values() liefert { name, kind, host, port } für POST /api/connections.
+function nodeInput() {
+  let kind = 'tcp', portsLoaded = false;
+  const field = (label, el, help) => h('label', { style: 'display:block;margin:8px 0' }, h('span', { class: 'small muted', style: 'display:block;margin-bottom:4px' }, label), el, help ? h('span', { class: 'small muted', style: 'display:block;margin-top:3px' }, help) : null);
+  const name = h('input', { type: 'text', maxlength: 60, placeholder: 'z. B. Base auf dem Dach', autocomplete: 'off' });
+  const host = h('input', { type: 'text', maxlength: 253, placeholder: 'z. B. 192.168.1.50 oder meshtastic.local', autocomplete: 'off', spellcheck: 'false' });
+  const port = h('input', { type: 'number', min: 1, max: 65535, value: 4403, style: 'max-width:110px' });
+  const found = h('div', {});
+  const search = h('button', { class: 'btn small', type: 'button', onclick: async () => {
+    search.disabled = true; fill(found, h('p', { class: 'muted small' }, 'Suche im Netzwerk (ca. 3 s) …'));
+    try {
+      const r = await api('GET', '/api/discover?secs=3');
+      if (!r.nodes.length) fill(found, h('p', { class: 'muted small' }, r.ok ? 'Keine Node gefunden. Die Suche (mDNS) braucht Multicast im LAN, in Docker also network_mode: host. Trag die Adresse sonst von Hand ein (steht z. B. in der App unter Netzwerk oder im Router).' : `Suche nicht möglich: ${r.error}`));
+      else fill(found, h('ul', { class: 'plain' }, r.nodes.map((n) => h('li', { style: 'display:flex;gap:8px;align-items:center;justify-content:space-between;padding:4px 0' },
+        h('span', { translate: 'no' }, h('b', {}, n.name), h('span', { class: 'muted' }, ` · ${n.address || n.hostname}:${n.port}`)),
+        h('button', { class: 'btn small', type: 'button', onclick: () => { name.value = n.name; host.value = n.address || n.hostname; port.value = n.port || 4403; host.focus(); } }, 'Übernehmen')))));
+    } catch (x) { fill(found, h('p', { class: 'muted small' }, x.message)); } finally { search.disabled = false; }
+  } }, icon('search', 'sm'), 'Im Netzwerk suchen');
+  const dev = h('input', { type: 'text', maxlength: 255, placeholder: 'z. B. /dev/ttyACM0', autocomplete: 'off', spellcheck: 'false' });
+  const baud = h('select', { 'aria-label': 'Baudrate', style: 'max-width:140px' }, [9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600].map((b) => h('option', { value: b, selected: b === 115200 }, String(b))));
+  const ports = h('div', {}, h('p', { class: 'muted small' }, 'Suche USB-Geräte …'));
+  const loadPorts = async () => {
+    portsLoaded = true;
+    fill(ports, h('p', { class: 'muted small' }, 'Suche USB-Geräte …'));
+    try {
+      const r = await api('GET', '/api/serial/ports');
+      if (r.platform === 'win32') dev.placeholder = 'z. B. COM3';
+      const refresh = h('button', { class: 'btn small ghost', type: 'button', onclick: loadPorts }, icon('refresh', 'sm'), 'Neu suchen');
+      if (!r.ports.length) {
+        fill(ports, h('div', { class: 'warnbox small' }, r.docker
+          ? 'Kein USB-Gerät gefunden. In Docker muss das Gerät in docker-compose.yml unter devices: eingetragen sein (danach docker compose up -d). Anleitung im Wiki unter „USB connection“.'
+          : 'Kein USB-Gerät gefunden. Ist die Node eingesteckt und das Kabel eins für Daten (nicht nur zum Laden)?', ' ', refresh));
+        return;
+      }
+      fill(ports, h('span', { class: 'small muted', style: 'display:block;margin:8px 0 4px' }, 'Gefundene Geräte'),
+        h('ul', { class: 'plain' }, r.ports.map((x) => h('li', { style: 'display:flex;gap:8px;align-items:center;justify-content:space-between;padding:4px 0' },
+          h('span', { style: 'min-width:0' }, h('b', { translate: 'no' }, x.name), h('span', { class: 'small muted', style: 'display:block;word-break:break-all', translate: 'no' }, x.path)),
+          x.used ? h('span', { class: 'pill ok', translate: 'no' }, x.used)
+            : h('button', { class: 'btn small', type: 'button', onclick: () => { dev.value = x.path; if (!name.value) name.value = x.name; } }, 'Übernehmen')))),
+        refresh);
+    } catch (x) { fill(ports, h('p', { class: 'muted small' }, x.message)); }
+  };
+  const netBox = h('div', {}, field('IP-Adresse oder Hostname der Node', host, 'Die Node muss im WLAN oder per Ethernet erreichbar sein und die TCP-Schnittstelle (Port 4403) anbieten. Bei WLAN-Nodes ist das Standard.'),
+    field('Port', port), h('div', { class: 'actions' }, search), found);
+  const usbBox = h('div', { hidden: true }, ports, field('Gerät', dev, 'Am besten der feste Name unter /dev/serial/by-id/ (bleibt beim Umstecken gleich).'),
+    field('Baudrate', baud, 'Meshtastic nutzt 115200, nur bei Bedarf ändern.'),
+    h('p', { class: 'small muted' }, 'Antwortet die Node nicht: In der Meshtastic-App unter Sicherheit „Serielle Konsole“ einschalten.'));
+  const segBtn = (k, ic, label) => h('button', { type: 'button', 'aria-pressed': String(k === kind), 'data-k': k, onclick: () => set(k) }, icon(ic, 'xs'), ' ', label);
+  const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Verbindungsart', style: 'margin:4px 0 6px' }, segBtn('tcp', 'wifi', 'Netzwerk'), segBtn('serial', 'usb', 'USB'));
+  function set(k) {
+    kind = k;
+    for (const b of seg.children) b.setAttribute('aria-pressed', String(b.dataset.k === k));
+    netBox.hidden = k !== 'tcp'; usbBox.hidden = k !== 'serial';
+    if (k === 'serial' && !portsLoaded) loadPorts();
+  }
+  return {
+    el: h('div', {}, seg, netBox, usbBox, field('Name (frei wählbar)', name)),
+    values: () => (kind === 'serial' ? { name: name.value, kind, host: dev.value, port: Number(baud.value) } : { name: name.value, kind, host: host.value, port: port.value }),
+    focus: () => (kind === 'serial' ? dev : host).focus(),
+  };
+}
 function drawConnState() { const el = $('#connstate'); if (el && S.conn) fill(el, connStateView()); }
 function drawConnect(page) {
   page = page || $('.page');
@@ -4054,40 +4129,25 @@ function drawConnect(page) {
   const st = S.conn.state;
   const nActive = (st.connections || []).length;
   const card = (title, ic, ...kids) => h('section', { class: 'card pad' }, h('h3', {}, icon(ic, 'sm'), title), kids);
-  const name = h('input', { type: 'text', maxlength: 60, placeholder: 'z. B. Base auf dem Dach', autocomplete: 'off' });
-  const host = h('input', { type: 'text', maxlength: 253, placeholder: 'z. B. 192.168.1.50 oder meshtastic.local', autocomplete: 'off', spellcheck: 'false', required: true });
-  const port = h('input', { type: 'number', min: 1, max: 65535, value: 4403, style: 'max-width:110px' });
-  const found = h('div', {});
-  const field = (label, el, help) => h('label', { style: 'display:block;margin:8px 0' }, h('span', { class: 'small muted', style: 'display:block;margin-bottom:4px' }, label), el, help ? h('span', { class: 'small muted', style: 'display:block;margin-top:3px' }, help) : null);
+  const inp = nodeInput();
   const addBtn = h('button', { class: 'btn primary', type: 'submit' }, icon('plus', 'sm'), 'Speichern und verbinden');
-  const search = h('button', { class: 'btn', type: 'button', onclick: async () => {
-    search.disabled = true; fill(found, h('p', { class: 'muted small' }, 'Suche im Netzwerk (ca. 3 s) …'));
-    try {
-      const r = await api('GET', '/api/discover?secs=3');
-      if (!r.nodes.length) fill(found, h('p', { class: 'muted small' }, r.ok ? 'Keine Node gefunden. Die Suche (mDNS) braucht Multicast im LAN, in Docker also network_mode: host. Trag die Adresse sonst von Hand ein (steht z. B. in der App unter Netzwerk oder im Router).' : `Suche nicht möglich: ${r.error}`));
-      else fill(found, h('ul', { class: 'plain' }, r.nodes.map((n) => h('li', { style: 'display:flex;gap:8px;align-items:center;justify-content:space-between;padding:4px 0' },
-        h('span', {}, h('b', {}, n.name), h('span', { class: 'muted' }, ` · ${n.address || n.hostname}:${n.port}`)),
-        h('button', { class: 'btn small', type: 'button', onclick: () => { name.value = n.name; host.value = n.address || n.hostname; port.value = n.port || 4403; host.focus(); } }, 'Übernehmen')))));
-    } catch (x) { fill(found, h('p', { class: 'muted small' }, x.message)); } finally { search.disabled = false; }
-  } }, icon('search', 'sm'), 'Im Netzwerk suchen');
   const form = h('form', { onsubmit: async (e) => {
     e.preventDefault();
     addBtn.disabled = true;
     try {
-      const r = await api('POST', '/api/connections', { name: name.value, host: host.value, port: port.value, activate: true });
+      const r = await api('POST', '/api/connections', { ...inp.values(), activate: true });
       toast(nActive ? 'Gespeichert. Verbinde zusätzlich …' : 'Gespeichert. Verbinde …');
       if (!nActive) setConn(r.id);
       await loadConn(); drawConnect();
     } catch (x) { toastErr(x); } finally { addBtn.disabled = false; }
-  } }, field('Name (frei wählbar)', name), field('IP-Adresse oder Hostname der Node', host, 'Die Node muss im WLAN oder per Ethernet erreichbar sein und die TCP-Schnittstelle (Port 4403) anbieten. Bei WLAN-Nodes ist das Standard.'), field('Port', port),
-  h('div', { class: 'actions' }, addBtn, search), found);
+  } }, inp.el, h('div', { class: 'actions' }, addBtn));
 
   const row = (c) => h('li', { class: 'crow' },
     h('span', { class: 'dot ' + (c.ready ? 'on' : c.active ? 'wait' : 'off'), title: c.ready ? 'verbunden' : c.active ? 'verbinde …' : 'nicht verbunden' }),
     h('span', { style: 'flex:1;min-width:180px' }, h('b', { translate: 'no' }, c.name),
       c.active ? h('span', { class: 'pill ok', style: 'margin-left:8px' }, 'verbunden') : null,
       c.primary && nActive > 1 ? h('span', { class: 'pill info', style: 'margin-left:6px' }, icon('star', 'xs'), 'Haupt-Node') : null,
-      h('span', { class: 'small muted', style: 'display:block', translate: 'no' }, `${c.host}:${c.port}${c.node_id ? ` · ${c.node_name || ''} ${c.node_id}` : ''}`,
+      h('span', { class: 'small muted', style: 'display:block', translate: 'no' }, c.kind === 'serial' ? icon('usb', 'xs') : null, `${connAddr(c)}${c.node_id ? ` · ${c.node_name || ''} ${c.node_id}` : ''}`,
         c.last_seen && !c.active ? h('span', { translate: 'yes' }, ` · zuletzt ${dateTime(c.last_seen)}`) : null)),
     c.active ? null : h('button', { class: 'btn small primary', onclick: async () => {
       try {
@@ -4099,7 +4159,7 @@ function drawConnect(page) {
     } }, icon('link', 'sm'), nActive ? 'Zusätzlich verbinden' : 'Verbinden'),
     h('button', { class: 'btn small', onclick: () => editConnDialog(c) }, 'Bearbeiten'),
     h('button', { class: 'btn small', onclick: async () => {
-      if (!await confirmDialog({ title: 'Eintrag löschen?', intro: `„${c.name}“ (${c.host}) wird aus der Liste entfernt${c.active ? ' und die Verbindung getrennt' : ''}. Gespeicherte Nachrichten und Messwerte der Node bleiben in der Datenbank.`, okText: 'Löschen', danger: true })) return;
+      if (!await confirmDialog({ title: 'Eintrag löschen?', intro: `„${c.name}“ (${connAddr(c)}) wird aus der Liste entfernt${c.active ? ' und die Verbindung getrennt' : ''}. Gespeicherte Nachrichten und Messwerte der Node bleiben in der Datenbank.`, okText: 'Löschen', danger: true })) return;
       try {
         await api('POST', `/api/connections/${c.id}/delete`, {});
         if (c.active && String(c.id) === CONN) { setConn(null); location.reload(); } else { await loadConn(); drawConnect(); }
@@ -4115,6 +4175,7 @@ function drawConnect(page) {
       h('section', { class: 'card pad wide' }, h('h3', {}, icon('info', 'sm'), 'Gut zu wissen'),
         h('ul', { class: 'plain small', style: 'display:grid;gap:6px' },
           h('li', {}, 'Eine Node nimmt per TCP nur EINEN Client an. Verbinde die Meshtastic-App deshalb mit Mesh Control statt mit der Node (siehe Einstellungen › Handy-App) oder per Bluetooth/USB.'),
+          h('li', {}, 'Nodes ohne WLAN (z. B. RAK, T-Echo, T1000-E) schließt du per USB an den Rechner an, auf dem Mesh Control läuft. Auch dann kann sich die Handy-App über Mesh Control mit ihnen verbinden.'),
           h('li', {}, `Mehrere Nodes können gleichzeitig verbunden sein (höchstens ${st.maxActive || 8}). Jede hat ihre eigene Datenablage; oben links wählst du, welche die Oberfläche zeigt.`),
           h('li', {}, 'Die Haupt-Node bedient die Handy-App und sendet geplante Nachrichten. Warnungen, Berichte und automatische Antworten gelten für alle verbundenen Nodes.'),
           h('li', {}, 'Das Panel sendet nur, wenn du etwas auslöst. Beim Verbinden fordert es einmal die Konfiguration und die Node-Liste an.'))),
@@ -4180,10 +4241,13 @@ function formDialog({ title, intro, fields, okText }) {
   });
 }
 async function editConnDialog(c) {
-  const v = await formDialog({ title: 'Verbindung bearbeiten', intro: c.active ? 'Diese Verbindung ist aktiv. Ändert sich Adresse oder Port, wird sie neu aufgebaut.' : null,
-    fields: [{ key: 'name', label: 'Name', value: c.name, maxlength: 60 }, { key: 'host', label: 'IP-Adresse oder Hostname', value: c.host, maxlength: 253 }, { key: 'port', label: 'Port', value: c.port, type: 'number', min: 1, max: 65535 }] });
+  const usb = c.kind === 'serial';
+  const v = await formDialog({ title: 'Verbindung bearbeiten', intro: c.active ? (usb ? 'Diese Verbindung ist aktiv. Ändert sich Gerät oder Baudrate, wird sie neu aufgebaut.' : 'Diese Verbindung ist aktiv. Ändert sich Adresse oder Port, wird sie neu aufgebaut.') : null,
+    fields: usb
+      ? [{ key: 'name', label: 'Name', value: c.name, maxlength: 60 }, { key: 'host', label: 'Gerät (Pfad)', value: c.host, maxlength: 255 }, { key: 'port', label: 'Baudrate', value: c.port, type: 'number', min: 9600, max: 921600 }]
+      : [{ key: 'name', label: 'Name', value: c.name, maxlength: 60 }, { key: 'host', label: 'IP-Adresse oder Hostname', value: c.host, maxlength: 253 }, { key: 'port', label: 'Port', value: c.port, type: 'number', min: 1, max: 65535 }] });
   if (!v) return;
-  try { await api('POST', `/api/connections/${c.id}`, v); toast('Gespeichert.'); await loadConn(); drawConnect(); } catch (e) { toastErr(e); }
+  try { await api('POST', `/api/connections/${c.id}`, { ...v, kind: c.kind || 'tcp' }); toast('Gespeichert.'); await loadConn(); drawConnect(); } catch (e) { toastErr(e); }
 }
 async function changePasswordDialog() {
   const v = await formDialog({ title: 'Passwort ändern', intro: 'Danach sind alle anderen Geräte abgemeldet.', okText: 'Ändern',
@@ -4220,36 +4284,21 @@ function wizard(step) {
       h('div', { style: 'display:grid;gap:10px;margin:16px 0 6px' }, LANGS.map(([k, n]) => h('button', { class: 'btn' + (I18N.lang === k ? ' primary' : ''), translate: 'no', style: 'justify-content:center;padding:12px', onclick: pick(k) }, n)))),
     h('div', { class: 'foot' }, skip));
   } else if (step === 2) {
-    const name = h('input', { type: 'text', maxlength: 60, placeholder: 'z. B. Base auf dem Dach', autocomplete: 'off' });
-    const host = h('input', { type: 'text', maxlength: 253, placeholder: 'z. B. 192.168.1.50 oder meshtastic.local', autocomplete: 'off', spellcheck: 'false' });
-    const port = h('input', { type: 'number', min: 1, max: 65535, value: 4403, style: 'max-width:110px' });
-    const found = h('div', {});
-    const field = (label, el) => h('label', { style: 'display:block;margin:8px 0' }, h('span', { class: 'small muted', style: 'display:block;margin-bottom:4px' }, label), el);
-    const search = h('button', { class: 'btn small', type: 'button', onclick: async () => {
-      search.disabled = true; fill(found, h('p', { class: 'muted small' }, 'Suche im Netzwerk (ca. 3 s) …'));
-      try {
-        const r = await api('GET', '/api/discover?secs=3');
-        if (!r.nodes.length) fill(found, h('p', { class: 'muted small' }, r.ok ? 'Keine Node gefunden. Die Suche (mDNS) braucht Multicast im LAN, in Docker also network_mode: host. Trag die Adresse sonst von Hand ein (steht z. B. in der App unter Netzwerk oder im Router).' : `Suche nicht möglich: ${r.error}`));
-        else fill(found, h('ul', { class: 'plain' }, r.nodes.map((n) => h('li', { style: 'display:flex;gap:8px;align-items:center;justify-content:space-between;padding:4px 0' },
-          h('span', { translate: 'no' }, h('b', {}, n.name), ` · ${n.address || n.hostname}:${n.port}`),
-          h('button', { class: 'btn small', type: 'button', onclick: () => { name.value = n.name; host.value = n.address || n.hostname; port.value = n.port || 4403; } }, 'Übernehmen')))));
-      } catch (x) { fill(found, h('p', { class: 'muted small' }, x.message)); } finally { search.disabled = false; }
-    } }, icon('search', 'sm'), 'Im Netzwerk suchen');
+    const inp = nodeInput();
     const go = h('button', { class: 'btn primary', onclick: async () => {
       go.disabled = true;
       try {
-        const r = await api('POST', '/api/connections', { name: name.value, host: host.value, port: port.value, activate: true });
+        const r = await api('POST', '/api/connections', { ...inp.values(), activate: true });
         setConn(r.id);
         sessionStorage.setItem('mc.wiz', '3');
         wizard(3);
       } catch (x) { toastErr(x); go.disabled = false; }
     } }, 'Verbinden');
-    dlg.replaceChildren(h('div', { class: 'in' }, head(2, 'Node verbinden', 'Gib die IP-Adresse deiner Meshtastic-Node ein. Sie muss im WLAN oder per Ethernet erreichbar sein (TCP-Port 4403, bei WLAN-Nodes Standard).'),
-      field('IP-Adresse oder Hostname der Node', host), field('Port', port), field('Name (frei wählbar)', name),
-      h('div', { class: 'actions' }, search), found,
+    dlg.replaceChildren(h('div', { class: 'in' }, head(2, 'Node verbinden', 'Wie ist deine Meshtastic-Node erreichbar? Per WLAN oder Ethernet über ihre IP-Adresse, oder per USB-Kabel am Rechner, auf dem Mesh Control läuft.'),
+      inp.el,
       h('div', { class: 'warnbox small', style: 'margin-top:10px' }, 'Eine Node nimmt per TCP nur EINEN Client an. Verbinde die Meshtastic-App deshalb mit Mesh Control statt mit der Node (siehe Einstellungen › Handy-App) oder per Bluetooth/USB.')),
     h('div', { class: 'foot' }, h('button', { class: 'btn', onclick: () => wizard(1) }, 'Zurück'), skip, go));
-    setTimeout(() => host.focus(), 50);
+    setTimeout(() => inp.focus(), 50);
   } else {
     const box = h('div', {}, h('p', { class: 'muted' }, 'Verbinde …'));
     dlg.replaceChildren(h('div', { class: 'in' }, head(3, 'Verbinden'), box),
@@ -4268,7 +4317,8 @@ function wizard(step) {
       }
       fill(box, h('p', {}, l.connected ? 'Lade Daten der Node …' : l.connecting ? 'Verbinde …' : 'Node nicht erreichbar'),
         !l.connected && l.lastError ? h('p', { class: 'muted small' }, `Letzter Fehler: ${l.lastError}`) : null,
-        !l.connected && l.nextRetrySecs != null ? h('p', { class: 'muted small' }, `Nächster Versuch in ${dur(l.nextRetrySecs)}`) : null);
+        !l.connected && l.nextRetrySecs != null ? h('p', { class: 'muted small' }, `Nächster Versuch in ${dur(l.nextRetrySecs)}`) : null,
+        usbSilent(l) ? h('div', { class: 'warnbox small' }, USB_SILENT) : null);
     }, 1500);
   }
   if (!dlg.open) dlg.showModal();
@@ -4633,7 +4683,7 @@ function formFor(sec) {
     const dirty = f.k in edits;
     const cur = dirty ? edits[f.k] : f.value;
     let ctl;
-    const mark = () => { refreshBar(sec); const r = ctl?.closest?.('.field'); if (r) r.classList.toggle('dirty', f.k in edits); refreshDeps(); if (sec.key === 'config.lora') loraCheck(sec); if (sec.key.startsWith('channel.')) chanCheck(sec); };
+    const mark = () => { refreshBar(sec); const r = ctl?.closest?.('.field'); if (r) r.classList.toggle('dirty', f.k in edits); refreshDeps(); if (sec.key === 'config.lora') loraCheck(sec); if (sec.key.startsWith('channel.')) chanCheck(sec); if (sec.key === 'module.neighborInfo') niCheck(sec); };
     const setVal = (v, same) => { if (same) delete edits[f.k]; else edits[f.k] = v; mark(); };
     if (f.type === 'bool') ctl = h('span', { class: 'switch' }, h('input', { type: 'checkbox', role: 'switch', id: 'f_' + f.k, checked: !!cur, disabled, onchange: (e) => setVal(e.target.checked, e.target.checked === f.value) }));
     else if (f.type === 'enum') ctl = h('select', { id: 'f_' + f.k, disabled, onchange: (e) => { const v = f.numeric ? Number(e.target.value) : e.target.value; setVal(v, String(v) === String(f.value)); } },
@@ -4682,6 +4732,7 @@ function formFor(sec) {
   if (!sec.remote && !S.cfg.loaded) out.push(h('div', { class: 'note t2' }, 'Die Werte sind noch nicht von der Node geladen. Drücke oben „Neu von der Node laden“.'));
   if (sec.key === 'config.lora') { out.push(h('div', { id: 'lorachk' })); setTimeout(() => loraCheck(sec), 0); }
   if (sec.key.startsWith('channel.')) { out.push(h('div', { id: 'chanchk' })); setTimeout(() => chanCheck(sec), 0); }
+  if (sec.key === 'module.neighborInfo' && sec.noLora) { out.push(h('div', { id: 'nichk' })); setTimeout(() => niCheck(sec), 0); }
   const main = sec.fields.filter((f) => !f.advanced), adv = sec.fields.filter((f) => f.advanced);
   if (main.length) out.push(h('div', { class: 'card fcard' }, main.map(row)));
   if (adv.length) {
@@ -4730,6 +4781,18 @@ function chanCheck(sec) {
   const show = keyBytes != null && keyBytes <= 1 && prec > PUBLIC_MAX_BITS;
   fill(el, show ? h('div', { class: 'note t2' }, icon('info', 'sm'),
     h('span', {}, `Öffentlicher Kanal (${keyBytes ? 'Standardschlüssel' : 'ohne Schlüssel'}): Die Firmware sendet die Position hier höchstens mit 15 Bit (ca. 730 m). Genauere Werte wirken nur auf Kanälen mit eigenem Schlüssel.`)) : null);
+}
+
+// Nachbar-Info: "Auch über Funk senden" wirkt nicht, wenn der Hauptkanal der Standardkanal auf dem Standard-Frequenzplatz ist
+// (sec.noLora vom Server). Die Firmware schickt sie dann nur an verbundene Programme und MQTT.
+function niCheck(sec) {
+  const el = $('#nichk');
+  if (!el) return;
+  const ed = S.cedits[sec.ekey || sec.key] || {};
+  const val = (k) => (k in ed ? ed[k] : sec.fields.find((f) => f.k === k)?.value);
+  const show = sec.noLora && val('enabled') !== false && val('transmitOverLora') === true;
+  fill(el, show ? h('div', { class: 'note t2' }, icon('info', 'sm'),
+    h('span', {}, 'Wirkt bei dieser Node nicht: Der Hauptkanal ist der Standardkanal auf der Standardfrequenz. Die Firmware schickt die Nachbar-Info deshalb nur an verbundene Programme (wie Mesh Control) und MQTT, nicht über Funk. Über Funk geht sie erst mit eigenem Schlüssel oder anderem Namen des Hauptkanals oder auf einem anderen Frequenzplatz.')) : null);
 }
 
 function refreshBar(sec) {
@@ -4976,7 +5039,7 @@ function maintenance() {
 const SCOPE_OPTS = [['favorites', 'Favoriten'], ['selected', 'Ausgewählte Nodes'], ['all', 'Alle Nodes']];
 function alertsPage() {
   const box = h('div', { id: 'alertsbox' }, h('div', { class: 'skel' }, 'Lade …'));
-  Promise.all([api('GET', '/api/alerts'), S.nodes ? null : loadNodes()]).then(([a]) => { S.alerts = a; drawAlerts(); })
+  Promise.all([api('GET', '/api/alerts'), S.nodes ? null : loadNodes()]).then(([a]) => { S.alerts = a; S.alertsNotify = a.notifyReady; drawAlerts(); })
     .catch((e) => fill(box, h('div', { class: 'card pad' }, h('p', { class: 'muted' }, e.message))));
   return [h('div', { class: 'pagehead' }, h('h2', {}, 'Warnungen'), h('span', { class: 'grow' }), wikiLink('Automation-and-alerts', 'alerts')),
     h('p', { class: 'muted' }, 'Mesh Control prüft alle paar Minuten die Daten der verbundenen Node und meldet Auffälliges über die Benachrichtigungen (ntfy oder Push im Browser). Eine Warnung kommt einmal, wenn es passiert, und erst nach der eingestellten Zeit wieder, solange es anhält.'),
@@ -5047,7 +5110,7 @@ function drawAlerts() {
   };
   const RULE = { offline: 'Nicht gehört', back: 'Wieder da', battery: 'Akku', voltage: 'Spannung', newNode: 'Neue Node', airtime: 'Auslastung' };
   fill(box,
-    h('div', { class: 'warnbox', style: 'margin-bottom:12px' }, 'Warnungen kommen nur an, wenn unter ', h('a', { href: '#/settings/_notify' }, 'Einstellungen › Benachrichtigungen'), ' ntfy oder Push eingerichtet ist.'),
+    S.alertsNotify === true ? null : h('div', { class: 'warnbox', style: 'margin-bottom:12px' }, 'Warnungen kommen nur an, wenn unter ', h('a', { href: '#/settings/_notify' }, 'Einstellungen › Benachrichtigungen'), ' ntfy oder Push eingerichtet ist.'),
     card(R.offline, 'Node nicht mehr gehört', 'Zum Beispiel wenn ein Repeater oder eine Solar-Node ausfällt.',
       h('div', { class: 'bkrow' }, fld('Nicht gehört seit', bind(numIn(R.offline.hours, { min: 0.5, max: 720, step: 0.5 }), R.offline, 'hours'), 'Std.')),
       scopeRow(R.offline, false),

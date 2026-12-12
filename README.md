@@ -1,7 +1,8 @@
 # Mesh Control
 
-Self-hosted web panel for **Meshtastic® nodes with WiFi or Ethernet**. The server keeps a permanent connection to your
-node (TCP interface, port 4403), stores everything in a database and gives you, in any browser including phones:
+Self-hosted web panel for **Meshtastic® nodes over WiFi, Ethernet or USB**. The server keeps a permanent connection to
+your node (TCP interface on port 4403, or the serial port for nodes without WiFi such as RAK, T-Echo or T1000-E), stores
+everything in a database and gives you, in any browser including phones:
 
 - **Messages**: read and write on channels and direct messages, with delivery status, unread counters, full-text
   search, **replies and emoji reactions**, **@mentions** (suggestions while typing, highlighted, per channel: notify on all
@@ -32,7 +33,8 @@ node (TCP interface, port 4403), stores everything in a database and gives you, 
   gradient, ducting/temperature inversion, compared with what your node actually received (directly heard nodes, SNR
   deviation, farthest node)
 - **Status**: connection, radio, airtime, radio traffic of the last hour, events. **Device log**: collects the syslog of
-  your radios (WiFi/Ethernet nodes) for troubleshooting without a USB cable, live, with filters and search
+  your radios (WiFi/Ethernet nodes) for troubleshooting without a USB cable, live, with filters and search; for nodes on
+  USB the log can come along the connection itself
 - **Settings**: every node setting (device, LoRa, channels, modules, network, security …) as a tidy overview per section,
   with rarely needed fields folded away, a one-line explanation where a field is not obvious and links to the
   [wiki](https://github.com/stadler0/Mesh-Control/wiki); risk levels, confirmation for dangerous changes, verification after
@@ -66,26 +68,32 @@ node (TCP interface, port 4403), stores everything in a database and gives you, 
   <tr>
     <td><a href="docs/screenshots/settings.png"><img src="docs/screenshots/settings.png" alt="Settings"></a><br><sub>All settings with risk levels</sub></td>
     <td><a href="docs/screenshots/status.png"><img src="docs/screenshots/status.png" alt="Status"></a><br><sub>Status: radio traffic, airtime, device</sub></td>
-    <td><a href="docs/screenshots/connection.png"><img src="docs/screenshots/connection.png" alt="Connection"></a><br><sub>Save and switch between nodes</sub></td>
+    <td><a href="docs/screenshots/connection.png"><img src="docs/screenshots/connection.png" alt="Connection"></a><br><sub>Several nodes at once, over WiFi or USB</sub></td>
   </tr>
   <tr>
     <td><a href="docs/screenshots/analytics.png"><img src="docs/screenshots/analytics.png" alt="Analytics"></a><br><sub>Analytics: telemetry of the whole mesh</sub></td>
     <td><a href="docs/screenshots/traceroutes.png"><img src="docs/screenshots/traceroutes.png" alt="Traceroutes on the map"></a><br><sub>Past traceroutes on the map (colour = SNR)</sub></td>
     <td><a href="docs/screenshots/coverage.png"><img src="docs/screenshots/coverage.png" alt="Coverage map"></a><br><sub>Coverage map: where your node hears others</sub></td>
   </tr>
+  <tr>
+    <td><a href="docs/screenshots/planner.png"><img src="docs/screenshots/planner.png" alt="Planner"></a><br><sub>Planner: line of sight and link budget</sub></td>
+    <td><a href="docs/screenshots/alerts.png"><img src="docs/screenshots/alerts.png" alt="Alerts"></a><br><sub>Alerts via ntfy or push</sub></td>
+    <td><a href="docs/screenshots/devicelog.png"><img src="docs/screenshots/devicelog.png" alt="Device log"></a><br><sub>Device log, also from nodes on USB</sub></td>
+  </tr>
 </table>
 
-<sub>Screenshots with demo data (fictional nodes).</sub>
+<sub>Screenshots with demo data (fictional nodes, places and terrain).</sub>
 
 ## Comparison
 
 There are other self-hosted web interfaces for Meshtastic. In short, how they differ
-(as of December 2026, based on their documentation; corrections welcome as an issue):
+(as of 12 December 2026, based on their documentation; corrections welcome as an issue):
 
 | | **Mesh Control** | [MeshMonitor](https://github.com/Yeraze/meshmonitor) | [MeshDash](https://meshdash.co.uk) |
 |---|:---:|:---:|:---:|
 | Connection via TCP (WiFi/Ethernet) | ✅ | ✅ | ✅ |
-| Connection via USB/serial, Bluetooth | ❌ | ✅ (via bridge) | ✅ |
+| Connection via USB/serial | ✅ | ✅ (via bridge) | ✅ |
+| Connection via Bluetooth | ❌ | ✅ (via bridge) | ✅ (experimental) |
 | MQTT as a source | ❌ | ✅ | ✅ |
 | Save and switch between multiple nodes | ✅ | ✅ | ✅ |
 | Multiple nodes connected at the same time | ✅ | ✅ | ✅ |
@@ -100,29 +108,30 @@ There are other self-hosted web interfaces for Meshtastic. In short, how they di
 | Prometheus metrics (Grafana) | ✅ | ❓ | ❓ |
 | Collect the radios' syslog | ✅ | ❓ | ❓ |
 | Propagation conditions from weather data | ✅ | ❓ | ❓ |
+| Line-of-sight and link budget planner | ✅ | ✅ | ❓ |
 | Full-text search in messages | ✅ | ✅ | ❓ |
-| Telemetry history | up to 120 days | up to 7 days | up to 30 days |
+| Telemetry history in charts | up to 120 days | up to 7 days | up to 30 days |
 | Request data from other nodes (telemetry, position, node info …) | ✅ | ❓ | ❓ |
 | Traceroute | ✅ | ✅ | ✅ |
 | Edit node settings | ✅ all fields | ✅ | ✅ |
 | Risk levels and confirmation for dangerous settings | ✅ | ❓ | ❓ |
 | Verification after writing (re-reads the node and compares) | ✅ | ❓ | ❓ |
 | Create channels, import from link, share | ✅ | partly | ❓ |
-| Sign-in | password | accounts, SSO, MFA, roles | password |
-| Phone app connected at the same time (TCP relay) | ✅ | ✅ | ❌ |
+| Sign-in | password | accounts, SSO, roles | password, TOTP |
+| Phone app connected at the same time (TCP relay) | ✅ | ✅ | ❓ |
 | Notifications for new messages | ✅ ntfy, push | ✅ push, Apprise | ❓ |
 | Mobile-friendly, installable (PWA) | ✅ | ✅ | ❓ |
 | Data export (CSV/JSON) | ✅ | ❓ | ❓ |
 | Database backup from the UI (scheduled) | ✅ | ✅ | ❓ |
-| Languages | English, German | several | ❓ |
+| Languages | English, German | several (Weblate) | ❓ |
 | Docker image (amd64 and arm64) | ✅ | ✅ | ✅ |
 | Database | PostgreSQL | SQLite, PostgreSQL, MySQL | SQLite |
 | License | PolyForm Noncommercial | BSD-3-Clause | GPL-3.0 |
 
 ✅ yes · ❌ no · ❓ not found in their documentation
 
-**In short:** Mesh Control focuses on one thing: **managing a WiFi node completely and safely from the browser**, with
-long history, every setting and a verification of each change. If you need many connection types, MQTT or multiple
+**In short:** Mesh Control focuses on one thing: **managing your nodes (WiFi or USB) completely and safely from the
+browser**, with long history, every setting and a verification of each change. If you need Bluetooth, MQTT or multiple
 users, MeshMonitor or MeshDash will suit you better.
 
 ## Quick start (Docker)
@@ -138,11 +147,22 @@ Docker pulls the ready-made image `ghcr.io/stadler0/mesh-control` (amd64 and arm
 Update: `docker compose pull && docker compose up -d`. Build it yourself instead: `docker compose up -d --build`.
 
 Then open `http://<host>:8080`. A setup dialog guides you through three steps: **language** (English or German),
-**password**, **connect node** (enter the IP address or search the network). The node's IP is shown in the Meshtastic
+**password**, **connect node** (enter the IP address, search the network, or pick a USB device). The node's IP is shown in the Meshtastic
 app (Settings > Network) or in your router. Nodes can be changed later under **Connection**, language and password there or under **Settings › Interface & access**.
 
 Requirement on the node: WiFi (or Ethernet) is set up. The TCP interface on port 4403 is always on for WiFi nodes
-running the standard firmware.
+running the standard firmware. Nodes without WiFi are connected by USB, see below.
+
+### Nodes on USB
+
+Plug the node into the machine running Mesh Control and choose **USB** when adding it under **Connection**. In Docker the
+device must be passed through first: find its fixed name with `ls /dev/serial/by-id/` and add it under `devices:` in
+`docker-compose.yml` (example there), then `docker compose up -d`. Docker Desktop on Windows and macOS cannot pass USB
+devices through; run Mesh Control without Docker there.
+
+If the node does not answer, turn on **Security › Serial console** on the node (some devices have it off). The phone app
+relay, alerts and everything else work for USB nodes as well. Details, Proxmox LXC and tested devices:
+[wiki › USB connection](https://github.com/stadler0/Mesh-Control/wiki/USB-connection).
 
 ### Using the Meshtastic phone app at the same time
 
@@ -166,7 +186,7 @@ limited. Turn it off with `RELAY_RATE_LIMIT=false`.
 
 ### Several nodes at the same time
 
-Under **Connection** you can connect more than one node; each keeps its own TCP connection and data store. With two or
+Under **Connection** you can connect more than one node (WiFi and USB mixed); each keeps its own connection and data store. With two or
 more, the node name in the header becomes a switch. One node is the **main node** (star): the phone app relay and
 scheduled messages use it. Alerts, reports, automatic replies (answered by the node that received the message) and
 `/metrics` (label `receiver`) cover all connected nodes.
@@ -177,6 +197,10 @@ ESP32 nodes with WiFi or Ethernet can send their log over UDP. Under **Status �
 address to enter in the node's **Settings › Network › Syslog server** (e.g. `192.168.1.20:5514`). Lines are kept for 7
 days by default (at most 200,000), only accepted from the local network with `LAN_ONLY`, and assigned to the saved node
 with the same address.
+
+Nodes without WiFi can send their log along the connection instead: turn on **Security › Debug log over the connection**
+on the node. It then shows up in the same view as a source "via the connection" (directly connected nodes only, not
+through a relay).
 
 ### Radio weather
 
@@ -267,9 +291,11 @@ docker compose start app
 | `TZ` | `UTC` | Time zone of the server, e.g. `Europe/Berlin` |
 | `ADMIN_PASSWORD` | – | Preset the UI password (otherwise set it on first visit) |
 | `NODE_HOST` | – | Connect this node on start (otherwise add it in the UI) |
+| `NODE_SERIAL` | – | The same for a node on USB, e.g. `/dev/ttyACM0` (`NODE_BAUD` optional, default `115200`) |
 | `AUTH` | `true` | Require sign-in |
 | `LAN_ONLY` | `true` | Accept requests from private networks only |
-| `TRUST_PROXY` | `false` | Behind a reverse proxy: use `X-Forwarded-For`/`-Proto` |
+| `TRUST_PROXY` | `false` | Behind a reverse proxy: use `X-Forwarded-For`/`-Proto` (the entry added by your proxy, i.e. the last one) |
+| `ALLOWED_HOSTS` | – | With `LAN_ONLY`: other host names the UI may be opened under, e.g. `mesh.example.org,*.home.example.org` (IP addresses, names without a dot and `.local`, `.lan`, `.home`, `.home.arpa`, `.internal`, `.box` always work) |
 | `ENV_POLL_SECS` | `0` | Query the own node's environment readings locally every N seconds (no radio) |
 | `RELAY_PORT` | `4403` | Relay for the Meshtastic phone app (`0` = off) |
 | `PUBLIC_URL` | – | Public address, e.g. `https://mesh.example.org` (links in notifications) |
@@ -294,6 +320,11 @@ docker compose start app
   typed confirmation word.
 - Defaults are **sign-in on** and **LAN only**. For remote access a VPN (e.g. WireGuard) is better than opening the port.
   Behind a reverse proxy with HTTPS: `TRUST_PROXY=true` and, if reachable from outside, `LAN_ONLY=false`.
+- With `LAN_ONLY`, the UI only answers under IP addresses and local host names. This stops web pages from reaching it
+  through the browser of someone in your network (DNS rebinding). Use `ALLOWED_HOSTS` for your own names.
+- Failed sign-ins are slowed down per address (10 in 15 minutes) and overall (100 in 15 minutes).
+- Set `ADMIN_PASSWORD` if the panel is reachable by others before you have opened it the first time: until a password
+  exists, whoever opens it first sets it.
 - Node keys and passwords (channel PSK, WiFi password, private keys) are never shown in the UI and never stored in the
   database.
 - The UI password is stored as a scrypt hash, sessions only as a SHA-256 hash of the cookie.
@@ -314,7 +345,7 @@ DATABASE_URL=postgres://user:pass@localhost:5432/meshcontrol node server.js
 ## Architecture
 
 ```
-Browser ──HTTP/SSE──> app (Node.js) ──TCP 4403──> Meshtastic node
+Browser ──HTTP/SSE──> app (Node.js) ──TCP 4403 or USB──> Meshtastic node
                         │
                         └── PostgreSQL: schema "public" (connections, sign-in)
                                         schema "node_<id>" per node (packets, nodes, telemetry, positions, config)
@@ -326,7 +357,8 @@ Browser ──HTTP/SSE──> app (Node.js) ──TCP 4403──> Meshtastic nod
 | `app/manager.js` | saved connections, several nodes connected at once, main node |
 | `app/syslog.js` | receiving and storing the radios' syslog (UDP) |
 | `app/weather.js` | radio weather: refractivity from sensors and Open-Meteo, comparison with reception |
-| `app/connection.js` | TCP connection to the node (framing, heartbeat, reconnect) |
+| `app/connection.js` | connection to the node (framing, heartbeat, reconnect) |
+| `app/transport.js` | connection types: TCP and USB/serial (`@serialport`), list of USB devices |
 | `app/session.js` | data store per node (own Postgres schema) |
 | `app/store.js` | storing packets, nodes, telemetry, configuration |
 | `app/core.js` | decoding Meshtastic protobufs, building packets |
@@ -358,7 +390,8 @@ Starts a simulated node (`test/mock-node.js`) and the server and checks the sett
 features (relay, export, notifications, app files, analytics, traceroutes, coverage, search, backups, alerts, waypoints,
 reachability, rate limit, automation, network graph, reports, metrics, several nodes at once, syslog, radio weather,
 "probably unattended", notes and name history, hiding and deleting nodes, Null Island, aircraft, mentions, map marks,
-filtered export, signatures, beacons, status messages, transport).
+filtered export, signatures, beacons, status messages, transport, USB connections over a virtual serial port (needs
+`socat`, skipped otherwise), the device log over the connection).
 Contributions are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 If Mesh Control is useful to you, you can support its development with a coffee on [Ko-fi](https://ko-fi.com/stadler0). ☕

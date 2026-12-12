@@ -42,6 +42,8 @@ jobs:
           sudo apt-get install -y postgresql-common
           sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
           sudo apt-get install -y postgresql-client-17
+      - name: socat für den USB-Test (virtuelle serielle Schnittstelle)
+        run: sudo apt-get install -y socat
       - name: Tests (Einstellungen + Panel gegen simulierte Node)
         env:
           DATABASE_URL: postgres://test:test@127.0.0.1:5432/meshcontrol_test

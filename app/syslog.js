@@ -3,6 +3,8 @@
 // app_syslog und zeigt es in der Oberfläche (Fehlersuche ohne USB-Kabel).
 // - Format: RFC 5424 (so sendet die Firmware: "<pri>1 - host app - - - msg") und zur Sicherheit RFC 3164.
 // - Zuordnung zur Node über die Absenderadresse (gespeicherte Verbindungen, Hostnamen werden aufgelöst).
+// - Seit v0.9 zusätzlich das Log über die API-Verbindung selbst (LogRecord, Sicherheit › Debug-Log über API): geht auch
+//   über USB, also für Nodes ohne WLAN. Quelle "api:<Verbindungs-ID>", Zuordnung zur Node direkt.
 // - Schutz: nur aus dem LAN (wie alles andere), Grenze je Absender und insgesamt, Text gekürzt, Aufbewahrung begrenzt.
 'use strict';
 
@@ -92,22 +94,43 @@ function createSyslog({ adminPool, log, port, host = '0.0.0.0', isAllowed = () =
     sock.bind(port, host, () => log(`Syslog-Empfang auf UDP-Port ${port}`));
   }
 
+  // Grenze je Quelle und insgesamt; false = verwerfen
+  function admit(src) {
+    const sec = Math.floor(Date.now() / 1000);
+    const c = perSrc.get(src) || { sec, n: 0 };
+    if (c.sec !== sec) { c.sec = sec; c.n = 0; }
+    if (totalSec !== sec) { totalSec = sec; totalN = 0; }
+    if (++c.n > PER_SRC_PER_SEC || ++totalN > TOTAL_PER_SEC || queue.length > 5000) { stats.dropped++; perSrc.set(src, c); return false; }
+    perSrc.set(src, c);
+    if (perSrc.size > 1000) perSrc.clear();
+    return true;
+  }
+  function enqueue(row) {
+    stats.lastAt = Date.now();
+    queue.push(row);
+    if (!flushTimer) flushTimer = setTimeout(() => { flushTimer = null; flush().catch((e) => log('Syslog speichern:', e.message)); }, BATCH_MS);
+  }
+
   function onMessage(buf, ip) {
     stats.received++;
     if (!isAllowed(ip)) { stats.rejected++; return; }
     if (buf.length > 4096) buf = buf.subarray(0, 4096);
-    const sec = Math.floor(Date.now() / 1000);
-    const c = perSrc.get(ip) || { sec, n: 0 };
-    if (c.sec !== sec) { c.sec = sec; c.n = 0; }
-    if (totalSec !== sec) { totalSec = sec; totalN = 0; }
-    if (++c.n > PER_SRC_PER_SEC || ++totalN > TOTAL_PER_SEC || queue.length > 5000) { stats.dropped++; perSrc.set(ip, c); return; }
-    perSrc.set(ip, c);
-    if (perSrc.size > 1000) perSrc.clear();
+    if (!admit(ip)) return;
     const m = parse(buf);
-    if (!m.msg) return;
-    stats.lastAt = Date.now();
-    queue.push({ time: new Date(), src: ip, ...m });
-    if (!flushTimer) flushTimer = setTimeout(() => { flushTimer = null; flush().catch((e) => log('Syslog speichern:', e.message)); }, BATCH_MS);
+    if (m.msg) enqueue({ time: new Date(), src: ip, ...m });
+  }
+
+  // Log über die API-Verbindung (LogRecord der Firmware). Stufen: CRITICAL 50, ERROR 40, WARNING 30, INFO 20, DEBUG 10, TRACE 5
+  const LEVEL_SEV = { 50: 2, 40: 3, 30: 4, 20: 6, 10: 7, 5: 7 };
+  function ingest(rec, { conn, num } = {}) {
+    stats.received++;
+    const msg = String(rec?.message || '').replace(/[\r\n]+$/, '').slice(0, MAX_MSG);
+    if (!msg || conn == null) return;
+    const src = `api:${conn}`;
+    if (!admit(src)) return;
+    const lv = typeof rec.level === 'string' ? { CRITICAL: 50, ERROR: 40, WARNING: 30, INFO: 20, DEBUG: 10, TRACE: 5 }[rec.level] : Number(rec.level);
+    enqueue({ time: new Date(), src, num: num ?? null, hostname: null, app: rec.source ? String(rec.source).slice(0, 48) : null,
+      severity: LEVEL_SEV[lv] ?? 6, facility: null, msg });
   }
 
   // Absenderadresse -> gespeicherte Verbindung (Hostnamen auflösen, 1 Minute zwischenspeichern)
@@ -118,10 +141,12 @@ function createSyslog({ adminPool, log, port, host = '0.0.0.0', isAllowed = () =
     const list = await getConnections();
     const entry = (c) => ({ conn: c.id, name: c.node_name || c.name, num: c.node_num });
     // Erst aufgelöste Hostnamen, dann fest eingetragene IP-Adressen (die haben Vorrang)
-    for (const c of list.filter((x) => !net.isIP(x.host))) {
+    for (const c of list) m.set(`api:${c.id}`, entry(c));
+    const tcp = list.filter((x) => (x.kind || 'tcp') === 'tcp');
+    for (const c of tcp.filter((x) => !net.isIP(x.host))) {
       for (const x of await dns.lookup(c.host, { all: true }).catch(() => [])) m.set(x.address.replace(/^::ffff:/, ''), entry(c));
     }
-    for (const c of list.filter((x) => net.isIP(x.host))) m.set(c.host.replace(/^::ffff:/, ''), entry(c));
+    for (const c of tcp.filter((x) => net.isIP(x.host))) m.set(c.host.replace(/^::ffff:/, ''), entry(c));
     // Gerätename: Die Firmware meldet sich als "Meshtastic_<letzte 4 Stellen der MAC>". Damit lassen sich auch Nodes zuordnen,
     // die über ein Relay verbunden sind (dann ist die Absenderadresse eine andere als die der Verbindung).
     const tags = getHostTags ? getHostTags() : [];
@@ -141,7 +166,7 @@ function createSyslog({ adminPool, log, port, host = '0.0.0.0', isAllowed = () =
     const vals = [], args = [];
     for (const r of batch) {
       const base = args.length;
-      args.push(r.time, r.src, who(map, r.src, r.hostname)?.num ?? null, r.hostname, r.app, r.severity, r.facility, r.msg);
+      args.push(r.time, r.src, r.num ?? who(map, r.src, r.hostname)?.num ?? null, r.hostname, r.app, r.severity, r.facility, r.msg);
       vals.push(`(${cols.map((_, i) => `$${base + i + 1}`).join(',')})`);
     }
     try {
@@ -172,7 +197,7 @@ function createSyslog({ adminPool, log, port, host = '0.0.0.0', isAllowed = () =
       FROM app_syslog GROUP BY src ORDER BY max(id) DESC LIMIT 50`);
     return rows.map((r) => {
       const c = who(map, r.src, r.hostname);
-      return { src: r.src, count: r.n, last: r.last, hostname: r.hostname, errors: r.errors, conn: c?.conn ?? null, name: c?.name || null,
+      return { src: r.src, via: r.src.startsWith('api:') ? 'api' : 'udp', count: r.n, last: r.last, hostname: r.hostname, errors: r.errors, conn: c?.conn ?? null, name: c?.name || null,
         node_id: c?.num != null ? nodeId(Number(c.num)) : null };
     });
   }
@@ -215,7 +240,7 @@ function createSyslog({ adminPool, log, port, host = '0.0.0.0', isAllowed = () =
 
   async function close() { clearTimeout(flushTimer); await flush().catch(() => {}); if (sock) sock.close(); }
 
-  return { init, view, lines, save, clear, close, state: () => ({ port, enabled: port > 0 && !!sock && !stats.error, stats }), _test: { parse } };
+  return { init, ingest, view, lines, save, clear, close, state: () => ({ port, enabled: port > 0 && !!sock && !stats.error, stats }), _test: { parse } };
 }
 
 module.exports = { createSyslog, parse };

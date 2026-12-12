@@ -1,4 +1,4 @@
-# Mesh Control: web panel for Meshtastic nodes with WiFi/Ethernet
+# Mesh Control: web panel for Meshtastic nodes over WiFi/Ethernet or USB
 # Start:  cp .env.example .env  (set the database password), then  docker compose up -d
 # Update: docker compose pull && docker compose up -d
 # Then open http://<this machine's IP>:8080 in a browser -> set a password -> connect your node
@@ -28,8 +28,10 @@ services:
       AUTH: ${AUTH:-true}
       LAN_ONLY: ${LAN_ONLY:-true}
       TRUST_PROXY: ${TRUST_PROXY:-false}
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-}   # other host names for the UI in your LAN (see .env.example)
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       NODE_HOST: ${NODE_HOST:-}
+      NODE_SERIAL: ${NODE_SERIAL:-}   # node on USB, e.g. /dev/ttyACM0 (see "devices" below)
       ENV_POLL_SECS: ${ENV_POLL_SECS:-0}
       RELAY_PORT: ${RELAY_PORT:-4403}   # port inside the container; keep 4403 unless you also change the mapping below
       RELAY_EXTRA_PORTS: ${RELAY_EXTRA_PORTS:-}   # e.g. 4404,4405: one app per port with its own history; publish them below too
@@ -48,6 +50,12 @@ services:
       - "5514:5514/udp"   # syslog from the radios (SYSLOG_PORT=0 turns it off)
     volumes:
       - backups:/data/backups   # database backups (Settings -> Maintenance -> Database backup)
+    # Nodes on USB (RAK, T-Echo, T1000-E, …): pass each device through. Use the fixed name from  ls /dev/serial/by-id/
+    # on the host; inside the container it then appears under the name on the right (pick it in the UI under Connection).
+    # devices:
+    #   - /dev/serial/by-id/usb-RAKwireless_WisCore_RAK4631_Board_XXXXXXXX-if00:/dev/ttyACM0
+    group_add:
+      - dialout   # access to serial devices (gid 20 on Debian, Ubuntu and Raspberry Pi OS)
     depends_on:
       db:
         condition: service_healthy

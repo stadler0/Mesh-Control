@@ -1,7 +1,7 @@
 ## What you need
 
 - A Meshtastic node with **WiFi or Ethernet** set up. The TCP interface (port 4403) is always on for WiFi nodes running
-  the standard firmware.
+  the standard firmware. Nodes without WiFi are plugged in by USB instead, see [USB connection](USB-connection).
 - A machine in the same network with Docker (amd64 or arm64, so a Raspberry Pi 4/5 works).
 
 ## Install
@@ -14,7 +14,7 @@ docker compose up -d
 ```
 
 Open `http://<host>:8080`. A setup dialog asks for the **language**, a **password** and the **node** (IP address, or
-search the network). The node's IP address is shown in the Meshtastic app under *Settings › Network* or in your router.
+search the network, or **USB** for a node on a cable). The node's IP address is shown in the Meshtastic app under *Settings › Network* or in your router.
 
 Update later with `docker compose pull && docker compose up -d`. All options of the `.env` file are listed in the
 [README](https://github.com/stadler0/Mesh-Control#configuration-env).
@@ -46,4 +46,7 @@ scheduled messages.
   is connected to it directly over WiFi. Only one TCP client is possible.
 - **Settings are not loaded**: press **Reload from node** in the settings header.
 - **Troubleshooting the radio**: let the node send its log to Mesh Control (*Settings › WiFi and network › Syslog server*)
-  and read it under **Status › Device log**.
+  and read it under **Status › Device log**. Nodes on USB: *Settings › Security › Debug log over the connection*.
+- **"Unknown host name" (403)**: you open Mesh Control under a name that is not an IP address or a local name. Add it to
+  `ALLOWED_HOSTS` in `.env` (protection against DNS rebinding), then `docker compose up -d`.
+- **A USB node does not answer**: turn on *Security › Serial console* on the node, see [USB connection](USB-connection#if-the-node-does-not-answer).

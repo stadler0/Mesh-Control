@@ -1,4 +1,4 @@
-// TCP-Verbindung zu einer Meshtastic-Node (Stream-API, Port 4403).
+// Verbindung zu einer Meshtastic-Node über die Stream-API: TCP (WLAN/Ethernet, Port 4403) oder USB/Seriell (transport.js).
 // Hervorgegangen aus der früheren "Bridge": dieselbe Rahmung (0x94 0xC3 len_hi len_lo + Protobuf), Heartbeat, Backoff und
 // Erkennung hängender Verbindungen, aber als Modul im Server statt als eigener Prozess.
 //
@@ -6,8 +6,8 @@
 // trennt die Node den ersten. Deshalb wächst die Pause nach kurzen Verbindungen (5 s bis 5 min).
 'use strict';
 
-const net = require('net');
 const http = require('http');
+const transport = require('./transport.js');
 const { EventEmitter } = require('events');
 
 const HEARTBEAT_MS = 60000;
@@ -19,10 +19,12 @@ const nonce = () => 1 + Math.floor(Math.random() * 0x7ffffff0);
 
 // Events: 'frame' (Buffer), 'connected', 'disconnected' ({seconds, error}), 'error' (Text), 'myInfo' (num), 'queueStatus' (obj), 'status' (obj)
 class NodeLink extends EventEmitter {
-  constructor({ host, port = 4403, root, log }) {
+  constructor({ kind = 'tcp', host, port, root, log }) {
     super();
+    this.kind = kind === 'serial' ? 'serial' : 'tcp';
     this.host = host;
-    this.port = Number(port) || 4403;
+    this.port = Number(port) || (this.kind === 'serial' ? transport.DEFAULT_BAUD : 4403);
+    this.address = this.kind === 'serial' ? host : `${host}:${this.port}`;
     this.log = log || (() => {});
     this.FromRadio = root.lookupType('meshtastic.FromRadio');
     this.ToRadio = root.lookupType('meshtastic.ToRadio');
@@ -59,7 +61,7 @@ class NodeLink extends EventEmitter {
   snapshot() {
     const s = this.st;
     return {
-      host: this.host, port: this.port, connected: s.connected, connecting: s.connecting, receiver: s.receiver, frames: s.frames, reconnects: s.reconnects,
+      kind: this.kind, address: this.address, host: this.host, port: this.port, connected: s.connected, connecting: s.connecting, receiver: s.receiver, frames: s.frames, reconnects: s.reconnects,
       connectedSecs: s.connected ? Math.round((Date.now() - s.connectedAt) / 1000) : 0,
       lastFrameAgoSecs: s.lastFrameAt ? Math.round((Date.now() - s.lastFrameAt) / 1000) : null,
       lastError: s.lastError, nextRetrySecs: !s.connected && s.nextRetryAt ? Math.max(0, Math.round((s.nextRetryAt - Date.now()) / 1000)) : null,
@@ -107,7 +109,10 @@ class NodeLink extends EventEmitter {
     this.st.lastFrameAt = Date.now();
     try {
       const m = this.FromRadio.decode(bytes);
-      if (m.payloadVariant === 'myInfo') {
+      if (m.payloadVariant === 'logRecord') {
+        // Log der Firmware über die API (Sicherheit › Debug-Log über API): für den Geräte-Log, kein Paket aus dem Funk
+        this.emit('log', m.logRecord);
+      } else if (m.payloadVariant === 'myInfo') {
         const num = m.myInfo.myNodeNum >>> 0;
         this.st.receiver = num;
         this.emit('myInfo', num);
@@ -116,7 +121,9 @@ class NodeLink extends EventEmitter {
         const e = this.pending.get(q.meshPacketId >>> 0);
         if (e) {
           this.pending.delete(q.meshPacketId >>> 0);
-          e.onResult(q.meshPacketId >>> 0, q.res ? 'failed' : 'queued', q.res ? `Warteschlange der Node: Fehler ${q.res}` : null);
+          // 35 = ERRNO_SHOULD_RELEASE: "kein Fehler" (Paket nur lokal bzw. nicht über Funk verschickt)
+          const bad = q.res && q.res !== 35;
+          e.onResult(q.meshPacketId >>> 0, bad ? 'failed' : 'queued', bad ? `Warteschlange der Node: Fehler ${q.res}` : null);
         }
       }
     } catch { /* defekter Frame: die Auswertung zählt ihn */ }
@@ -143,7 +150,7 @@ class NodeLink extends EventEmitter {
   connect() {
     clearTimeout(this.retryTimer);
     if (this.stopped) return;
-    const s = net.connect({ host: this.host, port: this.port });
+    const s = transport.open({ kind: this.kind, host: this.host, port: this.port });
     this.sock = s;
     this.rx = Buffer.alloc(0);
     this.st.connecting = true;
@@ -151,15 +158,10 @@ class NodeLink extends EventEmitter {
     const startedAt = Date.now();
     let wasConnected = false;
     let lastErr = null;
-    s.setNoDelay(true);
-    s.setKeepAlive(true, 30000);
-    s.setTimeout(10000); // nur für den Verbindungsaufbau
-    s.on('timeout', () => s.destroy(new Error('Zeitüberschreitung beim Verbinden')));
     s.on('connect', () => {
       wasConnected = true;
-      s.setTimeout(0);
       Object.assign(this.st, { connected: true, connecting: false, connectedAt: Date.now(), lastFrameAt: Date.now(), reportFails: 0, lastError: null });
-      this.log(`Verbunden mit ${this.host}:${this.port}, fordere Konfiguration an`);
+      this.log(`Verbunden mit ${this.address}, fordere Konfiguration an`);
       this.requestConfig();
       clearInterval(this.hbTimer);
       this.hbTimer = setInterval(() => this.write({ heartbeat: { nonce: nonce() } }), HEARTBEAT_MS);
@@ -178,15 +180,16 @@ class NodeLink extends EventEmitter {
       if (this.stopped) return;
       if (wasConnected) {
         this.st.reconnects++;
-        this.st.lastError = lastErr || 'Verbindung von der Node getrennt';
+        this.st.lastError = lastErr || (this.kind === 'serial' ? 'USB-Verbindung getrennt' : 'Verbindung von der Node getrennt');
         this.log(`Getrennt nach ${dur} s${lastErr ? ' (' + lastErr + ')' : ''}`);
         // Lange stabil oder kurz vorher Einstellungen gesendet (Neustart der Node erwartet): gleich wieder verbinden.
         // Wiederholte kurze Verbindungen (z. B. zweiter Client) verlängern die Pause.
-        this.backoff = dur > 120 || Date.now() - this.lastAdminSendAt < 120000 ? 5000 : Math.min(this.backoff * 2, 300000);
+        // USB: kein zweiter Client möglich, Trennung heißt meist Neustart oder ausgesteckt -> höchstens 30 s warten.
+        this.backoff = dur > 120 || Date.now() - this.lastAdminSendAt < 120000 ? 5000 : Math.min(this.backoff * 2, this.maxBackoff());
         this.emit('disconnected', { seconds: dur, error: lastErr });
       } else {
         this.st.lastError = lastErr || 'Node nicht erreichbar';
-        this.backoff = Math.min(this.backoff * 2, 300000);
+        this.backoff = Math.min(this.backoff * 2, this.maxBackoff());
         this.log(`Verbindung fehlgeschlagen (${this.st.lastError}), nächster Versuch in ${Math.round(this.backoff / 1000)} s`);
         this.emit('error', this.st.lastError);
       }
@@ -194,6 +197,8 @@ class NodeLink extends EventEmitter {
       this.retryTimer = setTimeout(() => this.connect(), this.backoff);
     });
   }
+
+  maxBackoff() { return this.kind === 'serial' ? 30000 : 300000; }
 
   // Sofort neu verbinden (z. B. Knopf in der Oberfläche)
   reconnectNow() {
@@ -208,7 +213,7 @@ class NodeLink extends EventEmitter {
       if (Date.now() - e.at > 20000) { this.pending.delete(id); e.onResult(id, 'unknown', 'keine Rückmeldung der Node'); }
     }
     let report = null, reportError = null;
-    try {
+    if (this.kind === 'tcp') try {
       const r = await httpGet(`http://${this.host}:${REPORT_PORT}/json/report`, 6000);
       if (r.status === 200) report = JSON.parse(r.body.toString()).data || null;
       else reportError = `HTTP ${r.status}`;

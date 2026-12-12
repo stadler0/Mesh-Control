@@ -1,5 +1,5 @@
 // Verbindungsverwaltung: gespeicherte Nodes und die gerade verbundenen (mehrere gleichzeitig möglich).
-// Je verbundener Node ein "Slot": TCP-Verbindung (connection.js) -> die Node meldet myInfo (ihre Nummer) -> Sitzung für diese
+// Je verbundener Node ein "Slot": Verbindung per TCP oder USB/Seriell (connection.js) -> die Node meldet myInfo (ihre Nummer) -> Sitzung für diese
 // Nummer (eigenes Datenbank-Schema, session.js) -> alle Frames gehen in die Sitzung. Frames vor myInfo werden kurz gepuffert.
 // Eine der verbundenen Nodes ist die "Haupt-Node": über sie laufen die Weiterleitung für die Handy-App und geplante Nachrichten,
 // und die Oberfläche zeigt sie, solange man keine andere auswählt.
@@ -8,10 +8,13 @@
 const net = require('net');
 const { NodeLink } = require('./connection.js');
 const { createSession } = require('./session.js');
+const transport = require('./transport.js');
 
 const nodeId = (num) => `!${(num >>> 0).toString(16).padStart(8, '0')}`;
 const MAX_ACTIVE = Number(process.env.MAX_CONNECTIONS || 8);
 const httpErr = (status, message) => Object.assign(new Error(message), { status });
+// Anzeige der Adresse: TCP "host:port", USB der Gerätepfad
+const addrOf = (r) => (r.kind === 'serial' ? r.host : `${r.host}:${r.port}`);
 
 function createManager({ adminPool, dbUrl, root, log, hooks = {} }) {
   // hooks: frame(bytes) für die Weiterleitung (nur Haupt-Node), linkDown() (nur Haupt-Node), texts(list, session) für
@@ -52,7 +55,7 @@ function createManager({ adminPool, dbUrl, root, log, hooks = {} }) {
     const snap = s.link ? s.link.snapshot() : null;
     const sess = ready(s);
     return {
-      active: { id: s.row.id, name: s.row.name, host: s.row.host, port: s.row.port },
+      active: { id: s.row.id, name: s.row.name, kind: s.row.kind || 'tcp', host: s.row.host, port: s.row.port, address: addrOf(s.row) },
       link: snap,
       session: sess ? { num: sess.num, id: nodeId(sess.num), name: sess.core.nodeName(sess.num), short: sess.core.nodes.get(sess.num)?.shortName || null } : null,
       opening: !!s.opening,
@@ -65,7 +68,7 @@ function createManager({ adminPool, dbUrl, root, log, hooks = {} }) {
     const p = primarySlot();
     return sortedSlots().map((s) => {
       const st = slotState(s);
-      return { id: s.row.id, name: s.row.name, host: s.row.host, port: s.row.port, primary: s === p, connected: !!st.link?.connected,
+      return { id: s.row.id, name: s.row.name, kind: s.row.kind || 'tcp', host: s.row.host, port: s.row.port, address: addrOf(s.row), primary: s === p, connected: !!st.link?.connected,
         connecting: !!st.link?.connecting, session: st.session, opening: st.opening, error: st.error, link: st.link };
     });
   }
@@ -77,12 +80,12 @@ function createManager({ adminPool, dbUrl, root, log, hooks = {} }) {
   }
 
   async function list() {
-    const { rows } = await adminPool.query('SELECT id, name, host, port, active, node_num, node_name, last_seen FROM app_connections ORDER BY id');
+    const { rows } = await adminPool.query('SELECT id, name, kind, host, port, active, node_num, node_name, last_seen FROM app_connections ORDER BY id');
     const p = primarySlot();
     return rows.map((r) => {
       const s = slots.get(r.id);
       return {
-        ...r, node_num: r.node_num == null ? null : Number(r.node_num), node_id: r.node_num == null ? null : nodeId(Number(r.node_num)),
+        ...r, address: addrOf(r), node_num: r.node_num == null ? null : Number(r.node_num), node_id: r.node_num == null ? null : nodeId(Number(r.node_num)),
         active: !!s, primary: !!s && s === p, connected: !!s?.link?.snapshot().connected, ready: !!ready(s),
       };
     });
@@ -90,30 +93,45 @@ function createManager({ adminPool, dbUrl, root, log, hooks = {} }) {
 
   // ---- Prüfen der Eingaben -------------------------------------------------------------------------------------------------
   const HOST_RE = /^(?=.{1,253}$)([a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)(\.[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*\.?$/;
-  function checkInput({ name, host, port }) {
+  function checkInput({ name, kind, host, port }) {
+    if (kind === 'serial') {
+      const p = transport.checkSerialPath(host);
+      if (!p) throw httpErr(400, process.platform === 'win32' ? 'Bitte eine serielle Schnittstelle wie COM3 angeben.' : 'Bitte den Pfad des Geräts angeben, z. B. /dev/ttyACM0.');
+      const baud = port === undefined || port === '' || port === null ? transport.DEFAULT_BAUD : Number(port);
+      if (!transport.BAUDS.includes(baud)) throw httpErr(400, 'Ungültige Baudrate.');
+      const st = transport.serialState(p);
+      if (st === 'notserial') throw httpErr(400, `${p} ist keine serielle Schnittstelle.`);
+      if (st !== 'ok') throw httpErr(400, `${p} gibt es hier nicht. Ist das Gerät eingesteckt und (in Docker) unter devices: durchgereicht?`);
+      return { name: String(name || '').trim().slice(0, 60) || p.split(/[\\/]/).pop(), kind: 'serial', host: p, port: baud };
+    }
     host = String(host || '').trim();
     if (!host || !(net.isIP(host) || HOST_RE.test(host))) throw httpErr(400, 'Bitte eine gültige IP-Adresse oder einen Hostnamen angeben.');
     port = port === undefined || port === '' || port === null ? 4403 : Number(port);
     if (!Number.isInteger(port) || port < 1 || port > 65535) throw httpErr(400, 'Ungültiger Port.');
     name = String(name || '').trim().slice(0, 60) || host;
-    return { name, host, port };
+    return { name, kind: 'tcp', host, port };
   }
-  const sameAddr = (a, b) => a.host.toLowerCase().replace(/\.$/, '') === b.host.toLowerCase().replace(/\.$/, '') && Number(a.port) === Number(b.port);
+  // Gleiche Adresse: TCP Host + Port, USB dasselbe Gerät (auch unter anderem Namen, z. B. by-id-Link und ttyACM0)
+  const sameAddr = (a, b) => {
+    if ((a.kind || 'tcp') !== (b.kind || 'tcp')) return false;
+    if (a.kind === 'serial') return transport.realDevice(a.host) === transport.realDevice(b.host);
+    return a.host.toLowerCase().replace(/\.$/, '') === b.host.toLowerCase().replace(/\.$/, '') && Number(a.port) === Number(b.port);
+  };
 
   async function add(input) {
     const c = checkInput(input);
-    const { rows } = await adminPool.query('INSERT INTO app_connections (name, host, port) VALUES ($1,$2,$3) RETURNING *', [c.name, c.host, c.port]);
+    const { rows } = await adminPool.query('INSERT INTO app_connections (name, kind, host, port) VALUES ($1,$2,$3,$4) RETURNING *', [c.name, c.kind, c.host, c.port]);
     return rows[0];
   }
 
   async function update(id, input) {
     const c = checkInput(input);
     for (const s of slots.values()) if (s.row.id !== id && sameAddr(s.row, c)) throw httpErr(409, `Diese Adresse ist bereits als „${s.row.name}“ verbunden.`);
-    const { rows } = await adminPool.query('UPDATE app_connections SET name = $2, host = $3, port = $4 WHERE id = $1 RETURNING *', [id, c.name, c.host, c.port]);
+    const { rows } = await adminPool.query('UPDATE app_connections SET name = $2, kind = $3, host = $4, port = $5 WHERE id = $1 RETURNING *', [id, c.name, c.kind, c.host, c.port]);
     if (!rows[0]) throw httpErr(404, 'Verbindung nicht gefunden');
     const s = slots.get(id);
     if (s) {
-      if (sameAddr(s.row, rows[0])) s.row = rows[0]; // nur der Name geändert: Verbindung bleibt stehen
+      if (sameAddr(s.row, rows[0]) && Number(s.row.port) === Number(rows[0].port)) s.row = rows[0]; // nur der Name geändert: Verbindung bleibt stehen
       else await activate(id);
     }
     return rows[0];
@@ -178,7 +196,7 @@ function createManager({ adminPool, dbUrl, root, log, hooks = {} }) {
     // Name aus s.row lesen (kann sich ändern, ohne dass die Verbindung neu aufgebaut wird); Adresse bleibt je Slot gleich
     const s = { row, link: null, session: null, opening: null, openingNum: null, early: [], error: null, stopped: false };
     const tag = () => `[${s.row.name}]`;
-    const l = new NodeLink({ host: row.host, port: row.port, root, log: (...a) => log(tag(), ...a) });
+    const l = new NodeLink({ kind: row.kind, host: row.host, port: row.port, root, log: (...a) => log(tag(), ...a) });
     s.link = l;
     slots.set(row.id, s);
     notePrimary();
@@ -193,6 +211,7 @@ function createManager({ adminPool, dbUrl, root, log, hooks = {} }) {
       });
     });
     l.on('sent', (bytes) => { if (isPrimary(s)) hooks.sent?.(bytes); });
+    l.on('log', (rec) => { if (live()) hooks.log?.(rec, { conn: row.id, name: s.row.name, num: s.session?.num ?? s.openingNum ?? l.st.receiver ?? null }); });
     l.on('frame', (bytes) => {
       if (!live()) return;
       if (isPrimary(s)) hooks.frame?.(bytes);
@@ -202,7 +221,7 @@ function createManager({ adminPool, dbUrl, root, log, hooks = {} }) {
     l.on('connected', () => {
       if (!live()) return;
       s.session?.panel.linkState(true);
-      s.session?.event('connect', `Verbunden mit ${row.host}:${row.port}`);
+      s.session?.event('connect', `Verbunden mit ${addrOf(row)}`);
       setTimeout(() => { if (live()) l.status().catch(() => {}); }, 3000); // Zustand gleich melden, nicht erst nach 60 s
     });
     l.on('disconnected', ({ seconds, error }) => {
@@ -275,6 +294,15 @@ function createManager({ adminPool, dbUrl, root, log, hooks = {} }) {
       const ex = await adminPool.query('SELECT id FROM app_connections WHERE host = $1 AND port = $2', [host, port]);
       if (!ex.rows[0]) await adminPool.query('INSERT INTO app_connections (name, host, port, active) SELECT $1, $1, $2, NOT EXISTS (SELECT 1 FROM app_connections WHERE active)', [host, port]);
     }
+    // Dasselbe für ein USB-Gerät: NODE_SERIAL=/dev/ttyACM0 (optional NODE_BAUD)
+    if (process.env.NODE_SERIAL) {
+      const dev = transport.checkSerialPath(process.env.NODE_SERIAL), baud = Number(process.env.NODE_BAUD || transport.DEFAULT_BAUD);
+      if (!dev) log('NODE_SERIAL ist kein gültiger Gerätepfad:', process.env.NODE_SERIAL);
+      else {
+        const ex = await adminPool.query("SELECT id FROM app_connections WHERE kind = 'serial' AND host = $1", [dev]);
+        if (!ex.rows[0]) await adminPool.query("INSERT INTO app_connections (name, kind, host, port, active) SELECT $1, 'serial', $2, $3, NOT EXISTS (SELECT 1 FROM app_connections WHERE active)", [dev.split('/').pop(), dev, baud]);
+      }
+    }
     const pref = (await adminPool.query("SELECT value FROM app_settings WHERE key = 'primary_conn'")).rows[0]?.value;
     primaryPref = pref ? Number(pref) : null;
     const { rows } = await adminPool.query('SELECT * FROM app_connections WHERE active ORDER BY id');
@@ -290,6 +318,8 @@ function createManager({ adminPool, dbUrl, root, log, hooks = {} }) {
     sessions: () => sortedSlots().map(ready).filter(Boolean),
     primaryId: () => primarySlot()?.row.id ?? null,
     has: (id) => slots.has(Number(id)),
+    // Für die Liste der USB-Geräte: welche Pfade schon verbunden sind
+    serialInUse: () => [...slots.values()].filter((s) => s.row.kind === 'serial').map((s) => ({ id: s.row.id, name: s.row.name, real: transport.realDevice(s.row.host) })),
     reconnect: (id) => { const s = slotFor(id); if (s?.link) s.link.reconnectNow(); return state(id); },
     link: () => primarySlot()?.link || null,
     anyConnected: () => [...slots.values()].some((s) => s.link?.snapshot().connected),

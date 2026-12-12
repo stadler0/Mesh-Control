@@ -291,7 +291,9 @@ function createStore({ pool, core, log, afterIngest = () => {} }) {
         break;
       }
       case 'queueStatus':
-        if (o.queueStatus.res) await logEvent(c, recv, 'queue', `Warteschlange der Node: Fehler ${o.queueStatus.res}`, o.queueStatus, when);
+        // 35 = ERRNO_SHOULD_RELEASE: laut Firmware "kein Fehler", das Paket ging nur nicht über Funk (z. B. die eigene
+        // Nachbar-Info alle 6 Std. an NODENUM_BROADCAST_NO_LORA). Kein Eintrag im Ereignis-Log.
+        if (o.queueStatus.res && o.queueStatus.res !== 35) await logEvent(c, recv, 'queue', `Warteschlange der Node: Fehler ${o.queueStatus.res}`, o.queueStatus, when);
         break;
       case 'rebooted': await logEvent(c, recv, 'rebooted', 'Node meldet Neustart', null, when); break;
     }

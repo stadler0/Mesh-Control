@@ -208,6 +208,13 @@
       return { meters: distance(home, n.pos), bearing: bearing(home, n.pos), precision: n.pos.precision };
     }
 
+    // Anzeigename des Presets wie in der Firmware (DisplayFormatters::getModemPresetDisplayName), z. B. "LongFast"
+    presetName() {
+      const lora = this.config.lora;
+      if (lora && lora.usePreset === false) return 'Custom';
+      return PRESET_NAMES[lora?.modemPreset || 'LONG_FAST'] || null;
+    }
+
     channelName(index) {
       const ch = this.channels[index];
       if (ch?.settings?.name) return ch.settings.name;

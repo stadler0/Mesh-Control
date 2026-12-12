@@ -20,7 +20,10 @@ power (current and voltage with an INA sensor), air quality and health sensors. 
 ## Neighbor info
 
 Regularly reports which nodes are heard directly. Mesh Control uses this for the network graph (**Map › Links**).
-At least every 4 hours. *Also send over radio* is not available on channels with the default key.
+At least every 4 hours. *Also send over radio* has no effect while the primary channel is the default channel (default
+key and the preset's name, e.g. *LongFast*) on the default frequency slot: the firmware then sends neighbour info only to
+connected programs and MQTT. Mesh Control shows a note under the switch in that case. Your own node's neighbour info still
+reaches Mesh Control, so the network graph is not affected.
 
 ## Store and Forward
 

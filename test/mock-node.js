@@ -1,5 +1,6 @@
 // Simulierte Meshtastic-Node für den Test der Bridge und des Control Panels (kein Funk): TCP-Stream-API auf 4403, HTTP auf 80.
 // - /json/report: Zustandsbericht wie die echte Node
+// - /_log: Log-Zeile über die API (logRecord), wie mit Sicherheit › Debug-Log über die Verbindung
 // - /_received: JSON-Liste aller ToRadio-Pakete, die bei ihr angekommen sind (für die Tests), /_state: aktueller Konfigurationsstand
 // Nach dem Verbinden schickt sie eine Test-Nachricht ("Test" als PM an uns), nimmt Pakete entgegen, bestätigt sie mit queueStatus
 // und (bei Quittungswunsch) mit einer Routing-Quittung. Admin-Nachrichten (set_config usw.) ändern ihren Konfigurationsstand;
@@ -115,6 +116,34 @@ http.createServer((req, res) => {
     return;
   }
   // Test-Hilfe: ein Paket "aus dem Funknetz" an den verbundenen Client schicken (Wegpunkt oder Text mit Antwort/Reaktion)
+  // Test-Hilfe (v0.9): Log-Zeile der Firmware über die API (FromRadio.logRecord), z. B. {"message":"…","level":40,"source":"Router"}
+  if (req.method === 'POST' && req.url === '/_log') {
+    const ch = [];
+    req.on('data', (c) => ch.push(c));
+    req.on('end', () => {
+      try {
+        const b = JSON.parse(Buffer.concat(ch).toString() || '{}');
+        if (!sendToClient) throw new Error('kein Client');
+        sendToClient({ logRecord: { message: String(b.message || 'test'), level: Number(b.level) || 20, source: b.source || '', time: Math.floor(Date.now() / 1000) } });
+        res.writeHead(200); res.end('ok');
+      } catch (e) { res.writeHead(400); res.end(e.message); }
+    });
+    return;
+  }
+  // Test-Hilfe (v0.9): Warteschlangen-Meldung der Firmware, z. B. {"res":35} wie bei der eigenen Nachbar-Info alle 6 Std.
+  if (req.method === 'POST' && req.url === '/_queue') {
+    const ch = [];
+    req.on('data', (c) => ch.push(c));
+    req.on('end', () => {
+      try {
+        const b = JSON.parse(Buffer.concat(ch).toString() || '{}');
+        if (!sendToClient) throw new Error('kein Client');
+        sendToClient({ queueStatus: { res: Number(b.res) || 0, free: 16, maxlen: 16, meshPacketId: Number(b.id) || 4242 } });
+        res.writeHead(200); res.end('ok');
+      } catch (e) { res.writeHead(400); res.end(e.message); }
+    });
+    return;
+  }
   // Test-Hilfe: Routing-Antwort einer Node auf eine Anfrage (z. B. erst Quittung NONE, dann NO_RESPONSE wie echte Firmware)
   if (req.method === 'POST' && req.url === '/_routing') {
     const ch = [];
@@ -204,7 +233,7 @@ net.createServer((s) => {
 
   function sendConfig(wantId) {
     out({ myInfo: { myNodeNum: ME, rebootCount: state.reboots } });
-    out({ metadata: { firmwareVersion: '2.8.2.mock', hwModel: 'SEEED_XIAO_S3', hasWifi: true, hasBluetooth: true } });
+    out({ metadata: { firmwareVersion: process.env.MOCK_DEMO ? '2.8.3.65961e2' : '2.8.2.mock', hwModel: 'SEEED_XIAO_S3', hasWifi: true, hasBluetooth: true } });
     out({ nodeInfo: { num: ME, user: { ...state.owner }, isFavorite: false } });
     out({ nodeInfo: { num: SENDER, user: { id: '!b2d05e2a', longName: process.env.MOCK_DEMO ? 'River Walker' : 'Mock Tester', shortName: process.env.MOCK_DEMO ? 'RIVR' : 'MT' }, hopsAway: 0, isFavorite: state.favorites.has(SENDER), isIgnored: state.ignored.has(SENDER), isMuted: state.muted.has(SENDER) } });
     for (const [k, v] of Object.entries(state.config)) out({ config: { [k]: v } });

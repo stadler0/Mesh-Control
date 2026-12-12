@@ -1,6 +1,6 @@
 -- Tabellen der Anwendung selbst (Schema "public"). Die Daten jeder Node liegen in einem eigenen Schema node_<hex> (siehe session.js).
 
--- Gespeicherte Verbindungen zu Nodes (WLAN/Ethernet, TCP-Stream-API). Seit v0.6 können mehrere gleichzeitig aktiv sein.
+-- Gespeicherte Verbindungen zu Nodes (WLAN/Ethernet per TCP-Stream-API, seit v0.9 auch USB/Seriell). Seit v0.6 können mehrere gleichzeitig aktiv sein.
 CREATE TABLE IF NOT EXISTS app_connections (
   id          SERIAL PRIMARY KEY,
   name        TEXT NOT NULL,
@@ -13,6 +13,8 @@ CREATE TABLE IF NOT EXISTS app_connections (
   created     TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 DROP INDEX IF EXISTS app_connections_one_active;
+-- v0.9: Verbindungsart. tcp: host + port; serial: host = Gerätepfad (/dev/ttyACM0, COM3), port = Baudrate
+ALTER TABLE app_connections ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'tcp';
 
 -- Anmeldung: ein Administrator (Passwort als scrypt-Hash), Sitzungen als zufällige Token (nur der SHA-256-Hash wird gespeichert)
 CREATE TABLE IF NOT EXISTS app_auth (

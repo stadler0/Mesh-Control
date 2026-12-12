@@ -82,6 +82,7 @@ CREATE TABLE IF NOT EXISTS positions (
   UNIQUE (num, time)
 );
 CREATE INDEX IF NOT EXISTS positions_num_time ON positions (num, time);
+CREATE INDEX IF NOT EXISTS positions_time_id ON positions (time, id);
 
 -- Telemetrie aller Arten; kind = deviceMetrics, environmentMetrics, airQualityMetrics, powerMetrics,
 -- localStats, healthMetrics, hostMetrics
@@ -94,6 +95,8 @@ CREATE TABLE IF NOT EXISTS telemetry (
   UNIQUE (num, time, kind)
 );
 CREATE INDEX IF NOT EXISTS telemetry_num_kind_time ON telemetry (num, kind, time);
+-- v0.9: Export in Blöcken (sortiert nach Zeit und ID) und Aufbewahrung (löscht nach Zeit) brauchen die Zeit vorn
+CREATE INDEX IF NOT EXISTS telemetry_time_id ON telemetry (time, id);
 
 CREATE TABLE IF NOT EXISTS traceroutes (
   id           BIGSERIAL PRIMARY KEY,

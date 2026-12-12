@@ -1,5 +1,45 @@
 # Changelog
 
+## v0.9.0 (2026-12-12)
+
+### Features
+- **USB/serial connection:** nodes without WiFi (RAK, T-Echo, T1000-E, ThinkNode and other nRF52 boards) can be
+  connected by USB cable. Choose *USB* when adding a node (or in the setup dialog) and pick the device from the list of
+  connected serial ports; 115200 baud by default. Everything works as over WiFi, including the phone app relay and
+  several nodes at once (WiFi and USB mixed). Reconnects by itself after a restart of the node. A hint appears when the
+  port opens but the node stays silent (serial console off). Docker: pass the device through under `devices:` (example
+  in `docker-compose.yml`); `group_add: dialout` gives access. `NODE_SERIAL` presets a USB node like `NODE_HOST`
+- **Device log over the connection:** with *Security › Debug log over the connection* on, the node's log arrives over
+  the existing connection (USB or WiFi) and shows up in *Status › Device log* next to syslog, with level and source
+
+### Security
+- **Protection against DNS rebinding:** with `LAN_ONLY=true` (default) the UI only answers under IP addresses, names
+  without a dot and local endings (`.local`, `.lan`, `.home`, `.home.arpa`, `.internal`, `.box`). A web page opened by
+  someone in your network could otherwise reach Mesh Control through their browser (on a fresh install even set the
+  password, with `AUTH=false` change everything). **If you open Mesh Control under another name, add it to
+  `ALLOWED_HOSTS`** (the host of `PUBLIC_URL` is allowed automatically)
+- `TRUST_PROXY=true`: the client address now comes from the last `X-Forwarded-For` entry (added by your proxy). The first
+  one can be set by the client itself and allowed it to get around `LAN_ONLY` and the sign-in limit
+- Failed sign-ins are also limited overall (100 in 15 minutes), not only per address
+- USB: only devices that look like a serial port can be opened (`/dev/tty…`, `/dev/serial/…`, `/dev/cu.…`, pseudo terminals)
+
+### Changes
+- *Security › Serial console* now asks for confirmation, because turning it off cuts a USB connection
+- *Alerts*: the note about setting up notifications only appears when neither ntfy nor push is set up
+- README: new screenshots (planner, alerts, device log, WiFi and USB nodes)
+- Tested before release: upgrade from the data of v0.5.0, v0.6.1, v0.7.0 and v0.8.0 (no errors, no rows lost), restore
+  of a backup exactly as described in the README, and a database with 120 days of a busy mesh (most views under 1 s)
+- *Neighbor info*: a note explains when *Also send over radio* has no effect (primary channel is the default channel on
+  the default frequency slot; the firmware then keeps neighbour info off the radio)
+
+### Fixes
+- **Exports of readings and positions were cut off at 500,000 lines** without notice (in a busy mesh over a few months,
+  most readings were missing). Exports are now read in blocks and streamed to the browser: complete, and the server needs
+  far less memory (a 1.2 million line export: about 290 MB instead of over 600 MB for the old, cut-off one) and stays
+  responsive meanwhile. New indexes on the time of readings and positions (created automatically on start)
+- The event log no longer shows *Node queue: error 35* every 6 hours. Code 35 (`ERRNO_SHOULD_RELEASE`) means "no
+  error" in the firmware; it comes e.g. with the node's own neighbour info, which is not sent over the radio
+
 ## v0.8.0 (2026-12-12)
 
 ### Features
