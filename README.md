@@ -18,7 +18,8 @@ node (TCP interface, port 4403), stores everything in a database and gives you, 
 - **Map**: positions of all nodes with tracks, a **network graph** (who hears whom, from neighbour info, directly heard
   packets and traceroutes, with the key nodes that hold the mesh together), past traceroutes as lines between the nodes
   (SNR per hop), a **coverage map** (hexagons showing where your node heard others and how well) and **waypoints** (view, create, edit,
-  delete), your own **planning marks** (never sent) and a **distance tool**, on OpenStreetMap
+  delete), your own **planning marks** (never sent), a **distance tool** and a **planner** (line of sight with terrain
+  profile and Fresnel zone, link budget, estimated coverage around a site), on OpenStreetMap
 - **Alerts** via ntfy/push: node not heard for a while, low battery, voltage dropping over days (solar), new node,
   high airtime
 - **Automation**: automatic replies to keywords (e.g. `ping` → `pong · direct · SNR 6.5 dB`) in direct messages and
@@ -37,10 +38,13 @@ node (TCP interface, port 4403), stores everything in a database and gives you, 
   [wiki](https://github.com/stadler0/Mesh-Control/wiki); risk levels, confirmation for dangerous changes, verification after
   writing and a change log. Create channels, import them from a link, share
   and remove them
+- **Remote admin** (own menu): a saved list of the nodes you manage; read and change their settings over the radio
+  (admin key, PKI), reboot them, set favourites
 - **Multiple nodes at the same time**: connect several nodes at once (default up to 8), switch the view in the header;
   each node has its own data store. Alerts, reports, automatic replies and metrics cover all connected nodes
-- **Phone app at the same time**: the Meshtastic app connects to Mesh Control instead of the node (TCP relay), with
-  a rate limit so no app can overload the node
+- **Phone app at the same time**: the Meshtastic app connects to Mesh Control instead of the node (TCP relay), several
+  apps at once, each with only its own answers and the messages it missed while away, and a rate limit so no app can
+  overload the node
 - **Prometheus metrics** at `/metrics` for Grafana (with a token)
 - **Notifications** for new messages via [ntfy](https://ntfy.sh) and browser push
 - **Installable as an app** (PWA), **CSV/JSON export** of messages (filtered by conversation, sender, text and dates), readings, positions and nodes, QR codes for channels
@@ -149,6 +153,12 @@ both work at the same time. Alternatively use the app via Bluetooth or USB.
 The relay has no password, just like the node's own TCP interface; with `LAN_ONLY=true` it only accepts private
 networks. Disable it with `RELAY_PORT=0`.
 
+Several apps can use the relay at once (up to 4 on the main port). Each app only gets the answers to its own requests
+(acknowledgements, traceroutes, its configuration), and texts sent by one app or by the panel are shown in the other
+apps too. An app that was away gets the texts it missed (up to 24 hours, at most 100) after it reconnects. On the main
+port the IP address identifies the app; to give each app its own history, set `RELAY_EXTRA_PORTS` (e.g. `4404,4405`,
+one app per port) and publish those ports in `docker-compose.yml`.
+
 To protect the node, the relay limits what the apps send, shared by all apps (like the firmware's own limits): text at
 most every 2 s (faster ones are held back briefly and then sent), traceroute every 30 s, position and telemetry every
 10 s (faster ones are refused with `RATE_LIMIT_EXCEEDED`, as the firmware does). Requests to your own node are not
@@ -211,6 +221,26 @@ positions coarser than the cell size and positions with an implausible timestamp
 measurements are drawn pale. Optionally, nodes that never move can contribute all their other packets as well. Tip: drive
 or walk around with a tracker that sends its position often.
 
+### Planner
+
+**Map > Planner** estimates links before you climb a roof: set point A (default: your node) and point B on the map. The
+path view shows the terrain profile with line of sight and first Fresnel zone (earth curvature k = 4/3), free-space and
+diffraction loss and the margin above the sensitivity of your preset. *Coverage around A* draws a fan within 5 to 40 km;
+the measured coverage hexagons can be shown underneath. Elevation data comes from the
+[Open-Meteo elevation API](https://open-meteo.com/en/docs/elevation-api) (about 90 m grid) and is only requested when you
+calculate, with nothing but the coordinates of the path. Open-Meteo allows about 600 points per minute and 5000 per hour,
+so Mesh Control paces the requests and shows the progress; a 5 km coverage needs about 700 points, areas already loaded
+cost nothing again (until Mesh Control restarts). `ELEVATION_URL=off` turns it off. Trees and buildings are not in
+the model, so treat the result as an upper bound.
+
+### Remote admin
+
+The **Remote admin** menu reads and changes the settings of other nodes over the radio, like the Meshtastic app. Keep
+your own devices in its list and open them with one click (or use *Remote admin* in a node's full view). The target node needs firmware 2.5+ and the public key of your node
+in *Security › Admin keys*. Sections are loaded one by one to save airtime; changes use the session key from the node's
+last reply (fetched again when expired) and are checked by reading the section back. Details in the
+[wiki](https://github.com/stadler0/Mesh-Control/wiki/Remote-admin).
+
 ### Database backup and restore
 
 **Status › Maintenance › Database backup** creates a backup of the whole database with `pg_dump` (included in the
@@ -246,10 +276,12 @@ docker compose start app
 | `UPDATE_CHECK` | `true` | Check GitHub for new versions every 12 hours (sends no data about your installation) |
 | `BACKUP_DIR` | `/data/backups` | Folder for database backups; only needed without Docker (in Docker it is the volume `backups`) |
 | `ALERT_CHECK_SECS` | `300` | How often alerts are checked (seconds); alert rules themselves are set in the UI |
+| `RELAY_EXTRA_PORTS` | (empty) | Extra relay ports, one app each with its own history (e.g. `4404,4405`) |
 | `RELAY_RATE_LIMIT` | `true` | Rate limit for apps using the relay (`false` = off) |
 | `METRICS_TOKEN` | – | Enables `/metrics` for Prometheus; requests need `Authorization: Bearer <token>` |
 | `MAX_CONNECTIONS` | `8` | Most nodes connected at the same time |
 | `SYSLOG_PORT` | `5514` | UDP port for the radios' syslog (`0` = off); publish it as `5514:5514/udp` |
+| `ELEVATION_URL` | Open-Meteo | Elevation data for the planner (`off` = planner off) |
 | `OPEN_METEO_URL` | – | Other Open-Meteo endpoint (e.g. a self-hosted one); the API key is set in the UI |
 
 **Network search** (mDNS, `_meshtastic._tcp`) only works if the container sees the host network

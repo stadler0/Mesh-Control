@@ -46,6 +46,30 @@ In the *Nodes* view of the map:
 - **Measure distance**: tap points, nodes or marks one after another. Each leg and the total distance are shown;
   *Reset* starts again.
 
+## Planner
+
+**Map › Planner** estimates whether two places can reach each other and how far a node could reach. Set point **A**
+(the transmitter, by default your own node) and point **B** by tapping the map or a node.
+
+- **Path A–B** shows the terrain profile with the line of sight and the first Fresnel zone, the free-space loss, the
+  diffraction loss at the highest obstacle, the estimated received level and the **margin** above the sensitivity of the
+  preset. More than 10 dB margin is usually stable; the Fresnel zone should be at least 60 % clear.
+- **Coverage around A** draws a fan within 5 to 40 km: green = line of sight with at least 10 dB margin, yellow =
+  marginal or only by diffraction. *Show measured coverage* puts the hexagons of the coverage view (what your node
+  actually heard in the last 30 days) underneath for comparison.
+- Antenna heights, antenna gains (from a small catalogue), TX power and cable loss can be changed; the radio values
+  (preset, frequency, power) default to those of your own node.
+- Elevation data comes from [Open-Meteo](https://open-meteo.com/en/docs/elevation-api) (Copernicus DEM, about 90 m grid).
+  Only when you calculate, and only the coordinates of the path are sent there. `ELEVATION_URL=off` turns the planner off.
+- Open-Meteo allows about 600 elevation points per minute and 5000 per hour. A path needs up to 200 points, a coverage
+  around 700 (5 km) to 2200 (40 km). Mesh Control paces the requests, shows a progress bar and waits when Open-Meteo
+  answers "too many requests" (HTTP 429). Areas already loaded cost nothing again until Mesh Control restarts.
+- It is an estimate: the elevation model knows neither trees nor buildings, so real range is often shorter.
+
+## Remote admin
+
+See [Remote admin](Remote-admin): read and change the settings of other nodes over the radio.
+
 ## Messages
 
 - Messages that came via **MQTT** or **UDP** carry a tag; signed messages show **✓ signed**. The info dialog (ⓘ) shows the

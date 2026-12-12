@@ -38,6 +38,8 @@ const LAN_ONLY = flag('LAN_ONLY', true);     // nur Anfragen aus privaten Adress
 const TRUST_PROXY = flag('TRUST_PROXY', false); // hinter einem Reverse-Proxy: X-Forwarded-For/-Proto auswerten
 const SESSION_DAYS = 30;
 const RELAY_PORT = Number(process.env.RELAY_PORT ?? 4403); // Weiterleitung für die Meshtastic-App (0 = aus)
+// Zusätzliche Ports der Weiterleitung, je Port eine App mit eigenem Verlauf (z. B. "4404,4405")
+const RELAY_EXTRA_PORTS = String(process.env.RELAY_EXTRA_PORTS || '').split(',').map((x) => Number(x.trim())).filter((p) => Number.isInteger(p) && p > 0 && p < 65536 && p !== RELAY_PORT);
 const SYSLOG_PORT = Number(process.env.SYSLOG_PORT ?? 5514); // Syslog der Funkgeräte (UDP, 0 = aus)
 const PUBLIC_URL = (process.env.PUBLIC_URL || '').replace(/\/+$/, ''); // z. B. https://mesh.example.org (Links in Benachrichtigungen)
 
@@ -53,6 +55,7 @@ const backup = createBackup({ adminPool, dbUrl: DB_URL, log });
 let relay = null;
 const manager = createManager({ adminPool, dbUrl: DB_URL, root, log, hooks: {
   frame: (bytes) => relay?.broadcast(bytes),
+  sent: (bytes) => relay?.mirror(bytes),
   linkDown: () => relay?.dropAll(),
   primaryChanged: () => relay?.dropAll(),
   texts: (list, session) => { notifier.onTexts(list, session); automation?.onTexts(list, session); },
@@ -404,7 +407,7 @@ async function start() {
   await syslog.init();
   await weather.init();
   if (RELAY_PORT > 0) {
-    relay = createRelay({ port: RELAY_PORT, root, log, getLink: () => manager.link(), getMyNum: () => manager.session()?.num ?? null,
+    relay = createRelay({ port: RELAY_PORT, extraPorts: RELAY_EXTRA_PORTS, root, log, getLink: () => manager.link(), getMyNum: () => manager.session()?.num ?? null,
       rateLimit: flag('RELAY_RATE_LIMIT', true), isAllowed: (ip) => !LAN_ONLY || PRIVATE.test(ip) });
   }
   if (AUTH && process.env.ADMIN_PASSWORD && !(await hasPassword())) {

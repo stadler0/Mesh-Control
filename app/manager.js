@@ -192,6 +192,7 @@ function createManager({ adminPool, dbUrl, root, log, hooks = {} }) {
         setTimeout(() => { if (live() && !s.session) { s.early = []; l.requestConfig(); } }, 30000).unref();
       });
     });
+    l.on('sent', (bytes) => { if (isPrimary(s)) hooks.sent?.(bytes); });
     l.on('frame', (bytes) => {
       if (!live()) return;
       if (isPrimary(s)) hooks.frame?.(bytes);

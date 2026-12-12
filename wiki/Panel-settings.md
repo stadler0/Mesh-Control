@@ -33,6 +33,13 @@ machine running Mesh Control (port 4403) instead of the node. Mesh Control relay
 
 - No password, just like the node's own TCP interface; with `LAN_ONLY=true` only from private networks.
 - With several nodes connected, the app uses the **main node** (star under **Connection**).
+- **Several apps:** up to 4 apps on the main port at once. Each app only gets the answers to its own requests
+  (acknowledgements, traceroutes, its configuration download), and texts sent by one app or by the panel also show up in
+  the other apps.
+- **Missed messages:** an app that was away gets the texts it missed (up to 24 hours, at most 100) once it has
+  reconnected and loaded its configuration. On the main port the IP address identifies the app. To give each app its own
+  history, set `RELAY_EXTRA_PORTS` (e.g. `4404,4405`): each extra port takes exactly one app. Publish these ports in
+  `docker-compose.yml` as well.
 - To protect the node the relay limits what apps send: text at most every 2 s (faster ones wait briefly), traceroute
   every 30 s, position and telemetry every 10 s. Turn it off with `RELAY_RATE_LIMIT=false`, the whole relay with
   `RELAY_PORT=0`.

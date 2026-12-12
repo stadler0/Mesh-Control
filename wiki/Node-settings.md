@@ -55,6 +55,8 @@ automatic page switching. Display type and compass orientation only need changin
 
 **Channels**: up to 8. Each has a name and a key; nodes only understand each other with the same name and key. The
 **position precision** per channel decides how exactly others see your location (coarser values protect your privacy).
+On a public channel (no key, the default key or any one-byte key) the firmware sends the position with at most 15 bits
+(about 730 m), whatever you set; the panel warns when a higher value is chosen there.
 *Uplink/Downlink* connect the channel with MQTT. Channels can be added (also from a `meshtastic.org/e/#…` link), shared as a
 link or QR code, and removed.
 

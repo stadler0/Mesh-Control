@@ -27,6 +27,10 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
 const { createSettings } = require('./panel-settings.js');
 const { createInsights } = require('./insights.js');
+const { createRemote } = require('./remote.js');
+const { createPlanner } = require('./planner.js');
+// Höhendaten für den Planer (Karte › Planer); leer = Open-Meteo, "off" schaltet ihn ab
+const ELEVATION_URL = process.env.ELEVATION_URL || 'https://api.open-meteo.com/v1/elevation';
 
 // ---------------------------------------------------------------------------------------------------------------------
 
@@ -174,6 +178,7 @@ function createPanel({ pool, core, log, scrub, mesh }) {
   async function noteRouting({ requestId, error }) {
     if (!ready || !requestId) return;
     const ok = !error || error === 'NONE';
+    if (await remote.onRouting(requestId, ok ? null : error)) return;
     if (adminIds.has(requestId)) {
       if (!ok) await auditFail(requestId, error);
       else adminIds.delete(requestId);
@@ -985,6 +990,44 @@ function createPanel({ pool, core, log, scrub, mesh }) {
     emit('config', { event: 'failed', detail: `Die Node hat die Änderung abgelehnt (${why || 'unbekannt'}).` });
   }
 
+  // Fernverwaltung anderer Nodes (remote.js): Antworten kommen als Pakete, Ablehnungen als Routing-Fehler (noteRouting)
+  const remote = createRemote({ core, SET, enqueue, audit, emit, myNum, nodeId, nameOf: (n) => nameOf(n), fieldsView: (f, c) => fieldsView(f, c), httpErr, pool, log });
+  core.on('packet', (p) => { if (ready) remote.onPacket(p); });
+
+  // Abdeckungs- und Sichtlinien-Planer (planner.js): Punkte als Koordinaten oder als Node ({num}, letzte bekannte Position)
+  const planner = createPlanner({ url: ELEVATION_URL, httpErr, log });
+  let planBusy = false;
+  async function planPoint(p) {
+    if (p && p.num != null && p.lat == null) {
+      const { rows } = await pool.query('SELECT lat, lon FROM nodes WHERE num = $1 AND lat IS NOT NULL AND NOT (lat = 0 AND lon = 0)', [Number(p.num) >>> 0]);
+      if (!rows[0]) throw httpErr(400, 'Für diese Node ist keine Position bekannt.');
+      return { lat: rows[0].lat, lon: rows[0].lon };
+    }
+    return p;
+  }
+  async function planView() {
+    const { rows } = myNum() != null ? await pool.query('SELECT lat, lon, alt FROM nodes WHERE num = $1 AND lat IS NOT NULL AND NOT (lat = 0 AND lon = 0)', [myNum()]) : { rows: [] };
+    let host = null;
+    try { host = planner.enabled ? new URL(ELEVATION_URL).host : null; } catch { /* egal */ }
+    return { enabled: planner.enabled, host, home: rows[0] ? { lat: rows[0].lat, lon: rows[0].lon } : null, defaults: planner.defaultsFrom(core.config.lora || {}), state: planner.state() };
+  }
+  async function planRun(kind, q) {
+    if (planBusy || planJob?.state === 'running') throw httpErr(409, 'Es läuft schon eine Berechnung. Bitte warten, bis sie fertig ist.');
+    const defaults = planner.defaultsFrom(core.config.lora || {});
+    if (kind === 'profile') {
+      planBusy = true;
+      try { return await planner.profile({ ...q, a: await planPoint(q.a), b: await planPoint(q.b) }, defaults); } finally { planBusy = false; }
+    }
+    // Abdeckung: kann wegen der Grenzen von Open-Meteo Minuten dauern, deshalb als Auftrag im Hintergrund (Fortschritt per Live-Meldung)
+    const plan = planner.coveragePlan({ ...q, center: await planPoint(q.center) }, defaults);
+    const job = planJob = { state: 'running', done: 0, total: plan.need, etaSec: plan.etaSec, startedAt: Date.now(), result: null, error: null };
+    plan.run((done, total) => { job.done = done; job.total = total; emit('plan', { event: 'progress', done, total }); })
+      .then((r) => { job.state = 'done'; job.result = r; emit('plan', { event: 'done' }); })
+      .catch((e) => { job.state = 'error'; job.error = e.message; emit('plan', { event: 'error', error: e.message }); });
+    return { ok: true, need: plan.need, etaSec: plan.etaSec };
+  }
+  let planJob = null; // letzter Abdeckungs-Auftrag: { state: running|done|error, done, total, etaSec, result, error }
+
   // Knoten-Merker (Favorit, Ignorieren, Stumm)
   const FLAGS = {
     favorite: { on: 'setFavoriteNode', off: 'removeFavoriteNode', col: 'is_favorite', prop: 'isFavorite' },
@@ -1039,7 +1082,8 @@ function createPanel({ pool, core, log, scrub, mesh }) {
     if (key.startsWith('channel.')) {
       const i = Number(key.slice(8));
       if (!(i >= 0 && i < SET.MAX_CHANNELS) || !isChannelActive(i)) return null;
-      return { key, ...meta, title: `Kanal ${i}: ${core.channelName(i)}`, fields };
+      // Länge des Schlüssels (0 = keiner, 1 = Standard): auf solchen öffentlichen Kanälen begrenzt die Firmware die Positionsgenauigkeit
+      return { key, ...meta, title: `Kanal ${i}: ${core.channelName(i)}`, fields, keyBytes: SET.b64len(core.channels[i]?.settings?.psk || '') };
     }
     if (key !== 'owner' && !currentSection(key)) return null;
     return { key, ...meta, title: SET.TITLES[key], fields };
@@ -1049,6 +1093,15 @@ function createPanel({ pool, core, log, scrub, mesh }) {
   const uiOf = (f, v) => { const t = {}; setPath(t, f.k, v); return SET.uiValue(f, t); };
   const logVal = (f, v) => (f.secret || f.type === 'keys' ? '(Wert geändert)' : f.type === 'json' ? JSON.stringify(v) : uiOf(f, v));
   const logOld = (f, cur) => (f.secret || f.type === 'keys' ? '(Wert)' : SET.uiValue(f, cur));
+
+  // Felder eines Abschnitts für die Oberfläche (eigene Node und Fernverwaltung)
+  function fieldsView(fields, cur) {
+    return fields.map((f) => ({
+      k: f.k, label: f.label, type: f.type, unit: f.unit || null, min: f.min ?? null, max: f.max ?? null, maxBytes: f.maxBytes ?? null,
+      help: f.help || null, tier: f.tier, numeric: !!f.numeric, options: f.options || null, advanced: !!f.advanced, raw: f.raw, secret: !!f.secret, dep: f.dep || null, deprecated: f.deprecated || null,
+      value: SET.uiValue(f, cur),
+    }));
+  }
 
   async function configView() {
     const loaded = isLoaded();
@@ -1061,12 +1114,8 @@ function createPanel({ pool, core, log, scrub, mesh }) {
         if (!s) continue;
         const cur = currentSection(key);
         sections.push({
-          key, group: s.group, title: s.title, hint: s.hint || null, tier: s.tier || 1, wiki: s.wiki || null,
-          fields: s.fields.map((f) => ({
-            k: f.k, label: f.label, type: f.type, unit: f.unit || null, min: f.min ?? null, max: f.max ?? null, maxBytes: f.maxBytes ?? null,
-            help: f.help || null, tier: f.tier, numeric: !!f.numeric, options: f.options || null, advanced: !!f.advanced, raw: f.raw, secret: !!f.secret, dep: f.dep || null, deprecated: f.deprecated || null,
-            value: SET.uiValue(f, cur),
-          })),
+          key, group: s.group, title: s.title, hint: s.hint || null, tier: s.tier || 1, wiki: s.wiki || null, keyBytes: s.keyBytes ?? null,
+          fields: fieldsView(s.fields, cur),
         });
       }
     }
@@ -1665,6 +1714,21 @@ function createPanel({ pool, core, log, scrub, mesh }) {
       if (p === '/api/panel/reach' && req.method === 'POST') return json(res, 200, await saveReach(await readJson(req)));
       const nd = /^\/api\/panel\/nodes\/(\d+)$/.exec(p);
       if (nd && req.method === 'GET') return json(res, 200, await nodeDetail(nd[1]));
+      if (p === '/api/panel/plan' && req.method === 'GET') return json(res, 200, await planView());
+      if (p === '/api/panel/plan/coverage' && req.method === 'GET') return json(res, 200, planJob || { state: 'none' });
+      if ((p === '/api/panel/plan/profile' || p === '/api/panel/plan/coverage') && req.method === 'POST') return json(res, 200, await planRun(p.endsWith('profile') ? 'profile' : 'coverage', await readJson(req)));
+      const rm = /^\/api\/panel\/remote\/(\d+)(?:\/(read|write|reboot|flag))?$/.exec(p);
+      if (rm && !rm[2] && req.method === 'GET') return json(res, 200, await remote.view(rm[1]));
+      if (p === '/api/panel/remote' && req.method === 'GET') return json(res, 200, await remote.list());
+      if (p === '/api/panel/remote/list' && req.method === 'POST') return json(res, 200, await remote.setListed(await readJson(req)));
+      if (rm && rm[2] && req.method === 'POST') {
+        const body = await readJson(req);
+        assertBridge();
+        if (rm[2] === 'read') return json(res, 200, remote.read(rm[1], body));
+        if (rm[2] === 'write') return json(res, 200, await remote.write(rm[1], body, client));
+        if (rm[2] === 'flag') return json(res, 200, await remote.flag(rm[1], body, client));
+        return json(res, 200, await remote.reboot(rm[1], body, client));
+      }
       if (p === '/api/panel/request' && req.method === 'POST') return json(res, 200, await sendRequest(await readJson(req), client));
       if (p === '/api/panel/traceroute' && req.method === 'POST') return json(res, 200, await sendTraceroute(await readJson(req), client));
       if (p === '/api/panel/node-flag' && req.method === 'POST') return json(res, 200, await setNodeFlag(await readJson(req), client));

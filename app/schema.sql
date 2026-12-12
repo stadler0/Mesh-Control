@@ -467,6 +467,12 @@ SELECT n.num, COALESCE(n.first_seen, now()), n.long_name, n.short_name FROM node
 WHERE (n.long_name IS NOT NULL OR n.short_name IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM node_names x WHERE x.num = n.num)
 ON CONFLICT DO NOTHING;
 
+-- Fernverwaltung (v0.8): Liste der Nodes, die man aus der Ferne verwaltet (nur die Auswahl, nie deren Einstellungen)
+CREATE TABLE IF NOT EXISTS remote_nodes (
+  num    BIGINT PRIMARY KEY,
+  added  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 -- Eigene Markierungen auf der Karte (Planung, z. B. möglicher Standort eines Repeaters); werden nie ins Netz gesendet
 CREATE TABLE IF NOT EXISTS map_marks (
   id       BIGSERIAL PRIMARY KEY,

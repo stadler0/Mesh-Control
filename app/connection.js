@@ -94,6 +94,7 @@ class NodeLink extends EventEmitter {
         this.pending.set(id, { at: Date.now(), onResult });
         this.lastAdminSendAt = Date.now();
         this.sock.write(Buffer.concat([Buffer.from([0x94, 0xc3, bytes.length >> 8, bytes.length & 255]), bytes]));
+        this.emit('sent', bytes); // z. B. eigene Texte des Panels an die Apps der Weiterleitung spiegeln
         this.log(`Gesendet: ${String(m.label || 'Paket').slice(0, 40)}`);
         await new Promise((r) => setTimeout(r, Math.min(Math.max(Number(m.gapMs) || 1500, 300), 5000)));
       }).catch((e) => this.log('Senden:', e.message));

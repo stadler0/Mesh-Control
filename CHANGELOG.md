@@ -1,5 +1,32 @@
 # Changelog
 
+## v0.8.0 (2026-12-12)
+
+### Features
+- **Remote admin (own menu item):** read and change the settings of other nodes over the radio. A saved list holds the
+  nodes you manage (e.g. your own devices) for one-click access; *Remote admin* in a node's full view opens it too. Needs firmware 2.5+ on the target node and the public key of your
+  node in its admin keys; all packets are PKI encrypted. Sections are loaded one by one to save airtime and use the same
+  forms as your own node. Changes use the node's session key (fetched again when expired), are confirmed by reading the
+  section back and appear in the change log. Remote reboot included
+- **Planner (Map › Planner):** line of sight between two points with terrain profile, earth curvature and first Fresnel
+  zone, free-space and diffraction loss and the margin above the sensitivity of your preset; estimated coverage around a
+  site (5 to 40 km) with the measured coverage underneath for comparison. Antenna heights, a small antenna catalogue, TX
+  power and cable loss can be changed. Elevation data from the Open-Meteo elevation API, only requested when you
+  calculate (`ELEVATION_URL`, `off` = planner off). Requests are paced to Open-Meteo's limits (about 600 points per
+  minute, 5000 per hour) and retried after HTTP 429; coverage runs in the background with a progress bar
+- **Phone app relay for several apps:** each app only gets the answers to its own requests (acknowledgements,
+  traceroutes, its configuration download, which no longer reaches the other apps); texts sent by one app or by the panel
+  show up in the other apps; an app that was away gets the texts it missed (up to 24 hours, at most 100) after
+  reconnecting. `RELAY_EXTRA_PORTS` adds ports with exactly one app and its own history each
+- **Position precision on public channels:** the channel form warns when a precision above 15 bits is set on a channel
+  without a key, with the default key or a one-byte key, because the firmware limits it to 15 bits (about 730 m) there
+
+### Fixes
+- English interface: confirmation words for dangerous changes are accepted in the language shown in the dialog
+  (*CHANGE* was refused before, only *ÄNDERN* worked)
+- English interface: texts are no longer translated twice (the map view *Links* showed as *Left*); the settings save
+  button reads *Save …* instead of *Saving …*
+
 ## v0.7.0 (2026-12-11)
 
 ### Features

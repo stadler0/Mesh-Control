@@ -9,6 +9,8 @@
   - [Security](Node-settings#security)
 - [Node settings: modules](Node-settings-modules)
 - [Nodes and map](Nodes-and-map)
+  - [Planner](Nodes-and-map#planner)
+- [Remote admin](Remote-admin)
 - [Panel settings](Panel-settings)
 - [Automation and alerts](Automation-and-alerts)
 - [Maintenance and backup](Maintenance-and-backup)

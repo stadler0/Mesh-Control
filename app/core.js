@@ -841,7 +841,7 @@
     hopLimit() { return this.config.lora?.hopLimit || 3; }
 
     // replyId: Antwort auf dieses Paket; emoji: der Text ist eine Reaktion (Emoji) auf replyId
-    encodePacket({ to, channel = 0, portnum, payload, wantAck = false, wantResponse = false, hopLimit, replyId = 0, emoji = false }) {
+    encodePacket({ to, channel = 0, portnum, payload, wantAck = false, wantResponse = false, hopLimit, replyId = 0, emoji = false, pkiEncrypted = false }) {
       const id = this.newPacketId();
       const decoded = { portnum, payload, wantResponse };
       if (replyId) decoded.replyId = replyId >>> 0;
@@ -849,6 +849,8 @@
       const packet = {
         to: to >>> 0, channel, id, wantAck, hopLimit: hopLimit ?? this.hopLimit(), decoded,
       };
+      // Mit öffentlichem Schlüssel des Empfängers verschlüsseln (Fernverwaltung): die Firmware erledigt das, wenn das Feld gesetzt ist
+      if (pkiEncrypted) packet.pkiEncrypted = true;
       const bytes = this.T.ToRadio.encode(this.T.ToRadio.create({ packet })).finish();
       return { id, bytes };
     }

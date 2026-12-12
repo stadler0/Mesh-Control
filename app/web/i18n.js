@@ -55,24 +55,37 @@
       return s;
     },
     skip(el) { return !el || (el.closest && el.closest('[translate="no"],script,style,code,pre')); },
+    // Schon übersetzte Texte nicht noch einmal übersetzen (sonst wird z. B. „Verbindungen“ → „Links“ → „Left“): das Setzen
+    // löst selbst eine Mutation aus. done merkt sich je Textknoten bzw. Element+Attribut den zuletzt gesetzten Wert.
+    done: new WeakMap(),
+    text(x) {
+      const v = x.nodeValue;
+      if (I.done.get(x) === v) return;
+      const tv = I.t(v);
+      if (tv !== v) { I.done.set(x, tv); x.nodeValue = tv; }
+    },
+    attr(el, a) {
+      const v = el.getAttribute(a);
+      if (!v) return;
+      let m = I.done.get(el);
+      if (m?.[a] === v) return;
+      const tv = I.t(v);
+      if (tv !== v) { if (!m) { m = {}; I.done.set(el, m); } m[a] = tv; el.setAttribute(a, tv); }
+    },
     node(n) {
       if (n.nodeType === 3) {
         if (I.skip(n.parentElement)) return;
-        const v = n.nodeValue, tv = I.t(v);
-        if (tv !== v) n.nodeValue = tv;
+        I.text(n);
       } else if (n.nodeType === 1) {
         if (I.skip(n)) return;
-        for (const a of ['placeholder', 'title', 'aria-label']) {
-          const v = n.getAttribute(a);
-          if (v) { const tv = I.t(v); if (tv !== v) n.setAttribute(a, tv); }
-        }
+        for (const a of ['placeholder', 'title', 'aria-label']) I.attr(n, a);
         if (n.tagName === 'INPUT' && (n.type === 'button' || n.type === 'submit') && n.value) n.value = I.t(n.value);
         const w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
         let x = w.nextNode();
         while (x) {
           if (x.nodeType === 1 && I.skip(x)) { x = w.nextSibling() || I.next(w); continue; }
-          if (x.nodeType === 3) { const v = x.nodeValue, tv = I.t(v); if (tv !== v) x.nodeValue = tv; }
-          else for (const a of ['placeholder', 'title', 'aria-label']) { const v = x.getAttribute(a); if (v) { const tv = I.t(v); if (tv !== v) x.setAttribute(a, tv); } }
+          if (x.nodeType === 3) I.text(x);
+          else for (const a of ['placeholder', 'title', 'aria-label']) I.attr(x, a);
           x = w.nextNode();
         }
       }

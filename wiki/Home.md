@@ -10,7 +10,8 @@ The settings pages in Mesh Control link here with **More in the wiki**.
 - [Getting started](Getting-started): install, first connection, using the phone app at the same time
 - [Node settings](Node-settings): name, device, radio (LoRa) and channels, position and power, network, Bluetooth, security
 - [Node settings: modules](Node-settings-modules): MQTT, telemetry, neighbour info, Store & Forward and all other modules
-- [Nodes and map](Nodes-and-map): notes, name history, hiding and deleting nodes, aircraft, signatures, map marks and distances, filtered export
+- [Nodes and map](Nodes-and-map): notes, name history, hiding and deleting nodes, aircraft, signatures, map marks and distances, planner, filtered export
+- [Remote admin](Remote-admin): settings of other nodes over the radio (admin key)
 - [Panel settings](Panel-settings): notifications, phone app relay, data retention, interface and access
 - [Automation and alerts](Automation-and-alerts): automatic replies, scheduled messages, alerts
 - [Maintenance and backup](Maintenance-and-backup): restart, export, database backup, node configuration backup, change log
@@ -21,12 +22,13 @@ The settings pages in Mesh Control link here with **More in the wiki**.
 |---|---|
 | **Messages** | Channels and direct messages, search, replies and reactions |
 | **Nodes** | List with filters, full view per node with history |
-| **Map** | Nodes, network graph, traceroutes, coverage, waypoints |
+| **Map** | Nodes, network graph, traceroutes, coverage, planner (line of sight and coverage estimate), waypoints |
 | **Analytics** | Telemetry dashboard, reports, radio weather |
 | **Status** | Connection and radio of your node, **Device log**, **Maintenance** (restart, backups, export, change log) |
 | **Automation** | Automatic replies, scheduled messages |
 | **Alerts** | Rules that report problems via ntfy or push |
 | **Settings** | Only settings: those of the node and those of Mesh Control itself |
+| **Remote admin** | Your list of managed nodes; their settings over the radio |
 | **Connection** | Saved nodes, connect and disconnect, language and password |
 
 The user interface is available in English and German.

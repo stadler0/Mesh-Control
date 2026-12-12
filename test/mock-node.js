@@ -53,6 +53,51 @@ const state = {
 };
 const received = [];
 
+// Entfernte Node (SENDER) für die Fernverwaltung (v0.8): beantwortet Admin-Pakete mit pki_encrypted, wenn sie unseren
+// Schlüssel als Admin-Schlüssel kennt (/_remote {"deny": true} simuliert das Gegenteil). Sitzungsschlüssel wie die Firmware.
+const remote = {
+  deny: false, passkey: Buffer.from('c2Vzc2lvbjE=', 'base64').toString('base64'), reboots: 0,
+  owner: { id: '!b2d05e2a', longName: 'Mock Tester', shortName: 'MT' },
+  config: { device: { role: 'CLIENT' }, lora: { usePreset: true, region: 'EU_868', modemPreset: 'LONG_FAST', hopLimit: 3, txEnabled: true }, position: { positionBroadcastSecs: 900 } },
+  moduleConfig: { telemetry: { deviceUpdateInterval: 900 } },
+  channels: [{ index: 0, role: 'PRIMARY', settings: { psk: 'AQ==', name: '' } }],
+};
+const lowerFirst = (x) => x.charAt(0).toLowerCase() + x.slice(1);
+// Antwort der entfernten Node auf eine Admin-Nachricht; null = keine Antwort (set_*), Zeichenkette = Routing-Fehler
+function remoteAdmin(a) {
+  if (remote.deny) return 'ADMIN_PUBLIC_KEY_UNAUTHORIZED';
+  const isSet = a.setOwner || a.setConfig || a.setModuleConfig || a.setChannel || a.rebootSeconds || a.setFavoriteNode || a.removeFavoriteNode || a.setIgnoredNode || a.removeIgnoredNode;
+  if (isSet) {
+    if (a.sessionPasskey !== remote.passkey) return 'ADMIN_BAD_SESSION_KEY';
+    if (a.setOwner) Object.assign(remote.owner, a.setOwner);
+    if (a.setConfig) for (const [k, v] of Object.entries(a.setConfig)) remote.config[k] = v;
+    if (a.setModuleConfig) for (const [k, v] of Object.entries(a.setModuleConfig)) remote.moduleConfig[k] = v;
+    if (a.setChannel) remote.channels[a.setChannel.index || 0] = a.setChannel;
+    if (a.rebootSeconds) remote.reboots++;
+    remote.favorites ||= []; remote.ignored ||= [];
+    if (a.setFavoriteNode) remote.favorites.push(a.setFavoriteNode);
+    if (a.removeFavoriteNode) remote.favorites = remote.favorites.filter((x) => x !== a.removeFavoriteNode);
+    if (a.setIgnoredNode) remote.ignored.push(a.setIgnoredNode);
+    if (a.removeIgnoredNode) remote.ignored = remote.ignored.filter((x) => x !== a.removeIgnoredNode);
+    return null;
+  }
+  const r = { sessionPasskey: remote.passkey };
+  if (a.getOwnerRequest) r.getOwnerResponse = remote.owner;
+  else if (a.getDeviceMetadataRequest) r.getDeviceMetadataResponse = { firmwareVersion: '2.7.15.mock', hwModel: 'HELTEC_V3', role: 'CLIENT', hasBluetooth: true };
+  else if (a.getConfigRequest != null) {
+    const k = String(a.getConfigRequest).replace(/_CONFIG$/, '').toLowerCase().replace('deviceui', 'deviceUi');
+    r.getConfigResponse = { [k]: k === 'sessionkey' ? {} : remote.config[k] || {} };
+  } else if (a.getModuleConfigRequest != null) {
+    const name = String(a.getModuleConfigRequest).replace(/_CONFIG$/, '').toLowerCase();
+    const k = Object.keys(root.lookupType('meshtastic.ModuleConfig').fields).find((f) => f.toLowerCase() === name) || lowerFirst(name);
+    r.getModuleConfigResponse = { [k]: remote.moduleConfig[k] || {} };
+  } else if (a.getChannelRequest) {
+    const i = a.getChannelRequest - 1;
+    r.getChannelResponse = remote.channels[i] || { index: i, role: 'DISABLED' };
+  } else return null;
+  return r;
+}
+
 const merge = (a, b) => { for (const [k, v] of Object.entries(b)) { if (v && typeof v === 'object' && !Array.isArray(v)) { a[k] = merge(a[k] && typeof a[k] === 'object' ? a[k] : {}, v); } else a[k] = v; } return a; };
 
 let hangReport = false; // /_hang: der HTTP-Bericht antwortet nicht mehr (wie die echte Node gelegentlich), /_unhang: wieder normal
@@ -127,6 +172,13 @@ http.createServer((req, res) => {
     });
     return;
   }
+  if (req.method === 'POST' && req.url === '/_remote') {
+    const ch = [];
+    req.on('data', (c) => ch.push(c));
+    req.on('end', () => { try { Object.assign(remote, JSON.parse(Buffer.concat(ch).toString() || '{}')); res.writeHead(200); res.end('ok'); } catch { res.writeHead(400); res.end('json'); } });
+    return;
+  }
+  if (req.url === '/_remote_state') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify(remote)); }
   if (req.url === '/_noenv') { noEnv = true; res.writeHead(200); return res.end('ok'); }
   if (req.url === '/_env') { noEnv = false; res.writeHead(200); return res.end('ok'); }
   if (req.url === '/_hang') { hangReport = true; res.writeHead(200); return res.end('ok'); }
@@ -190,7 +242,19 @@ net.createServer((s) => {
         if (p.decoded.replyId) rec.replyId = p.decoded.replyId;
         if (p.decoded.emoji) rec.emoji = p.decoded.emoji;
         if (portNo === 8) rec.waypoint = root.lookupType('meshtastic.Waypoint').toObject(root.lookupType('meshtastic.Waypoint').decode(payload), { longs: Number });
-        if (portNo === 6) {
+        let remoteDone = false;
+        if (portNo === 6 && p.to === SENDER) {
+          // Fernverwaltung: die entfernte Node antwortet (nur PKI-verschlüsselt, wie die Firmware ab 2.5)
+          const a = Admin.toObject(Admin.decode(payload), OBJ);
+          rec.admin = a; rec.pki = !!p.pkiEncrypted;
+          const ans = p.pkiEncrypted ? remoteAdmin(a) : 'PKI_FAILED';
+          remoteDone = typeof ans === 'string';
+          setTimeout(() => {
+            if (typeof ans === 'string') return ackFrom(SENDER, ME, p.id, root.lookupEnum('meshtastic.Routing.Error').values[ans]);
+            if (ans) out({ packet: { from: SENDER, to: ME, id: 400001 + Math.floor(Math.random() * 1e6), rxTime: Math.floor(Date.now() / 1000), rxSnr: 6, rxRssi: -88, hopStart: 3, hopLimit: 3, pkiEncrypted: true,
+              decoded: { portnum: 6, payload: Buffer.from(Admin.encode(Admin.fromObject(ans)).finish()), requestId: p.id } } });
+          }, 400);
+        } else if (portNo === 6) {
           const a = Admin.toObject(Admin.decode(payload), OBJ);
           rec.admin = a;
           const keys = Object.keys(a);
@@ -234,7 +298,7 @@ net.createServer((s) => {
         received.push(rec);
         say('ToRadio-Paket empfangen:', JSON.stringify(rec).slice(0, 300));
         out({ queueStatus: { res: 0, free: 15, maxlen: 16, meshPacketId: p.id } });
-        if (p.wantAck) {
+        if (p.wantAck && !remoteDone) {
           setTimeout(() => {
             say('sende Routing-Quittung');
             // Eigene Admin-Pakete und Rundrufe quittiert die Node selbst, Direktnachrichten der Empfänger
