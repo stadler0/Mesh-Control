@@ -544,6 +544,12 @@ function createPanel({ pool, core, log, scrub, mesh }) {
     markStatus(r.id, 'acked', 'beantwortet').catch(() => {});
     if (r.id !== envPoll.lastId) pendingEvents.push(['request', { to: r.to, kind: r.kind, data: REQ_DATA[r.kind] || null, status: 'answered' }]);
   });
+  // Antwort auf einen Traceroute des Panels: erst sie heißt "beantwortet". Die Routing-Quittung allein sagt nur, dass das Paket
+  // weitergegeben wurde (oft die implizite Quittung der eigenen Node, wenn sie einen Nachbarn weitersenden hört).
+  // Nur Traceroutes aus dieser Laufzeit (sentAt), nicht nachgespielte alte Antworten.
+  core.on('traceroute', (t) => {
+    if (ready && t.result && t.sentAt) markStatus(t.requestId, 'acked', 'beantwortet').catch(() => {});
+  });
   // Neue Messwerte: je Node und Datenart höchstens eine Meldung pro Ingest
   const TEL_KINDS = ['deviceMetrics', 'environmentMetrics', 'airQualityMetrics', 'powerMetrics', 'localStats', 'healthMetrics', 'hostMetrics'];
   core.on('packet', (p) => {

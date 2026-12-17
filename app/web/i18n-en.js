@@ -560,7 +560,9 @@ I18N.load({
   // ---- v0.4: nicht ansprechbar, Infos zur Nachricht, GPS-Verlauf ----
   '(ganze Sekunden)': '(whole seconds)', 'Benutzerinfo': 'User info',
   '{0} Richtung {1}': '{0} towards {1}', 'etwa {0}': 'about {0}',
-  'empfangen, keine Antwort': 'received, no answer',
+  'empfangen, keine Antwort': 'received, no answer', 'weitergegeben, keine Antwort': 'passed on, no answer',
+  'Das Paket wurde weitergegeben (Funk-Quittung, oft schon vom ersten Nachbarn), aber vom Ziel kam keine Traceroute-Antwort.':
+    'The packet was passed on (radio acknowledgement, often from the first neighbour already), but no traceroute answer came from the target.',
   'Die Node hat die Anfrage erhalten, antwortet aber absichtlich nicht. Die Firmware schickt Benutzerinfo nicht erneut, wenn sie dich in den letzten 12 Stunden gehört hat oder sie erst vor wenigen Minuten gesendet hat. Position beantwortet sie höchstens alle 3 Minuten und nur mit bekannter Position, die auf dem Kanal geteilt wird.': 'The node received the request but deliberately does not answer. The firmware does not resend user info if it heard you within the last 12 hours or sent it only a few minutes ago. It answers position requests at most every 3 minutes and only with a known position that is shared on the channel.',
   '{0}: Die Node hat die Anfrage erhalten, aber nicht geantwortet. {1}': '{0}: The node received the request but did not answer. {1}',
   '{0}: fehlgeschlagen{1}.': '{0}: failed{1}.',

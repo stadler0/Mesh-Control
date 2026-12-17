@@ -1905,8 +1905,12 @@ async function openDetail(num, refresh) {
 // NO_RESPONSE = die Firmware sagt ausdrücklich, dass sie (absichtlich) nicht antwortet
 const noAnswer = (r) => r.kind === 'request' && (r.detail === 'NO_RESPONSE' || (r.status === 'acked' && !r.detail));
 const reqStatusText = (r) => (r.kind === 'request' && r.detail === 'NO_RESPONSE' ? 'empfangen, antwortet absichtlich nicht'
-  : r.status === 'acked' && r.kind === 'request' ? (r.detail ? 'beantwortet' : 'empfangen, keine Antwort') : REQ_STATUS[r.status] || r.status);
-const requestList = (reqs) => h('ul', { class: 'plain' }, reqs.map((r) => h('li', {}, `${r.text} · ${ago(r.time)} · `, h('b', { title: noAnswer(r) ? NO_ANSWER_TIP : null }, reqStatusText(r)),
+  : r.status === 'acked' && r.kind === 'request' ? (r.detail ? 'beantwortet' : 'empfangen, keine Antwort')
+  : r.status === 'acked' && r.kind === 'traceroute' ? (r.detail ? 'beantwortet' : 'weitergegeben, keine Antwort') : REQ_STATUS[r.status] || r.status);
+// Traceroute mit Funk-Quittung, aber ohne Antwort vom Ziel
+const traceNoAnswer = (r) => r.kind === 'traceroute' && r.status === 'acked' && !r.detail;
+const TRACE_NO_ANSWER_TIP = 'Das Paket wurde weitergegeben (Funk-Quittung, oft schon vom ersten Nachbarn), aber vom Ziel kam keine Traceroute-Antwort.';
+const requestList = (reqs) => h('ul', { class: 'plain' }, reqs.map((r) => h('li', {}, `${r.text} · ${ago(r.time)} · `, h('b', { title: noAnswer(r) ? NO_ANSWER_TIP : traceNoAnswer(r) ? TRACE_NO_ANSWER_TIP : null }, reqStatusText(r)),
   r.status === 'failed' && r.detail && r.detail !== 'NO_RESPONSE' ? ` (${ERR[r.detail] || r.detail})` : '')));
 const NO_ANSWER_TIP = 'Die Node hat die Anfrage erhalten, antwortet aber absichtlich nicht. Die Firmware schickt Benutzerinfo nicht erneut, wenn sie dich in den letzten 12 Stunden gehört hat oder sie erst vor wenigen Minuten gesendet hat. Position beantwortet sie höchstens alle 3 Minuten und nur mit bekannter Position, die auf dem Kanal geteilt wird.';
 

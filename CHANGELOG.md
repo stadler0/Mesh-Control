@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.9.1 (2026-12-17)
+
+### Fixes
+- **Traceroute status:** a traceroute that got an answer showed *accepted by the node*, one without an answer showed
+  *answered/confirmed*. The answer now marks it *answered*; a bare radio acknowledgement shows *passed on, no answer*
+
 ## v0.9.0 (2026-12-12)
 
 ### Features

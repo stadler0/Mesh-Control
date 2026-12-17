@@ -180,7 +180,7 @@ http.createServer((req, res) => {
     return;
   }
   // Test-Hilfe (v0.7): beliebiges Paket schicken. {from, to, port (Nummer), type (Protobuf-Typ, z. B. "Position"), payload (Objekt),
-  // text, hops, viaMqtt, transport (TransportMechanism-Nummer), signed (xeddsa_signed)}
+  // text, hops, viaMqtt, transport (TransportMechanism-Nummer), signed (xeddsa_signed), requestId}
   if (req.method === 'POST' && req.url === '/_packet') {
     const ch = [];
     req.on('data', (c) => ch.push(c));
@@ -193,6 +193,7 @@ http.createServer((req, res) => {
         const hops = b.hops || 0;
         const pkt = { from: b.from || SENDER, to: b.to ?? BROADCAST, id: 700001 + Math.floor(Math.random() * 1e6), channel: b.channel || 0, rxTime: Math.floor(Date.now() / 1000),
           rxSnr: 5, rxRssi: -90, hopStart: 3, hopLimit: 3 - hops, viaMqtt: !!b.viaMqtt, decoded: { portnum: b.port, payload } };
+        if (b.requestId) pkt.decoded.requestId = b.requestId >>> 0;
         if (b.transport != null) pkt.transportMechanism = b.transport;
         if (b.signed) pkt.xeddsaSigned = true;
         sendToClient({ packet: pkt });

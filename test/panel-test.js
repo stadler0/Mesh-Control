@@ -155,6 +155,11 @@ function listen() {
   rec = await mockReceived();
   check('Node bekam Telemetrie-Anfrage (Port 67, will Antwort)', rec.some((x) => x.port === 67 && x.to === SENDER && x.wantResponse));
   check('Node bekam Traceroute (Port 70, will Antwort)', rec.some((x) => x.port === 70 && x.to === SENDER && x.wantResponse));
+  // Antwort des Ziels: erst sie macht den Traceroute zu "beantwortet" (nicht schon die Routing-Quittung)
+  const trId = rec.filter((x) => x.port === 70 && x.to === SENDER).pop()?.id;
+  await fetch(MOCK + '/_packet', { method: 'POST', body: JSON.stringify({ from: SENDER, to: 0x7e570001, port: 70, type: 'RouteDiscovery', payload: { route: [], snrTowards: [20] }, requestId: trId }) });
+  const trDone = await until(async () => (await get(`/api/panel/nodes/${SENDER}`)).json?.requests?.find((x) => x.kind === 'traceroute' && x.detail === 'beantwortet'), 8000);
+  check('Traceroute-Antwort setzt den Status auf "beantwortet"', !!trDone && trDone.status === 'acked', JSON.stringify(trDone));
   r = await post('/api/panel/node-flag', { num: SENDER, flag: 'favorite', value: true });
   check('Favorit setzen angenommen', r.status === 200, JSON.stringify(r.json));
   const fav = await until(async () => (await get('/api/panel/nodes')).json.nodes.find((n) => n.num === SENDER)?.is_favorite === true, 10000);
