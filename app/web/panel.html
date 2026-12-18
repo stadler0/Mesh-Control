@@ -794,6 +794,7 @@ const ICONS = {
   star: ['M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z'],
   link: ['M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7'],
   wifi: ['M5 12.6a10 10 0 0 1 14 0M8.5 16.1a5 5 0 0 1 7 0M2 8.8a15 15 0 0 1 20 0M12 20h.01'],
+  phone: ['M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Z', 'M12 18h.01'],
   usb: ['M4.7 19.3 19 5', 'm21 3-3 1 2 2Z', 'M9.26 7.68 5 12l2 5', 'm10 14 5 2 3.5-3.5', 'm18 12 1-1 1 1-1 1Z', 'M11 7a1 1 0 1 1-2 0a1 1 0 1 1 2 0', 'M5 20a1 1 0 1 1-2 0a1 1 0 1 1 2 0'],
   logout: ['M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9'],
   terminal: ['M4 17l6-5-6-5M12 19h8'],
@@ -922,6 +923,8 @@ async function api(method, path, body) {
   let j = null;
   try { j = await r.json(); } catch { /* leer */ }
   if (r.status === 401 && j?.login) { location.href = '/login'; throw new Error('Nicht angemeldet'); }
+  // Erst Passwort ändern bzw. Zwei-Faktor einrichten: das bietet die Anmeldeseite an
+  if (r.status === 403 && j?.restrict) { location.href = '/login'; throw new Error(j.error); }
   if (!r.ok) { const e = new Error(j?.error || `Fehler ${r.status}`); e.status = r.status; e.needConfirm = j?.needConfirm; e.noSession = !!j?.noSession; throw e; }
   return j;
 }
@@ -4060,7 +4063,7 @@ function connStateView() {
 }
 // Adresse einer Verbindung zur Anzeige: TCP "host:port", USB der Gerätepfad
 const connAddr = (c) => c.address || (c.kind === 'serial' ? c.host : `${c.host}:${c.port}`);
-const connIcon = (c) => (c.kind === 'serial' ? 'usb' : 'wifi');
+const connIcon = (c) => (c.kind === 'serial' ? 'usb' : c.kind === 'companion' ? 'phone' : 'wifi');
 // USB offen, aber die Node schickt nichts: fast immer ist die serielle Konsole der Node aus
 const usbSilent = (l) => l?.kind === 'serial' && l.connected && !l.frames && l.connectedSecs >= 10;
 const USB_SILENT = 'Die USB-Schnittstelle ist offen, aber die Node antwortet nicht. In der Meshtastic-App unter Sicherheit „Serielle Konsole“ einschalten; die Node startet dann neu.';
@@ -4112,24 +4115,70 @@ function nodeInput() {
   const usbBox = h('div', { hidden: true }, ports, field('Gerät', dev, 'Am besten der feste Name unter /dev/serial/by-id/ (bleibt beim Umstecken gleich).'),
     field('Baudrate', baud, 'Meshtastic nutzt 115200, nur bei Bedarf ändern.'),
     h('p', { class: 'small muted' }, 'Antwortet die Node nicht: In der Meshtastic-App unter Sicherheit „Serielle Konsole“ einschalten.'));
+  const phoneBox = h('div', { hidden: true }, h('p', { class: 'small muted', style: 'margin:6px 0' }, 'Eine Node, die per Bluetooth mit deinem Handy verbunden ist (z. B. unterwegs). Die Companion-App leitet ihre Daten an Mesh Control weiter. Nach dem Speichern zeigt Mesh Control einen QR-Code, den du mit dem Handy scannst.'));
   const segBtn = (k, ic, label) => h('button', { type: 'button', 'aria-pressed': String(k === kind), 'data-k': k, onclick: () => set(k) }, icon(ic, 'xs'), ' ', label);
-  const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Verbindungsart', style: 'margin:4px 0 6px' }, segBtn('tcp', 'wifi', 'Netzwerk'), segBtn('serial', 'usb', 'USB'));
+  const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Verbindungsart', style: 'margin:4px 0 6px' }, segBtn('tcp', 'wifi', 'Netzwerk'), segBtn('serial', 'usb', 'USB'), segBtn('companion', 'phone', 'Handy'));
   function set(k) {
     kind = k;
     for (const b of seg.children) b.setAttribute('aria-pressed', String(b.dataset.k === k));
-    netBox.hidden = k !== 'tcp'; usbBox.hidden = k !== 'serial';
+    netBox.hidden = k !== 'tcp'; usbBox.hidden = k !== 'serial'; phoneBox.hidden = k !== 'companion';
     if (k === 'serial' && !portsLoaded) loadPorts();
   }
   return {
-    el: h('div', {}, seg, netBox, usbBox, field('Name (frei wählbar)', name)),
-    values: () => (kind === 'serial' ? { name: name.value, kind, host: dev.value, port: Number(baud.value) } : { name: name.value, kind, host: host.value, port: port.value }),
-    focus: () => (kind === 'serial' ? dev : host).focus(),
+    el: h('div', {}, seg, netBox, usbBox, phoneBox, field('Name (frei wählbar)', name)),
+    values: () => (kind === 'serial' ? { name: name.value, kind, host: dev.value, port: Number(baud.value) } : kind === 'companion' ? { name: name.value, kind } : { name: name.value, kind, host: host.value, port: port.value }),
+    focus: () => (kind === 'serial' ? dev : kind === 'companion' ? name : host).focus(),
   };
+}
+// Companion-App: Handy koppeln. Der Server legt Kopplung und Verbindung an und gibt das Token einmalig heraus;
+// der QR-Code enthält einen Link meshcontrol://pair?u=<Server>&t=<Token>, den die App beim Scannen öffnet.
+async function pairCompanion(name) { return api('POST', '/api/companion/pair', { name }); }
+async function pairDialog(r, onDone) {
+  const dlg = $('#dlg');
+  const local = /^https?:\/\/(\d+\.\d+\.\d+\.\d+|[^./:]+|[^/:]+\.(local|lan|home|internal|box))(:\d+)?$/i.test(r.url);
+  dlg.replaceChildren(h('div', { class: 'in' }, h('h2', {}, 'Handy koppeln'),
+    h('ol', { class: 'small', style: 'margin:8px 0 10px;padding-left:20px;display:grid;gap:4px' },
+      h('li', {}, 'Companion-App auf dem Handy installieren.'),
+      h('li', {}, 'Diesen QR-Code mit der Kamera des Handys scannen. Die App öffnet sich und übernimmt Server und Zugang.'),
+      h('li', {}, 'In der App die Node wie gewohnt per Bluetooth verbinden. Sie erscheint dann hier als verbundene Node.')),
+    h('div', { style: 'display:grid;place-items:center;margin:8px 0' }, await qrSvg(r.link, 230)),
+    !r.url.startsWith('https://') ? h('div', { class: 'warnbox small', style: 'margin:8px 0' }, 'Die Companion-App verbindet sich nur über HTTPS (Android blockiert unverschlüsselte Verbindungen). Mesh Control dafür hinter einem Reverse Proxy mit HTTPS betreiben und PUBLIC_URL setzen, dann den Code neu erzeugen.')
+      : local ? h('div', { class: 'warnbox small', style: 'margin:8px 0' }, 'Diese Adresse ist nur im lokalen Netz erreichbar. Unterwegs braucht das Handy einen Weg zu Mesh Control: öffentlich über HTTPS (LAN_ONLY=false, PUBLIC_URL) oder per VPN.') : null,
+    h('details', { style: 'margin-top:6px' }, h('summary', { class: 'small muted' }, 'Von Hand eingeben'),
+      h('p', { class: 'small', style: 'margin:6px 0 2px' }, 'Server'), h('code', { translate: 'no', style: 'user-select:all;word-break:break-all' }, r.url),
+      h('p', { class: 'small', style: 'margin:6px 0 2px' }, 'Zugangscode'), h('code', { translate: 'no', style: 'user-select:all;word-break:break-all' }, r.token)),
+    h('p', { class: 'small muted', style: 'margin-top:8px' }, 'Der Code wird nur jetzt angezeigt. Wer ihn hat, kann Daten als dieses Handy einspeisen. Bei Verlust unter „Gespeicherte Nodes“ einen neuen Code erzeugen; der alte gilt dann nicht mehr.')),
+  h('div', { class: 'foot' }, h('button', { class: 'btn primary', onclick: () => { dlg.close(); onDone?.(); } }, 'Fertig')));
+  dlg.onclose = null;
+  if (!dlg.open) dlg.showModal();
+}
+// Handy (Companion): welche Nodes es einspeisen darf. Die erste wird beim Koppeln automatisch freigegeben, jede weitere
+// wartet auf Freigabe (companion.js). Liste einmal je Zeichnen der Seite laden.
+let phoneCache = null;
+const phoneList = () => (phoneCache ||= api('GET', '/api/companion').then((r) => r.list));
+function phoneNodes(c) {
+  const box = h('div', { style: 'flex-basis:100%;margin:2px 0 0 22px' });
+  phoneList().then((list) => {
+    const ph = list.find((x) => x.host === c.host);
+    const head = h('span', { class: 'small muted', style: 'display:block;margin-bottom:2px' }, ph?.online ? `Handy online seit ${dateTime(new Date(ph.since).toISOString())}` : ph?.last_seen ? `Handy zuletzt online ${dateTime(ph.last_seen)}` : 'Handy war noch nicht online');
+    if (!ph?.nodes?.length) { fill(box, head, h('span', { class: 'small muted' }, 'Die erste Node, die über dieses Handy kommt, wird automatisch freigegeben.')); return; }
+    const act = (n, action) => async () => {
+      try { await api('POST', `/api/companion/${c.id}/node`, { num: n.num, action }); phoneCache = null; await loadConn(); drawConnect(); } catch (e) { toastErr(e); }
+    };
+    const pill = (st) => (st === 'allowed' ? h('span', { class: 'pill ok' }, 'freigegeben') : st === 'pending' ? h('span', { class: 'pill warn' }, 'wartet auf Freigabe') : h('span', { class: 'pill bad' }, 'abgelehnt'));
+    fill(box, head, h('ul', { class: 'plain' }, ph.nodes.map((n) => h('li', { style: 'display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:3px 0' },
+      h('b', { class: 'small', translate: 'no' }, n.id), pill(n.status),
+      n.status !== 'allowed' ? h('button', { class: 'btn small primary', onclick: act(n, 'allow') }, 'Freigeben') : null,
+      n.status === 'pending' ? h('button', { class: 'btn small', onclick: act(n, 'deny') }, 'Ablehnen') : null,
+      n.status !== 'pending' ? h('button', { class: 'btn small', onclick: act(n, 'remove') }, 'Entfernen') : null))));
+  }).catch(() => box.remove());
+  return box;
 }
 function drawConnState() { const el = $('#connstate'); if (el && S.conn) fill(el, connStateView()); }
 function drawConnect(page) {
   page = page || $('.page');
   if (!page || S.tab !== 'connect') return;
+  phoneCache = null;
   const st = S.conn.state;
   const nActive = (st.connections || []).length;
   const card = (title, ic, ...kids) => h('section', { class: 'card pad' }, h('h3', {}, icon(ic, 'sm'), title), kids);
@@ -4139,7 +4188,14 @@ function drawConnect(page) {
     e.preventDefault();
     addBtn.disabled = true;
     try {
-      const r = await api('POST', '/api/connections', { ...inp.values(), activate: true });
+      const v = inp.values();
+      if (v.kind === 'companion') {
+        const r = await pairCompanion(v.name);
+        await loadConn(); drawConnect();
+        await pairDialog(r, async () => { await loadConn(); drawConnect(); });
+        return;
+      }
+      const r = await api('POST', '/api/connections', { ...v, activate: true });
       toast(nActive ? 'Gespeichert. Verbinde zusätzlich …' : 'Gespeichert. Verbinde …');
       if (!nActive) setConn(r.id);
       await loadConn(); drawConnect();
@@ -4151,7 +4207,7 @@ function drawConnect(page) {
     h('span', { style: 'flex:1;min-width:180px' }, h('b', { translate: 'no' }, c.name),
       c.active ? h('span', { class: 'pill ok', style: 'margin-left:8px' }, 'verbunden') : null,
       c.primary && nActive > 1 ? h('span', { class: 'pill info', style: 'margin-left:6px' }, icon('star', 'xs'), 'Haupt-Node') : null,
-      h('span', { class: 'small muted', style: 'display:block', translate: 'no' }, c.kind === 'serial' ? icon('usb', 'xs') : null, `${connAddr(c)}${c.node_id ? ` · ${c.node_name || ''} ${c.node_id}` : ''}`,
+      h('span', { class: 'small muted', style: 'display:block', translate: 'no' }, c.kind === 'serial' ? icon('usb', 'xs') : c.kind === 'companion' ? icon('phone', 'xs') : null, `${c.kind === 'companion' ? 'Handy' : connAddr(c)}${c.node_id ? ` · ${c.node_name || ''} ${c.node_id}` : ''}`,
         c.last_seen && !c.active ? h('span', { translate: 'yes' }, ` · zuletzt ${dateTime(c.last_seen)}`) : null)),
     c.active ? null : h('button', { class: 'btn small primary', onclick: async () => {
       try {
@@ -4161,14 +4217,19 @@ function drawConnect(page) {
         await loadConn(); drawConnect();
       } catch (e) { toastErr(e); }
     } }, icon('link', 'sm'), nActive ? 'Zusätzlich verbinden' : 'Verbinden'),
-    h('button', { class: 'btn small', onclick: () => editConnDialog(c) }, 'Bearbeiten'),
+    c.kind === 'companion' ? h('button', { class: 'btn small', onclick: async () => {
+      if (!await confirmDialog({ title: 'Neuen Kopplungscode erzeugen?', intro: `Der bisherige Code von „${c.name}“ gilt danach nicht mehr, das Handy wird getrennt und muss den neuen QR-Code scannen.`, okText: 'Neuer Code' })) return;
+      try { await pairDialog(await api('POST', `/api/companion/${c.id}/renew`, {})); } catch (e) { toastErr(e); }
+    } }, 'Neuer Kopplungscode') : null,
+    c.kind === 'companion' ? null : h('button', { class: 'btn small', onclick: () => editConnDialog(c) }, 'Bearbeiten'),
     h('button', { class: 'btn small', onclick: async () => {
       if (!await confirmDialog({ title: 'Eintrag löschen?', intro: `„${c.name}“ (${connAddr(c)}) wird aus der Liste entfernt${c.active ? ' und die Verbindung getrennt' : ''}. Gespeicherte Nachrichten und Messwerte der Node bleiben in der Datenbank.`, okText: 'Löschen', danger: true })) return;
       try {
         await api('POST', `/api/connections/${c.id}/delete`, {});
         if (c.active && String(c.id) === CONN) { setConn(null); location.reload(); } else { await loadConn(); drawConnect(); }
       } catch (e) { toastErr(e); }
-    } }, 'Löschen'));
+    } }, 'Löschen'),
+    c.kind === 'companion' ? phoneNodes(c) : null);
 
   page.replaceChildren(
     h('div', { class: 'pagehead' }, h('h2', {}, 'Verbindung'), nActive > 1 ? h('span', { class: 'pill info' }, icon('layers', 'xs'), `${nActive} Nodes gleichzeitig`) : null),
@@ -4198,7 +4259,47 @@ function uiCard() {
     h('div', { class: 'actions' },
       h('button', { class: 'btn small', onclick: () => wizard(1) }, 'Einrichtung starten'),
       h('button', { class: 'btn small', onclick: changePasswordDialog }, 'Passwort ändern'),
-      h('button', { class: 'btn small', onclick: async () => { try { await api('POST', '/api/auth/logout', {}); } catch { /* egal */ } location.href = '/login'; } }, icon('logout', 'sm'), 'Abmelden')));
+      h('button', { class: 'btn small', onclick: async () => { try { await api('POST', '/api/auth/logout', {}); } catch { /* egal */ } location.href = '/login'; } }, icon('logout', 'sm'), 'Abmelden')),
+    mfaBox());
+}
+// Zwei-Faktor-Anmeldung (TOTP): Zustand, einrichten (auf der Anmeldeseite), neue Wiederherstellungscodes, abschalten
+function mfaBox() {
+  const box = h('div', { style: 'margin-top:14px;border-top:1px solid var(--line);padding-top:12px' }, h('span', { class: 'small muted' }, 'Lade …'));
+  fetch('/api/auth/status', { cache: 'no-store' }).then((r) => r.json()).then((st) => {
+    if (!st.auth) { box.remove(); return; }
+    const ask = (title, okText) => formDialog({ title, okText, fields: [{ key: 'password', label: 'Passwort', type: 'password', autocomplete: 'current-password' }, { key: 'code', label: 'Code aus der Authenticator-App oder Wiederherstellungscode', autocomplete: 'one-time-code' }] });
+    const newCodes = async () => {
+      const v = await ask('Neue Wiederherstellungscodes', 'Erzeugen');
+      if (!v) return;
+      try {
+        const r = await api('POST', '/api/auth/mfa/recovery', v);
+        const blob = URL.createObjectURL(new Blob([`Mesh Control (${location.host})\n\n${r.codes.join('\n')}\n`], { type: 'text/plain' }));
+        const dlg = $('#dlg');
+        dlg.replaceChildren(h('div', { class: 'in' }, h('h2', {}, 'Neue Wiederherstellungscodes'),
+          h('p', { class: 'muted', style: 'margin-top:6px' }, 'Die alten Codes gelten nicht mehr. Diese werden nur jetzt angezeigt: sicher aufbewahren.'),
+          h('pre', { translate: 'no', style: 'user-select:all;font-size:15px;line-height:1.7;columns:2' }, r.codes.join('\n'))),
+        h('div', { class: 'foot' }, h('a', { class: 'btn', href: blob, download: 'mesh-control-recovery-codes.txt' }, 'Als Textdatei speichern'), h('button', { class: 'btn primary', onclick: () => dlg.close() }, 'Fertig')));
+        dlg.showModal();
+        box.replaceWith(mfaBox());
+      } catch (e) { toastErr(e); }
+    };
+    const off = async () => {
+      const v = await ask('Zwei-Faktor-Anmeldung ausschalten', 'Ausschalten');
+      if (!v) return;
+      try { await api('POST', '/api/auth/mfa/disable', v); toast('Zwei-Faktor-Anmeldung ausgeschaltet.'); box.replaceWith(mfaBox()); } catch (e) { toastErr(e); }
+    };
+    fill(box, h('div', { style: 'display:flex;gap:8px;align-items:center;flex-wrap:wrap' },
+      h('b', { class: 'small' }, 'Zwei-Faktor-Anmeldung'),
+      h('span', { class: 'pill ' + (st.mfa ? 'ok' : 'mute') }, st.mfa ? 'an' : 'aus'),
+      st.mfa ? h('span', { class: 'small muted' }, `${st.recoveryLeft} Wiederherstellungscodes übrig`) : null),
+    h('p', { class: 'small muted', style: 'margin:6px 0 8px' }, st.public
+      ? 'Mesh Control läuft im öffentlichen Modus (LAN_ONLY=false): Die Zwei-Faktor-Anmeldung ist Pflicht.'
+      : 'Bei der Anmeldung zusätzlich ein Code aus einer Authenticator-App. Im öffentlichen Modus (LAN_ONLY=false) Pflicht.'),
+    h('div', { class: 'actions' }, st.mfa
+      ? [h('button', { class: 'btn small', onclick: newCodes }, 'Neue Wiederherstellungscodes'), st.public ? null : h('button', { class: 'btn small', onclick: off }, 'Ausschalten')]
+      : h('a', { class: 'btn small primary', href: '/login#mfa' }, 'Einrichten')));
+  }).catch(() => box.remove());
+  return box;
 }
 // Einstellungen › Mesh Control › Nodes & Karte: Flieger
 function nodesSetPage() {
@@ -4255,7 +4356,7 @@ async function editConnDialog(c) {
 }
 async function changePasswordDialog() {
   const v = await formDialog({ title: 'Passwort ändern', intro: 'Danach sind alle anderen Geräte abgemeldet.', okText: 'Ändern',
-    fields: [{ key: 'old', label: 'Bisheriges Passwort', type: 'password', autocomplete: 'current-password' }, { key: 'password', label: 'Neues Passwort (mindestens 8 Zeichen)', type: 'password', autocomplete: 'new-password' }, { key: 'again', label: 'Neues Passwort wiederholen', type: 'password', autocomplete: 'new-password' }] });
+    fields: [{ key: 'old', label: 'Bisheriges Passwort', type: 'password', autocomplete: 'current-password' }, { key: 'password', label: 'Neues Passwort (mindestens 10 Zeichen mit Klein- und Großbuchstaben, Ziffer und Sonderzeichen)', type: 'password', autocomplete: 'new-password' }, { key: 'again', label: 'Neues Passwort wiederholen', type: 'password', autocomplete: 'new-password' }] });
   if (!v) return;
   if (v.password !== v.again) { toast('Die neuen Passwörter stimmen nicht überein.', true); return; }
   try { await api('POST', '/api/auth/password', { old: v.old, password: v.password }); toast('Passwort geändert.'); } catch (e) { toastErr(e); }
@@ -4292,7 +4393,15 @@ function wizard(step) {
     const go = h('button', { class: 'btn primary', onclick: async () => {
       go.disabled = true;
       try {
-        const r = await api('POST', '/api/connections', { ...inp.values(), activate: true });
+        const v = inp.values();
+        if (v.kind === 'companion') {
+          const r = await pairCompanion(v.name);
+          setConn(r.id);
+          sessionStorage.removeItem('mc.wiz');
+          await pairDialog(r, () => location.reload());
+          return;
+        }
+        const r = await api('POST', '/api/connections', { ...v, activate: true });
         setConn(r.id);
         sessionStorage.setItem('mc.wiz', '3');
         wizard(3);

@@ -1,5 +1,35 @@
 # Changelog
 
+## v0.10.0 (2026-12-18)
+
+### Features
+- **Companion app (phones):** a node connected to a phone via Bluetooth shows up in Mesh Control like a USB node, also
+  on the road. *Connection › Add node › Phone* creates a pairing QR code (shown once, *New pairing code* replaces it);
+  the phone connects over HTTPS (WebSocket) with that code. Packets the phone collects without network are delivered
+  later. Sending and settings from the panel only with the permission switch in the app; admin messages only to the
+  phone's own node. Texts sent from the panel appear in the app as your own and the other way round.
+  The Android app itself is not published yet
+- **Approval per node:** the first node through a phone is approved automatically, any other one waits for approval
+  under *Saved nodes* (with an alert)
+- **Own limit for phones:** `COMPANION_MAX` (default 20), phones do not count towards `MAX_CONNECTIONS`; offline phones
+  are not retried, they reconnect by themselves
+
+
+### Security
+- **Two-factor sign-in (TOTP):** optional in LAN mode, set up under *Settings › Interface & access* with any
+  authenticator app. 10 one-time recovery codes (stored only as hashes), each code from the app works only once,
+  wrong codes count towards the sign-in limit
+- **Password rule:** at least 10 characters with lower- and upper-case letters, a digit and a special character, for
+  new passwords and `ADMIN_PASSWORD`. Older passwords that do not meet it must be changed right after the next sign-in
+- **Public mode** (`LAN_ONLY=false`): only over HTTPS (reverse proxy, `TRUST_PROXY=true`; plain HTTP only directly from
+  the LAN), two-factor sign-in required before the panel unlocks, the first password can only be set directly from
+  the LAN or with `ADMIN_PASSWORD`, and the server refuses to start with `AUTH=false`
+- The phone app relay and syslog now only accept private networks, also with `LAN_ONLY=false` (before, the relay was
+  open to the internet in that case, without a password)
+
+### Fixes
+- Traceroutes from before v0.9.1 that got an answer are now shown as *answered* as well
+
 ## v0.9.1 (2026-12-17)
 
 ### Fixes

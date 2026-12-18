@@ -28,6 +28,7 @@ In scope, for example:
 - cross-site request forgery or cross-site scripting in the web UI
 - disclosure of node secrets (channel keys, WiFi password, private keys) through the UI, API, logs or database
 - sending packets or changing node settings without the required confirmation
+- feeding data through the companion app without a valid pairing code, or for a node that was not approved
 
 Out of scope:
 
@@ -38,7 +39,10 @@ Out of scope:
 
 ## Hardening tips
 
-- Keep `AUTH=true` and use a strong password.
+- Keep `AUTH=true`; the password must meet the rule (10+ characters, lower/upper case, digit, special character).
 - Keep `LAN_ONLY=true`; for remote access prefer a VPN (for example WireGuard) over opening the port.
-- Behind a reverse proxy use HTTPS and set `TRUST_PROXY=true`.
+- If it must be reachable from the internet, use public mode (`LAN_ONLY=false`): HTTPS through a reverse proxy with
+  `TRUST_PROXY=true` and two-factor sign-in are then enforced. Turn on two-factor sign-in in LAN mode as well.
+- Treat a phone pairing code like a password. If a phone is lost, use *New pairing code* or delete the phone under
+  *Saved nodes*; the old code stops working at once.
 - Update regularly: `docker compose pull && docker compose up -d`.

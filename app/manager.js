@@ -12,9 +12,12 @@ const transport = require('./transport.js');
 
 const nodeId = (num) => `!${(num >>> 0).toString(16).padStart(8, '0')}`;
 const MAX_ACTIVE = Number(process.env.MAX_CONNECTIONS || 8);
+// Handys (Companion-App) zählen nicht zu MAX_CONNECTIONS: Sie sind meist nur zeitweise online und kosten offline nichts
+const MAX_COMPANION = Number(process.env.COMPANION_MAX || 20);
+const isPhone = (r) => r?.kind === 'companion';
 const httpErr = (status, message) => Object.assign(new Error(message), { status });
 // Anzeige der Adresse: TCP "host:port", USB der Gerätepfad
-const addrOf = (r) => (r.kind === 'serial' ? r.host : `${r.host}:${r.port}`);
+const addrOf = (r) => (r.kind === 'serial' || r.kind === 'companion' ? r.host : `${r.host}:${r.port}`);
 
 function createManager({ adminPool, dbUrl, root, log, hooks = {} }) {
   // hooks: frame(bytes) für die Weiterleitung (nur Haupt-Node), linkDown() (nur Haupt-Node), texts(list, session) für
@@ -76,7 +79,7 @@ function createManager({ adminPool, dbUrl, root, log, hooks = {} }) {
   // Zustand für die Oberfläche: die gewünschte (oder Haupt-)Verbindung, dazu alle verbundenen
   function state(id) {
     const s = slotFor(id);
-    return { ...slotState(s), primary: primarySlot()?.row.id ?? null, connections: summary(), maxActive: MAX_ACTIVE };
+    return { ...slotState(s), primary: primarySlot()?.row.id ?? null, connections: summary(), maxActive: MAX_ACTIVE, maxCompanion: MAX_COMPANION };
   }
 
   async function list() {
@@ -93,7 +96,13 @@ function createManager({ adminPool, dbUrl, root, log, hooks = {} }) {
 
   // ---- Prüfen der Eingaben -------------------------------------------------------------------------------------------------
   const HOST_RE = /^(?=.{1,253}$)([a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)(\.[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*\.?$/;
-  function checkInput({ name, kind, host, port }) {
+  function checkInput({ name, kind, host, port, pairing }) {
+    // Companion-App: nur über die Kopplung angelegt (host = "phone-<id>", siehe companion.js), nicht über die API
+    if (kind === 'companion') {
+      host = String(host || '');
+      if (pairing !== true || !/^phone-\d{1,9}$/.test(host)) throw httpErr(400, 'Handys werden über „Handy koppeln“ hinzugefügt.');
+      return { name: String(name || '').trim().slice(0, 60) || 'Handy', kind: 'companion', host, port: 0 };
+    }
     if (kind === 'serial') {
       const p = transport.checkSerialPath(host);
       if (!p) throw httpErr(400, process.platform === 'win32' ? 'Bitte eine serielle Schnittstelle wie COM3 angeben.' : 'Bitte den Pfad des Geräts angeben, z. B. /dev/ttyACM0.');
@@ -115,6 +124,7 @@ function createManager({ adminPool, dbUrl, root, log, hooks = {} }) {
   const sameAddr = (a, b) => {
     if ((a.kind || 'tcp') !== (b.kind || 'tcp')) return false;
     if (a.kind === 'serial') return transport.realDevice(a.host) === transport.realDevice(b.host);
+    if (a.kind === 'companion') return a.host === b.host;
     return a.host.toLowerCase().replace(/\.$/, '') === b.host.toLowerCase().replace(/\.$/, '') && Number(a.port) === Number(b.port);
   };
 
@@ -164,7 +174,10 @@ function createManager({ adminPool, dbUrl, root, log, hooks = {} }) {
     const check = () => {
       if (slots.has(id)) throw httpErr(409, 'Diese Verbindung wird gerade schon aufgebaut.');
       for (const s of slots.values()) if (sameAddr(s.row, rows[0])) throw httpErr(409, `Diese Adresse ist bereits als „${s.row.name}“ verbunden.`);
-      if (slots.size >= MAX_ACTIVE) throw httpErr(409, `Höchstens ${MAX_ACTIVE} Nodes gleichzeitig (MAX_CONNECTIONS).`);
+      const phone = isPhone(rows[0]);
+      const used = [...slots.values()].filter((x) => isPhone(x.row) === phone).length;
+      if (phone && used >= MAX_COMPANION) throw httpErr(409, `Höchstens ${MAX_COMPANION} Handys gleichzeitig (COMPANION_MAX).`);
+      if (!phone && used >= MAX_ACTIVE) throw httpErr(409, `Höchstens ${MAX_ACTIVE} Nodes gleichzeitig (MAX_CONNECTIONS).`);
     };
     check();
     await adminPool.query('UPDATE app_connections SET active = true WHERE id = $1', [id]);
@@ -201,8 +214,20 @@ function createManager({ adminPool, dbUrl, root, log, hooks = {} }) {
     slots.set(row.id, s);
     notePrimary();
     const live = () => !s.stopped && slots.get(row.id) === s;
-    l.on('myInfo', (num) => {
+    l.on('myInfo', async (num) => {
       if (!live()) return;
+      // Handy: nur freigegebene Nodes (companion.js); sonst Frames verwerfen, bis im Panel freigegeben wird
+      if (isPhone(s.row) && hooks.allowNode) {
+        const ok = await hooks.allowNode(s.row, num).catch((e) => { log(tag(), 'Freigabe nicht geprüft:', e.message); return false; });
+        if (!live()) return;
+        if (!ok) {
+          s.blocked = num; s.early = [];
+          s.error = `Node ${nodeId(num)} ist für dieses Handy nicht freigegeben (Freigabe unter Gespeicherte Nodes).`;
+          if (s.session && s.session.num !== num) { const old = s.session; s.session = null; notePrimary(); await old.close('switch'); }
+          return;
+        }
+        s.blocked = null; s.error = null;
+      }
       openFor(s, num).catch((e) => {
         s.error = e.message;
         log(tag(), 'Datenablage nicht geöffnet:', e.message);
@@ -215,6 +240,7 @@ function createManager({ adminPool, dbUrl, root, log, hooks = {} }) {
     l.on('frame', (bytes) => {
       if (!live()) return;
       if (isPrimary(s)) hooks.frame?.(bytes);
+      if (s.blocked != null) return; // Node (noch) nicht freigegeben
       if (s.session && !s.opening) s.session.addFrame(bytes);
       else if (s.early.length < 5000) s.early.push(bytes);
     });
@@ -306,7 +332,8 @@ function createManager({ adminPool, dbUrl, root, log, hooks = {} }) {
     const pref = (await adminPool.query("SELECT value FROM app_settings WHERE key = 'primary_conn'")).rows[0]?.value;
     primaryPref = pref ? Number(pref) : null;
     const { rows } = await adminPool.query('SELECT * FROM app_connections WHERE active ORDER BY id');
-    for (const r of rows.slice(0, MAX_ACTIVE)) start(r);
+    for (const r of rows.filter((x) => !isPhone(x)).slice(0, MAX_ACTIVE)) start(r);
+    for (const r of rows.filter(isPhone).slice(0, MAX_COMPANION)) start(r);
   }
 
   async function shutdown() { for (const s of [...slots.values()]) await stopSlot(s, 'shutdown').catch(() => {}); }

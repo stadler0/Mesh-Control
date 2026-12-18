@@ -8,7 +8,7 @@ cd "$(dirname "$0")/.."
 export NODE_PATH="$PWD/app/node_modules"
 PORT=${TEST_PORT:-18080}; MPORT=${TEST_MOCK_PORT:-14403}; MHTTP=${TEST_MOCK_HTTP:-18081}; RPORT=${TEST_RELAY_PORT:-14500}; RXPORTS=${TEST_RELAY_EXTRA_PORTS:-14501,14502}
 MPORT2=${TEST_MOCK2_PORT:-14404}; MHTTP2=${TEST_MOCK2_HTTP:-18082}; SPORT=${TEST_SYSLOG_PORT:-15514}; OMPORT=${TEST_OPEN_METEO_PORT:-18090}; EPORT=${TEST_ELEVATION_PORT:-18091}
-PW="test-$(date +%s)-pw"
+PW="Test-$(date +%s)-Pw"  # erfüllt die Passwortregel (v0.10)
 LOG=${TMPDIR:-/tmp}/mesh-control-test; mkdir -p "$LOG"
 
 [ -f app/mesh.json ] || (cd app && sh tools/fetch-protos.sh) || exit 1
@@ -51,6 +51,16 @@ if [ $RC -eq 0 ]; then
 fi
 if [ $RC -eq 0 ]; then
   PANEL_URL="http://127.0.0.1:$PORT" MOCK_URL="http://127.0.0.1:$MHTTP" PANEL_PASSWORD=$PW MOCK3_PORT=${TEST_MOCK3_PORT:-14405} MOCK3_HTTP=${TEST_MOCK3_HTTP:-18083} node test/v09-test.js
+  RC=$?
+fi
+# Companion-App (Handy per WebSocket), vor v0.10, weil v10-test.js alle Nodes trennt
+if [ $RC -eq 0 ]; then
+  PANEL_URL="http://127.0.0.1:$PORT" PANEL_PASSWORD=$PW MOCK4_PORT=${TEST_MOCK4_PORT:-14406} MOCK4_HTTP=${TEST_MOCK4_HTTP:-18085} node test/companion-test.js
+  RC=$?
+fi
+# v0.10 zuletzt: trennt alle Nodes und startet einen zweiten Server im öffentlichen Modus auf derselben Datenbank
+if [ $RC -eq 0 ]; then
+  PANEL_URL="http://127.0.0.1:$PORT" PANEL_PASSWORD=$PW PUBLIC_PORT=${TEST_PUBLIC_PORT:-18084} node test/v10-test.js
   RC=$?
 fi
 [ $RC -ne 0 ] && { echo "--- Server-Log (Ende) ---"; tail -40 "$LOG/server.log"; }

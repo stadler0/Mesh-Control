@@ -31,7 +31,7 @@ Where Mesh Control reports new messages, [alerts](Automation-and-alerts#alerts) 
 The firmware accepts only one TCP connection, and that is Mesh Control. In the Meshtastic app, connect via WiFi to the
 machine running Mesh Control (port 4403) instead of the node. Mesh Control relays everything in both directions.
 
-- No password, just like the node's own TCP interface; with `LAN_ONLY=true` only from private networks.
+- No password, just like the node's own TCP interface, so only from private networks (also with `LAN_ONLY=false`).
 - With several nodes connected, the app uses the **main node** (star under **Connection**).
 - **Several apps:** up to 4 apps on the main port at once. Each app only gets the answers to its own requests
   (acknowledgements, traceroutes, its configuration download), and texts sent by one app or by the panel also show up in
@@ -54,6 +54,19 @@ change log and waypoints are always kept. The page also shows the database size 
 
 ## Interface and access
 
-Language (English or German), theme (dark, light or as the system), the setup wizard, the password and sign-out. The
-same box is also under **Connection**, so it is reachable when no node is connected. The version box shows the
+Language (English or German), theme (dark, light or as the system), the setup wizard, the password, two-factor
+sign-in and sign-out. The same box is also under **Connection**, so it is reachable when no node is connected.
+
+### Password and two-factor sign-in
+
+- **Password rule:** at least 10 characters with lower- and upper-case letters, a digit and a special character. If
+  your password is older and does not meet the rule, Mesh Control asks for a new one right after you sign in.
+- **Two-factor sign-in (TOTP):** *Set up* shows a QR code for an authenticator app (Aegis, 2FAS, Google Authenticator,
+  1Password …). Enter the code the app shows and your password; you then get **10 recovery codes**. Each one lets you
+  in once without your phone, so keep them in your password manager. All other devices are signed out.
+- *New recovery codes* replaces the old ones (password and a code needed). *Turn off* is only possible in LAN mode.
+- **Public mode** (`LAN_ONLY=false`): Mesh Control only answers over HTTPS (through a reverse proxy with
+  `TRUST_PROXY=true`; plain HTTP only directly from the LAN), two-factor sign-in is required and cannot be turned off,
+  and the first password can only be set directly from the LAN or with `ADMIN_PASSWORD`. The relay and syslog stay
+  LAN-only. The version box shows the
 installed and the newest version.

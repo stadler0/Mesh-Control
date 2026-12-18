@@ -15,6 +15,10 @@ docker compose up -d
 
 Open `http://<host>:8080`. A setup dialog asks for the **language**, a **password** and the **node** (IP address, or
 search the network, or **USB** for a node on a cable). The node's IP address is shown in the Meshtastic app under *Settings › Network* or in your router.
+The password needs at least 10 characters with lower- and upper-case letters, a digit and a special character.
+Two-factor sign-in can be turned on afterwards under *Settings › Interface & access*
+([details](Panel-settings#password-and-two-factor-sign-in)); it is required if Mesh Control is reachable from the
+internet (`LAN_ONLY=false`).
 
 Update later with `docker compose pull && docker compose up -d`. All options of the `.env` file are listed in the
 [README](https://github.com/stadler0/Mesh-Control#configuration-env).

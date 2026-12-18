@@ -47,6 +47,9 @@ everything in a database and gives you, in any browser including phones:
 - **Phone app at the same time**: the Meshtastic app connects to Mesh Control instead of the node (TCP relay), several
   apps at once, each with only its own answers and the messages it missed while away, and a rate limit so no app can
   overload the node
+- **Nodes on your phone (companion app)**: a node connected to your phone via Bluetooth shows up in Mesh Control like a
+  USB node, even on the road. Pair the phone with a QR code; each phone may only bring the nodes you approved, and
+  messages sent from the panel show up in the app as your own (and the other way round)
 - **Prometheus metrics** at `/metrics` for Grafana (with a token)
 - **Notifications** for new messages via [ntfy](https://ntfy.sh) and browser push
 - **Installable as an app** (PWA), **CSV/JSON export** of messages (filtered by conversation, sender, text and dates), readings, positions and nodes, QR codes for channels
@@ -117,7 +120,7 @@ There are other self-hosted web interfaces for Meshtastic. In short, how they di
 | Risk levels and confirmation for dangerous settings | ✅ | ❓ | ❓ |
 | Verification after writing (re-reads the node and compares) | ✅ | ❓ | ❓ |
 | Create channels, import from link, share | ✅ | partly | ❓ |
-| Sign-in | password | accounts, SSO, roles | password, TOTP |
+| Sign-in | password, TOTP | accounts, SSO, roles | password, TOTP |
 | Phone app connected at the same time (TCP relay) | ✅ | ✅ | ❓ |
 | Notifications for new messages | ✅ ntfy, push | ✅ push, Apprise | ❓ |
 | Mobile-friendly, installable (PWA) | ✅ | ✅ | ❓ |
@@ -170,8 +173,8 @@ The firmware accepts only **one** TCP connection, and that is Mesh Control. So i
 **the machine running Mesh Control** (port 4403) instead of the node: Mesh Control relays everything in both directions and
 both work at the same time. Alternatively use the app via Bluetooth or USB.
 
-The relay has no password, just like the node's own TCP interface; with `LAN_ONLY=true` it only accepts private
-networks. Disable it with `RELAY_PORT=0`.
+The relay has no password, just like the node's own TCP interface, so it only accepts private networks (also with
+`LAN_ONLY=false`). Never forward its port on your router. Disable it with `RELAY_PORT=0`.
 
 Several apps can use the relay at once (up to 4 on the main port). Each app only gets the answers to its own requests
 (acknowledgements, traceroutes, its configuration), and texts sent by one app or by the panel are shown in the other
@@ -183,6 +186,28 @@ To protect the node, the relay limits what the apps send, shared by all apps (li
 most every 2 s (faster ones are held back briefly and then sent), traceroute every 30 s, position and telemetry every
 10 s (faster ones are refused with `RATE_LIMIT_EXCEEDED`, as the firmware does). Requests to your own node are not
 limited. Turn it off with `RELAY_RATE_LIMIT=false`.
+
+### Nodes on your phone (companion app)
+
+A node connected to your phone via Bluetooth (for example the one you carry with you) can feed Mesh Control through the
+**Mesh Control companion app** for Android, a modified Meshtastic app. The app forwards everything the node hears over
+an encrypted WebSocket connection; for Mesh Control it is a connection like WiFi or USB, with its own data store per node.
+
+- **Requirement:** Mesh Control reachable over **HTTPS** (public mode, see [Security](#security), with `PUBLIC_URL`) or
+  through a VPN with HTTPS. Android refuses unencrypted connections.
+- **Pairing:** *Connection › Add node › Phone*, enter a name, save, scan the QR code with the phone's camera. The code
+  is shown only once; *New pairing code* in the list replaces it (the old one stops working at once).
+- **Approval per node:** the first node that comes in through a phone is approved automatically. Any other node waits
+  for approval under *Saved nodes* (you also get an alert by ntfy/push), so a passed-on code cannot feed data under
+  arbitrary node numbers.
+- **Sending and settings** from the panel only work if the app allows it (switch in the app, off by default); admin
+  messages only go to the phone's own node. Messages sent from the panel appear in the app as your own, and messages
+  sent in the app appear in the panel.
+- While the phone has no network, the app keeps up to 2,000 packets and delivers them later. Phones do not count
+  towards `MAX_CONNECTIONS`; they have their own limit `COMPANION_MAX` (default 20).
+- The companion app is not published yet; it is being tested.
+
+Details: [Companion app](https://github.com/stadler0/Mesh-Control/wiki/Companion-app) in the wiki.
 
 ### Several nodes at the same time
 
@@ -289,11 +314,11 @@ docker compose start app
 | `PORT` | `8080` | Port of the web UI |
 | `MC_VERSION` | `latest` | Image version, e.g. `0.6.1` |
 | `TZ` | `UTC` | Time zone of the server, e.g. `Europe/Berlin` |
-| `ADMIN_PASSWORD` | – | Preset the UI password (otherwise set it on first visit) |
+| `ADMIN_PASSWORD` | – | Preset the UI password (otherwise set it on first visit); must meet the password rule |
 | `NODE_HOST` | – | Connect this node on start (otherwise add it in the UI) |
 | `NODE_SERIAL` | – | The same for a node on USB, e.g. `/dev/ttyACM0` (`NODE_BAUD` optional, default `115200`) |
 | `AUTH` | `true` | Require sign-in |
-| `LAN_ONLY` | `true` | Accept requests from private networks only |
+| `LAN_ONLY` | `true` | Accept requests from private networks only. `false` = public mode: HTTPS, two-factor sign-in and `AUTH=true` required |
 | `TRUST_PROXY` | `false` | Behind a reverse proxy: use `X-Forwarded-For`/`-Proto` (the entry added by your proxy, i.e. the last one) |
 | `ALLOWED_HOSTS` | – | With `LAN_ONLY`: other host names the UI may be opened under, e.g. `mesh.example.org,*.home.example.org` (IP addresses, names without a dot and `.local`, `.lan`, `.home`, `.home.arpa`, `.internal`, `.box` always work) |
 | `ENV_POLL_SECS` | `0` | Query the own node's environment readings locally every N seconds (no radio) |
@@ -305,7 +330,8 @@ docker compose start app
 | `RELAY_EXTRA_PORTS` | (empty) | Extra relay ports, one app each with its own history (e.g. `4404,4405`) |
 | `RELAY_RATE_LIMIT` | `true` | Rate limit for apps using the relay (`false` = off) |
 | `METRICS_TOKEN` | – | Enables `/metrics` for Prometheus; requests need `Authorization: Bearer <token>` |
-| `MAX_CONNECTIONS` | `8` | Most nodes connected at the same time |
+| `MAX_CONNECTIONS` | `8` | Most nodes connected at the same time (WiFi and USB) |
+| `COMPANION_MAX` | `20` | Most phones (companion app) connected at the same time |
 | `SYSLOG_PORT` | `5514` | UDP port for the radios' syslog (`0` = off); publish it as `5514:5514/udp` |
 | `ELEVATION_URL` | Open-Meteo | Elevation data for the planner (`off` = planner off) |
 | `OPEN_METEO_URL` | – | Other Open-Meteo endpoint (e.g. a self-hosted one); the API key is set in the UI |
@@ -319,15 +345,25 @@ docker compose start app
   node unreachable; recovery then only works via USB or Bluetooth with the app. Dangerous fields therefore require a
   typed confirmation word.
 - Defaults are **sign-in on** and **LAN only**. For remote access a VPN (e.g. WireGuard) is better than opening the port.
-  Behind a reverse proxy with HTTPS: `TRUST_PROXY=true` and, if reachable from outside, `LAN_ONLY=false`.
+- **Public mode** (`LAN_ONLY=false`, reachable from the internet) enforces: `AUTH=true` (the server refuses to start
+  otherwise), **HTTPS** through a reverse proxy with `TRUST_PROXY=true` (plain HTTP only directly from the LAN) and
+  **two-factor sign-in** (TOTP). After the first sign-in the panel stays locked until two-factor is set up. The first
+  password can only be set directly from the LAN or with `ADMIN_PASSWORD`. Relay and syslog stay LAN-only.
+- **Password rule:** at least 10 characters with lower- and upper-case letters, a digit and a special character. Older
+  passwords that do not meet it must be changed at the next sign-in.
+- **Two-factor sign-in** (optional in LAN mode, required in public mode): set it up under **Settings › Interface &
+  access** with any authenticator app (Aegis, 2FAS, Google Authenticator, 1Password …). You get 10 one-time recovery
+  codes; store them safely. Each code from the app works only once.
 - With `LAN_ONLY`, the UI only answers under IP addresses and local host names. This stops web pages from reaching it
   through the browser of someone in your network (DNS rebinding). Use `ALLOWED_HOSTS` for your own names.
-- Failed sign-ins are slowed down per address (10 in 15 minutes) and overall (100 in 15 minutes).
+- Failed sign-ins and wrong codes are slowed down per address (10 in 15 minutes) and overall (100 in 15 minutes).
 - Set `ADMIN_PASSWORD` if the panel is reachable by others before you have opened it the first time: until a password
   exists, whoever opens it first sets it.
 - Node keys and passwords (channel PSK, WiFi password, private keys) are never shown in the UI and never stored in the
   database.
-- The UI password is stored as a scrypt hash, sessions only as a SHA-256 hash of the cookie.
+- The UI password is stored as a scrypt hash, sessions, recovery codes and phone pairing codes only as SHA-256 hashes.
+- Phones (companion app) sign in with their own pairing code over the same HTTPS connection; each phone may only feed
+  the nodes you approved.
 
 Please report vulnerabilities privately, see [SECURITY.md](SECURITY.md).
 
@@ -391,7 +427,9 @@ features (relay, export, notifications, app files, analytics, traceroutes, cover
 reachability, rate limit, automation, network graph, reports, metrics, several nodes at once, syslog, radio weather,
 "probably unattended", notes and name history, hiding and deleting nodes, Null Island, aircraft, mentions, map marks,
 filtered export, signatures, beacons, status messages, transport, USB connections over a virtual serial port (needs
-`socat`, skipped otherwise), the device log over the connection).
+`socat`, skipped otherwise), the device log over the connection, phone pairing and node approval for the companion app
+(a script plays the phone), password rule, two-factor sign-in and public mode (a second server behind a simulated
+proxy)).
 Contributions are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 If Mesh Control is useful to you, you can support its development with a coffee on [Ko-fi](https://ko-fi.com/stadler0). ☕

@@ -46,3 +46,10 @@ CREATE INDEX IF NOT EXISTS panel_audit_time ON panel_audit (time);
 
 INSERT INTO meta (key, value) VALUES ('panel_installed', to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))
 ON CONFLICT (key) DO NOTHING;
+
+-- v0.9.1: Bis v0.9.0 bekam ein Traceroute nie den Vermerk "beantwortet"; die Anzeige liest "acked" ohne Vermerk jetzt als
+-- "weitergegeben, keine Antwort". Alte Traceroutes mit gespeicherter Antwort des Ziels kurz nach dem Senden nachtragen.
+UPDATE panel_out o SET detail = 'beantwortet'
+WHERE o.kind = 'traceroute' AND o.status = 'acked' AND o.detail IS NULL
+  AND EXISTS (SELECT 1 FROM traceroutes t WHERE t.target = o.to_num
+              AND t.time BETWEEN o.time - interval '30 seconds' AND o.time + interval '3 minutes');

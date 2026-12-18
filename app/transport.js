@@ -65,7 +65,19 @@ function serialError(err, devPath) {
   return m.replace(/^(Error:\s*)+/, '');
 }
 
+// Companion-App (Handy per WebSocket, siehe companion.js): server.js setzt den Verteiler beim Start
+let companionHub = null;
+const setCompanion = (hub) => { companionHub = hub; };
+function openCompanion(host) {
+  if (companionHub) return companionHub.open(host);
+  const t = new EventEmitter();
+  t.write = () => {}; t.destroy = () => {};
+  setImmediate(() => { t.emit('error', new Error('Companion nicht verfügbar')); t.emit('close'); });
+  return t;
+}
+
 function open({ kind, host, port }) {
+  if (kind === 'companion') return openCompanion(host);
   return kind === 'serial' ? openSerial(host, Number(port) || DEFAULT_BAUD) : openTcp(host, Number(port) || 4403);
 }
 
@@ -125,4 +137,4 @@ async function listSerial() {
 }
 function safeDir(d) { try { return fs.readdirSync(d); } catch { return []; } }
 
-module.exports = { open, checkSerialPath, isCharDevice, serialState, realDevice, listSerial, DEFAULT_BAUD, BAUDS };
+module.exports = { open, setCompanion, checkSerialPath, isCharDevice, serialState, realDevice, listSerial, DEFAULT_BAUD, BAUDS };

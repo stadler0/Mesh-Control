@@ -12,7 +12,7 @@
   @media (prefers-color-scheme: light) { :root { --bg: #eef0f4; --card: #fff; --text: #1b1c25; --muted: #5d6072; --line: #d9dce5; --accent: #1f9d55; --accent-ink: #fff; --bad: #c62828; } }
   * { box-sizing: border-box; }
   body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; padding: 16px; }
-  .card { width: 100%; max-width: 380px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 26px 24px 22px; }
+  .card { width: 100%; max-width: 400px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 26px 24px 22px; }
   h1 { font-size: 20px; margin: 0 0 4px; display: flex; align-items: center; gap: 10px; }
   .logo { width: 34px; height: 34px; border-radius: 9px; background: var(--accent); display: grid; place-items: center; }
   .logo svg { width: 22px; height: 22px; stroke: var(--accent-ink); fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
@@ -21,6 +21,7 @@
   input { width: 100%; padding: 10px 12px; border-radius: 9px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; }
   input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
   button { margin-top: 18px; width: 100%; padding: 11px; border: 0; border-radius: 9px; background: var(--accent); color: var(--accent-ink); font: inherit; font-weight: 650; cursor: pointer; }
+  button.plain { background: var(--bg); color: var(--text); border: 1px solid var(--line); font-weight: 500; }
   button:disabled { opacity: .6; cursor: wait; }
   .err { color: var(--bad); min-height: 20px; margin-top: 10px; font-size: 14px; }
   .hint { font-size: 13px; color: var(--muted); margin-top: 14px; }
@@ -28,6 +29,14 @@
   .langs button { margin-top: 0; background: var(--bg); color: var(--text); border: 1px solid var(--line); }
   .langs button.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
   .step { font-size: 12.5px; color: var(--muted); }
+  .rules { list-style: none; padding: 0; margin: 8px 0 0; font-size: 13px; color: var(--muted); display: grid; gap: 2px; }
+  .rules li::before { content: '○ '; }
+  .rules li.ok { color: var(--accent); }
+  .rules li.ok::before { content: '● '; }
+  .qr { display: grid; place-items: center; margin: 6px 0 10px; }
+  .secret { font: 13px/1.5 ui-monospace, Consolas, monospace; word-break: break-all; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; user-select: all; }
+  .codes { font: 15px/1.7 ui-monospace, Consolas, monospace; display: grid; grid-template-columns: 1fr 1fr; gap: 2px 16px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; user-select: all; }
+  [hidden] { display: none !important; }
 </style>
 </head>
 <body>
@@ -38,40 +47,113 @@
     <div class="step" id="step1"></div>
     <div class="langs" translate="no"><button type="button" data-l="en">English</button><button type="button" data-l="de">Deutsch</button></div>
   </div>
+
+  <!-- Anmelden bzw. erstes Passwort festlegen -->
   <form id="f" autocomplete="on">
-    <div class="step" id="step2" hidden></div>
     <label for="pw">Passwort</label>
-    <input id="pw" type="password" autocomplete="current-password" required minlength="8" maxlength="200">
+    <input id="pw" type="password" autocomplete="current-password" required maxlength="200">
     <div id="rep" hidden>
       <label for="pw2">Passwort wiederholen</label>
       <input id="pw2" type="password" autocomplete="new-password" maxlength="200">
     </div>
+    <ul class="rules" id="rules1" hidden></ul>
     <button id="go" type="submit">Anmelden</button>
     <div class="err" id="err" role="alert"></div>
   </form>
+
+  <!-- Zweiter Schritt: Code aus der Authenticator-App oder Wiederherstellungscode -->
+  <form id="fc" hidden autocomplete="off">
+    <label for="code">Code aus der Authenticator-App</label>
+    <input id="code" inputmode="numeric" autocomplete="one-time-code" required maxlength="20" spellcheck="false">
+    <button type="submit">Bestätigen</button>
+    <div class="err" id="errc" role="alert"></div>
+    <div class="hint">Handy nicht zur Hand? Statt des Codes einen der Wiederherstellungscodes eingeben (Form xxxxx-xxxxx). Jeder gilt nur einmal.</div>
+  </form>
+
+  <!-- Pflicht: Passwort ändern (entspricht nicht der Passwortregel) -->
+  <form id="fp" hidden autocomplete="on">
+    <label for="old">Bisheriges Passwort</label>
+    <input id="old" type="password" autocomplete="current-password" required maxlength="200">
+    <label for="np">Neues Passwort</label>
+    <input id="np" type="password" autocomplete="new-password" required maxlength="200">
+    <label for="np2">Neues Passwort wiederholen</label>
+    <input id="np2" type="password" autocomplete="new-password" required maxlength="200">
+    <ul class="rules" id="rules2"></ul>
+    <button type="submit">Passwort ändern</button>
+    <div class="err" id="errp" role="alert"></div>
+  </form>
+
+  <!-- Zwei-Faktor einrichten -->
+  <form id="fm" hidden autocomplete="off">
+    <div class="step">1. In einer Authenticator-App (z. B. Aegis, 2FAS, Google Authenticator, 1Password) den QR-Code scannen.</div>
+    <div class="qr" id="qr"></div>
+    <div class="step">QR-Code geht nicht? Diesen Schlüssel von Hand eingeben:</div>
+    <div class="secret" id="secret" translate="no"></div>
+    <div class="step" style="margin-top:14px">2. Den Code eingeben, den die App jetzt anzeigt.</div>
+    <label for="mcode">Code</label>
+    <input id="mcode" inputmode="numeric" autocomplete="one-time-code" required maxlength="6" spellcheck="false">
+    <div id="mpwbox">
+      <label for="mpw">Passwort (zur Bestätigung)</label>
+      <input id="mpw" type="password" autocomplete="current-password" maxlength="200">
+    </div>
+    <button type="submit">Einschalten</button>
+    <button type="button" class="plain" id="mcancel" hidden>Abbrechen</button>
+    <div class="err" id="errm" role="alert"></div>
+  </form>
+
+  <!-- Wiederherstellungscodes einmalig anzeigen -->
+  <div id="rc" hidden>
+    <div class="codes" id="codes" translate="no"></div>
+    <button type="button" class="plain" id="dl">Als Textdatei speichern</button>
+    <button type="button" id="rcok">Ich habe die Codes sicher gespeichert</button>
+  </div>
   <div class="hint" id="hint"></div>
 </main>
 <script>
 'use strict';
 const $ = (s) => document.querySelector(s);
-let setup = false;
+let setup = false, st = null, ticket = null, lastPw = '';
+const RULES = [
+  ['mindestens 10 Zeichen', (p) => [...p].length >= 10],
+  ['Kleinbuchstabe', (p) => /\p{Ll}/u.test(p)],
+  ['Großbuchstabe', (p) => /\p{Lu}/u.test(p)],
+  ['Ziffer', (p) => /\p{Nd}/u.test(p)],
+  ['Sonderzeichen', (p) => /[^\p{L}\p{Nd}]/u.test(p)],
+];
+const pwFine = (p) => p.length <= 200 && RULES.every(([, f]) => f(p));
+// Liste der Regeln unter dem Eingabefeld, abgehakt während der Eingabe
+function ruleList(ul, input) {
+  const items = RULES.map(([t]) => { const li = document.createElement('li'); li.textContent = t; return li; });
+  ul.replaceChildren(...items);
+  const upd = () => RULES.forEach(([, f], i) => items[i].classList.toggle('ok', f(input.value)));
+  input.addEventListener('input', upd); upd();
+}
 async function post(path, body) {
   const r = await fetch(path, { method: 'POST', headers: { 'X-Panel-UI': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(body), cache: 'no-store' });
   let j = null; try { j = await r.json(); } catch { /* leer */ }
-  if (!r.ok) throw new Error(j?.error || `Fehler ${r.status}`);
+  if (!r.ok) { const e = new Error(j?.error || `Fehler ${r.status}`); e.data = j; throw e; }
   return j;
 }
+const show = (id) => { for (const x of ['#lang', '#f', '#fc', '#fp', '#fm', '#rc']) $(x).hidden = x !== id; $('#hint').textContent = ''; };
+const panel = () => location.replace('/panel');
+
 (async () => {
-  const st = await fetch('/api/auth/status', { cache: 'no-store' }).then((r) => r.json()).catch(() => null);
-  if (st && (st.loggedIn || !st.auth)) { location.replace('/panel'); return; }
+  st = await fetch('/api/auth/status', { cache: 'no-store' }).then((r) => r.json()).catch(() => null);
   setup = !!st?.setup;
   // Sprache: beim ersten Start Englisch (oder die schon gewählte), sonst die gespeicherte Einstellung
   I18N.set(setup ? (localStorage.getItem('mc.lang') || 'en') : (st?.lang || 'en'));
   I18N.observe();
+  if (st && !st.auth) { panel(); return; }
+  if (st?.loggedIn) {
+    if (st.restrict) { next(st.restrict); return; }
+    // Aus dem Panel: Zwei-Faktor freiwillig einrichten (Einstellungen › Oberfläche & Zugang)
+    if (location.hash === '#mfa' && !st.mfa) { startMfa(true); return; }
+    panel(); return;
+  }
   if (setup) {
     // Ersteinrichtung: 1. Sprache, 2. Passwort (danach im Panel: Node verbinden)
     $('#intro').textContent = 'Erster Start';
-    $('#lang').hidden = false; $('#f').hidden = true;
+    show('#lang');
     for (const b of document.querySelectorAll('.langs button')) {
       b.classList.toggle('on', b.dataset.l === I18N.lang);
       b.addEventListener('click', () => {
@@ -83,31 +165,125 @@ async function post(path, body) {
   }
   $('#pw').focus();
 })();
-function showPassword() {
-  $('#lang').hidden = true; $('#f').hidden = false;
 
-  $('#intro').textContent = 'Lege ein Passwort für diese Oberfläche fest (mindestens 8 Zeichen).';
+function showPassword() {
+  show('#f');
+  $('#intro').textContent = 'Lege ein Passwort für diese Oberfläche fest.';
   $('#rep').hidden = false; $('#pw2').required = true;
   $('#pw').autocomplete = 'new-password';
+  $('#rules1').hidden = false; ruleList($('#rules1'), $('#pw'));
   $('#go').textContent = 'Passwort festlegen';
   $('#hint').textContent = 'Wer das Passwort kennt, kann die Node vollständig steuern, auch gefährliche Einstellungen ändern.';
   $('#pw').focus();
 }
+// Nach der Anmeldung: was ist noch zu tun?
+function next(restrict) {
+  if (restrict === 'password') {
+    show('#fp');
+    $('#intro').textContent = 'Dein Passwort entspricht nicht der Passwortregel. Bitte lege jetzt ein neues fest.';
+    ruleList($('#rules2'), $('#np'));
+    if (lastPw) $('#old').value = lastPw;
+    (lastPw ? $('#np') : $('#old')).focus();
+    return;
+  }
+  if (restrict === 'mfa') { startMfa(false); return; }
+  panel();
+}
+
 $('#f').addEventListener('submit', async (e) => {
   e.preventDefault();
   $('#err').textContent = '';
   const pw = $('#pw').value;
   if (setup && pw !== $('#pw2').value) { $('#err').textContent = 'Die Passwörter stimmen nicht überein.'; return; }
+  if (setup && !pwFine(pw)) { $('#err').textContent = 'Das Passwort erfüllt noch nicht alle Regeln.'; return; }
   $('#go').disabled = true;
   try {
-    await post(setup ? '/api/auth/setup' : '/api/auth/login', setup ? { password: pw, lang: I18N.lang } : { password: pw });
+    const r = await post(setup ? '/api/auth/setup' : '/api/auth/login', setup ? { password: pw, lang: I18N.lang } : { password: pw });
+    lastPw = pw;
     if (setup) sessionStorage.setItem('mc.wiz', '2');
-    location.replace('/panel');
+    if (r.mfa) { ticket = r.ticket; show('#fc'); $('#intro').textContent = 'Zwei-Faktor-Anmeldung'; $('#code').focus(); return; }
+    next(r.restrict);
   } catch (x) {
     $('#err').textContent = I18N.t(x.message);
-    $('#go').disabled = false;
+  } finally { $('#go').disabled = false; }
+});
+
+$('#fc').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  $('#errc').textContent = '';
+  try {
+    const r = await post('/api/auth/mfa', { ticket, code: $('#code').value.trim() });
+    if (r.recovery) alert(I18N.t('Wiederherstellungscode verbraucht. Noch übrig: {0}. Unter Einstellungen › Oberfläche & Zugang lassen sich neue erzeugen.').replace('{0}', r.recoveryLeft));
+    next(r.restrict);
+  } catch (x) {
+    $('#errc').textContent = I18N.t(x.message);
+    $('#code').select();
+    if (x.data?.expired) setTimeout(() => { show('#f'); $('#intro').textContent = 'Anmelden'; $('#pw').value = ''; $('#pw').focus(); }, 1500);
   }
 });
+
+$('#fp').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  $('#errp').textContent = '';
+  if ($('#np').value !== $('#np2').value) { $('#errp').textContent = 'Die neuen Passwörter stimmen nicht überein.'; return; }
+  if (!pwFine($('#np').value)) { $('#errp').textContent = 'Das Passwort erfüllt noch nicht alle Regeln.'; return; }
+  try {
+    const r = await post('/api/auth/password', { old: $('#old').value, password: $('#np').value });
+    lastPw = $('#np').value;
+    next(r.restrict);
+  } catch (x) { $('#errp').textContent = I18N.t(x.message); }
+});
+
+// QR-Code als SVG aus DOM-Knoten (keine fremden Daten im Markup)
+function qrSvg(text) {
+  const qr = window.qrcode(0, 'M');
+  qr.addData(text); qr.make();
+  const n = qr.getModuleCount(), m = 2, total = n + 2 * m, NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  for (const [k, v] of Object.entries({ viewBox: `0 0 ${total} ${total}`, width: 200, height: 200, role: 'img', 'aria-label': 'QR-Code', 'shape-rendering': 'crispEdges', style: 'background:#fff;border-radius:8px;display:block' })) svg.setAttribute(k, v);
+  let d = '';
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) d += `M${c + m} ${r + m}h1v1h-1z`;
+  const path = document.createElementNS(NS, 'path'); path.setAttribute('d', d); path.setAttribute('fill', '#000');
+  svg.append(path);
+  return svg;
+}
+function loadQrLib() {
+  return new Promise((resolve, reject) => { const s = document.createElement('script'); s.src = '/panel/vendor/qrcode.js'; s.onload = resolve; s.onerror = () => reject(new Error('Script nicht geladen')); document.head.append(s); });
+}
+async function startMfa(optional) {
+  show('#fm');
+  $('#intro').textContent = optional ? 'Zwei-Faktor-Anmeldung einrichten' : 'Mesh Control ist öffentlich erreichbar. Richte jetzt die Zwei-Faktor-Anmeldung ein, erst dann ist das Panel freigegeben.';
+  $('#mcancel').hidden = !optional;
+  $('#mpwbox').hidden = !!lastPw;
+  $('#mpw').required = !lastPw;
+  try {
+    const [r] = await Promise.all([post('/api/auth/mfa/setup', {}), loadQrLib()]);
+    $('#qr').replaceChildren(qrSvg(r.uri));
+    $('#secret').textContent = r.secret.replace(/(.{4})/g, '$1 ').trim();
+    $('#mcode').focus();
+  } catch (x) { $('#errm').textContent = I18N.t(x.message); }
+}
+$('#mcancel').addEventListener('click', panel);
+$('#fm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  $('#errm').textContent = '';
+  try {
+    const r = await post('/api/auth/mfa/enable', { code: $('#mcode').value.trim(), password: lastPw || $('#mpw').value });
+    lastPw = '';
+    showCodes(r.codes);
+  } catch (x) { $('#errm').textContent = I18N.t(x.message); }
+});
+function showCodes(codes) {
+  show('#rc');
+  $('#intro').textContent = 'Zwei-Faktor-Anmeldung ist eingeschaltet. Speichere diese Wiederherstellungscodes an einem sicheren Ort (z. B. im Passwort-Manager). Mit jedem kommst du einmal ohne Handy hinein. Sie werden nur jetzt angezeigt.';
+  $('#codes').replaceChildren(...codes.map((c) => { const s = document.createElement('span'); s.textContent = c; return s; }));
+  $('#dl').onclick = () => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([`Mesh Control (${location.host})\n\n${codes.join('\n')}\n`], { type: 'text/plain' }));
+    a.download = 'mesh-control-recovery-codes.txt'; a.click();
+  };
+  $('#rcok').onclick = panel;
+}
 </script>
 </body>
 </html>

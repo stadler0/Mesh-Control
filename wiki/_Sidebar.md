@@ -12,6 +12,7 @@
 - [Nodes and map](Nodes-and-map)
   - [Planner](Nodes-and-map#planner)
 - [Remote admin](Remote-admin)
+- [Companion app](Companion-app)
 - [Panel settings](Panel-settings)
 - [Automation and alerts](Automation-and-alerts)
 - [Maintenance and backup](Maintenance-and-backup)

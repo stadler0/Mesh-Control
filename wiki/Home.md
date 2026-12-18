@@ -13,6 +13,7 @@ The settings pages in Mesh Control link here with **More in the wiki**.
 - [Node settings: modules](Node-settings-modules): MQTT, telemetry, neighbour info, Store & Forward and all other modules
 - [Nodes and map](Nodes-and-map): notes, name history, hiding and deleting nodes, aircraft, signatures, map marks and distances, planner, filtered export
 - [Remote admin](Remote-admin): settings of other nodes over the radio (admin key)
+- [Companion app](Companion-app): a node on your phone (Bluetooth) feeds Mesh Control, also on the road
 - [Panel settings](Panel-settings): notifications, phone app relay, data retention, interface and access
 - [Automation and alerts](Automation-and-alerts): automatic replies, scheduled messages, alerts
 - [Maintenance and backup](Maintenance-and-backup): restart, export, database backup, node configuration backup, change log

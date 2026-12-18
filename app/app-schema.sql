@@ -28,6 +28,19 @@ CREATE TABLE IF NOT EXISTS app_sessions (
   last_used   TIMESTAMPTZ NOT NULL DEFAULT now(),
   client      TEXT
 );
+-- v0.10: Passwortregel und Zwei-Faktor-Anmeldung (TOTP). weak = Passwort entspricht nicht der Regel (erkannt bei der
+-- Anmeldung) und muss geändert werden; totp_secret gesetzt = Zwei-Faktor an; totp_pending = Schlüssel während der
+-- Einrichtung (noch nicht bestätigt); totp_last = zuletzt verbrauchter Zeitschritt (gegen doppelte Verwendung eines Codes)
+ALTER TABLE app_auth ADD COLUMN IF NOT EXISTS weak BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE app_auth ADD COLUMN IF NOT EXISTS totp_secret TEXT;
+ALTER TABLE app_auth ADD COLUMN IF NOT EXISTS totp_pending TEXT;
+ALTER TABLE app_auth ADD COLUMN IF NOT EXISTS totp_last BIGINT NOT NULL DEFAULT 0;
+-- Wiederherstellungscodes (nur SHA-256-Hash), je Code einmal verwendbar
+CREATE TABLE IF NOT EXISTS app_recovery (
+  code_hash   TEXT PRIMARY KEY,
+  created     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  used        TIMESTAMPTZ
+);
 
 -- Einstellungen der Oberfläche (z. B. Sprache "lang": en | de)
 CREATE TABLE IF NOT EXISTS app_settings (

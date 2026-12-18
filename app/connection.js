@@ -21,10 +21,10 @@ const nonce = () => 1 + Math.floor(Math.random() * 0x7ffffff0);
 class NodeLink extends EventEmitter {
   constructor({ kind = 'tcp', host, port, root, log }) {
     super();
-    this.kind = kind === 'serial' ? 'serial' : 'tcp';
+    this.kind = kind === 'serial' || kind === 'companion' ? kind : 'tcp';
     this.host = host;
-    this.port = Number(port) || (this.kind === 'serial' ? transport.DEFAULT_BAUD : 4403);
-    this.address = this.kind === 'serial' ? host : `${host}:${this.port}`;
+    this.port = this.kind === 'companion' ? 0 : Number(port) || (this.kind === 'serial' ? transport.DEFAULT_BAUD : 4403);
+    this.address = this.kind === 'tcp' ? `${host}:${this.port}` : host;
     this.log = log || (() => {});
     this.FromRadio = root.lookupType('meshtastic.FromRadio');
     this.ToRadio = root.lookupType('meshtastic.ToRadio');
@@ -180,7 +180,7 @@ class NodeLink extends EventEmitter {
       if (this.stopped) return;
       if (wasConnected) {
         this.st.reconnects++;
-        this.st.lastError = lastErr || (this.kind === 'serial' ? 'USB-Verbindung getrennt' : 'Verbindung von der Node getrennt');
+        this.st.lastError = lastErr || (this.kind === 'serial' ? 'USB-Verbindung getrennt' : this.kind === 'companion' ? 'Handy getrennt' : 'Verbindung von der Node getrennt');
         this.log(`Getrennt nach ${dur} s${lastErr ? ' (' + lastErr + ')' : ''}`);
         // Lange stabil oder kurz vorher Einstellungen gesendet (Neustart der Node erwartet): gleich wieder verbinden.
         // Wiederholte kurze Verbindungen (z. B. zweiter Client) verlängern die Pause.
@@ -190,21 +190,28 @@ class NodeLink extends EventEmitter {
       } else {
         this.st.lastError = lastErr || 'Node nicht erreichbar';
         this.backoff = Math.min(this.backoff * 2, this.maxBackoff());
-        this.log(`Verbindung fehlgeschlagen (${this.st.lastError}), nächster Versuch in ${Math.round(this.backoff / 1000)} s`);
+        this.log(this.kind === 'companion' ? `Wartet auf das Handy (${this.st.lastError})` : `Verbindung fehlgeschlagen (${this.st.lastError}), nächster Versuch in ${Math.round(this.backoff / 1000)} s`);
         this.emit('error', this.st.lastError);
       }
+      // Handy (Companion): nicht selbst neu versuchen. Das Handy meldet sich, sobald es wieder Netz hat, und
+      // companion.js ruft dann reconnectNow() auf. Spart den Dauer-Versuch und die Log-Zeilen bei Handys ohne Netz.
+      if (this.kind === 'companion') { this.st.nextRetryAt = 0; return; }
       this.st.nextRetryAt = Date.now() + this.backoff;
       this.retryTimer = setTimeout(() => this.connect(), this.backoff);
     });
   }
 
-  maxBackoff() { return this.kind === 'serial' ? 30000 : 300000; }
+  // USB: höchstens 30 s; Handy (Companion): meldet sich selbst, wenn es wieder da ist (reconnectNow), daher 60 s
+  maxBackoff() { return this.kind === 'serial' ? 30000 : this.kind === 'companion' ? 60000 : 300000; }
 
   // Sofort neu verbinden (z. B. Knopf in der Oberfläche)
   reconnectNow() {
     this.backoff = 5000;
-    if (this.sock) this.sock.destroy(new Error('Neu verbinden'));
-    else this.connect();
+    if (this.sock) {
+      this.sock.destroy(new Error('Neu verbinden'));
+      // Handy: kein geplanter neuer Versuch nach dem Trennen (siehe connect), daher gleich selbst verbinden
+      if (this.kind === 'companion' && !this.stopped) setImmediate(() => { if (!this.sock && !this.stopped) this.connect(); });
+    } else this.connect();
   }
 
   // ---- Zustand: offene Sendungen ohne Rückmeldung, optionaler HTTP-Bericht (nur ESP32-Firmware), hängende Verbindung ----

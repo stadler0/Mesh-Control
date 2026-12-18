@@ -28,6 +28,8 @@ const { createRetention } = require('./retention.js');
 const { createAlerts } = require('./alerts.js');
 const { createSyslog } = require('./syslog.js');
 const { createWeather } = require('./weather.js');
+const mfa = require('./mfa.js');
+const { createCompanion } = require('./companion.js');
 
 types.setTypeParser(20, (v) => Number(v)); // BIGINT -> Zahl (Node-Nummern sind 32 Bit)
 
@@ -65,12 +67,17 @@ const manager = createManager({ adminPool, dbUrl: DB_URL, root, log, hooks: {
   primaryChanged: () => relay?.dropAll(),
   texts: (list, session) => { notifier.onTexts(list, session); automation?.onTexts(list, session); },
   log: (rec, who) => syslog.ingest(rec, who),
+  allowNode: (row, num) => companion.allowNode(row.host, num, row.name),
 } });
+// Companion-App (Handy leitet eine Bluetooth-Node per WebSocket weiter): meldet sich das Handy, sofort verbinden
+const companion = createCompanion({ adminPool, log, onPhone: (connId) => { try { manager.reconnect(connId); } catch { /* nicht aktiv */ } },
+  notify: (msg) => notifier.alert(msg) });
+transport.setCompanion(companion);
 const retention = createRetention({ adminPool, log });
 const alerts = createAlerts({ adminPool, log, notifier, getSessions: () => manager.sessions(), getLang: () => getLang() });
 const automation = createAutomation({ adminPool, log, getSession: () => manager.session(), getSessions: () => manager.sessions(), getLang: () => getLang() });
 const reports = createReports({ adminPool, log, notifier, getSessions: () => manager.sessions(), getLang: () => getLang() });
-const syslog = createSyslog({ adminPool, log, port: SYSLOG_PORT, isAllowed: (ip) => !LAN_ONLY || PRIVATE.test(ip), getConnections: () => manager.list(),
+const syslog = createSyslog({ adminPool, log, port: SYSLOG_PORT, isAllowed: (ip) => PRIVATE.test(ip), getConnections: () => manager.list(),
   // Gerätenamen der verbundenen Nodes: "Meshtastic_" + letzte 2 Bytes der MAC (so meldet sich die Firmware im Syslog)
   getHostTags: () => manager.sessions().map((s) => {
     const me = s.core.nodes.get(s.num);
@@ -129,6 +136,8 @@ const PUBLIC_FILES = {
 
 // ---------------------------------------------------------------------------
 // Herkunft der Anfrage
+// Weiterleitung (Handy-App, ohne Passwort) und Syslog nehmen seit v0.10 immer nur private Adressen an, auch mit
+// LAN_ONLY=false: Sonst wäre die Node im öffentlichen Modus über den Relay-Port ohne Anmeldung steuerbar.
 
 const PRIVATE = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|127\.|169\.254\.|::1$|f[cd][0-9a-f]{2}:|fe80:)/i;
 // Hinter einem Proxy zählt der LETZTE Eintrag von X-Forwarded-For: den hängt der eigene Proxy an. Die Einträge davor
@@ -161,6 +170,16 @@ function allowedOrigin(req) {
   return PRIVATE.test(clientIp(req));
 }
 const isHttps = (req) => !!req.socket.encrypted || (TRUST_PROXY && lastOf(req.headers['x-forwarded-proto']) === 'https');
+// Direkt aus dem LAN (nicht über einen Proxy): private Absenderadresse am Socket und keine Weiterleitungs-Header.
+// Hinter einem Reverse Proxy kommt JEDE Anfrage von dessen privater Adresse, trägt aber X-Forwarded-For.
+function directLan(req) {
+  const h = req.headers;
+  if (h['x-forwarded-for'] || h['cf-connecting-ip'] || h['x-real-ip'] || h.forwarded || h['x-forwarded-proto']) return false;
+  return PRIVATE.test((req.socket.remoteAddress || '').replace(/^::ffff:/, ''));
+}
+// Öffentlicher Modus (LAN_ONLY=false): nur über HTTPS (direkt aus dem LAN auch HTTP), Passwortregel und Zwei-Faktor sind Pflicht
+const PUBLIC = !LAN_ONLY;
+const transportOk = (req) => !PUBLIC || isHttps(req) || directLan(req);
 
 // ---------------------------------------------------------------------------
 // Anmeldung: ein Administrator-Passwort (scrypt), Sitzungs-Cookie (HttpOnly, SameSite=Strict), Token nur als Hash in der Datenbank
@@ -178,7 +197,14 @@ function checkPassword(pw, stored) {
   const got = crypto.scryptSync(pw, Buffer.from(salt, 'base64'), want.length, { N: Number(N), r: Number(r), p: Number(p) });
   return crypto.timingSafeEqual(want, got);
 }
-const pwOk = (pw) => typeof pw === 'string' && pw.length >= 8 && pw.length <= 200;
+const { passwordProblem } = mfa;
+// Zustand der Anmeldung: Passwort zu schwach (muss geändert werden), Zwei-Faktor an
+async function authState() {
+  const r = (await adminPool.query('SELECT weak, totp_secret IS NOT NULL AS mfa FROM app_auth WHERE id = 1')).rows[0];
+  return { weak: !!r?.weak, mfa: !!r?.mfa };
+}
+// Was eine angemeldete Sitzung zuerst erledigen muss, bevor das Panel freigegeben ist
+const restrictionOf = (st) => (st.weak ? 'password' : PUBLIC && !st.mfa ? 'mfa' : null);
 async function getLang() { return (await adminPool.query("SELECT value FROM app_settings WHERE key = 'lang'")).rows[0]?.value || 'en'; }
 async function setLang(v) {
   const lang = v === 'de' ? 'de' : 'en';
@@ -224,8 +250,50 @@ function tooMany(ip) {
 const noteFail = (ip) => { fails.set(ip, [...(fails.get(ip) || []), Date.now()]); allFails.push(Date.now()); };
 setInterval(() => { const now = Date.now(); for (const [ip, l] of fails) if (!l.some((t) => now - t < 15 * 60000)) fails.delete(ip); }, 600000).unref();
 
+// Zweiter Schritt der Anmeldung bei eingeschalteter Zwei-Faktor-Anmeldung: Nach richtigem Passwort gibt es ein kurzlebiges
+// Ticket (5 Minuten, höchstens 5 Code-Versuche), mit dem der Code eingelöst wird. Tickets nur im Speicher.
+const tickets = new Map();
+const TICKET_MS = 5 * 60000;
+setInterval(() => { const now = Date.now(); for (const [k, t] of tickets) if (t.exp < now) tickets.delete(k); }, 60000).unref();
+
+// Code prüfen: 6 Ziffern = TOTP (jeder Zeitschritt nur einmal), sonst Wiederherstellungscode (einmal verwendbar).
+// secretCol: 'totp_secret' (Anmeldung, Abschalten) oder 'totp_pending' (Einrichtung). Ergebnis: 'totp' | 'recovery' | null
+async function checkCode(code, secretCol = 'totp_secret') {
+  const c = String(code || '').trim();
+  const r = (await adminPool.query(`SELECT ${secretCol} AS secret, totp_last FROM app_auth WHERE id = 1`)).rows[0];
+  if (!r?.secret) return null;
+  if (/^\d{6}$/.test(c.replace(/\s/g, ''))) {
+    const step = mfa.verifyTotp(r.secret, c, r.totp_last);
+    if (step == null) return null;
+    // Zeitschritt verbrauchen (gleichzeitige Anfragen mit demselben Code: nur eine gewinnt)
+    const u = await adminPool.query('UPDATE app_auth SET totp_last = $1 WHERE id = 1 AND totp_last < $1 RETURNING 1', [step]);
+    return u.rows[0] ? 'totp' : null;
+  }
+  if (secretCol === 'totp_secret' && mfa.isRecoveryShape(c)) {
+    const u = await adminPool.query('UPDATE app_recovery SET used = now() WHERE code_hash = $1 AND used IS NULL RETURNING 1', [mfa.hashRecovery(c)]);
+    return u.rows[0] ? 'recovery' : null;
+  }
+  return null;
+}
+async function passwordMatches(pw) {
+  const r = await adminPool.query('SELECT pw_hash FROM app_auth WHERE id = 1');
+  return !!r.rows[0] && typeof pw === 'string' && pw.length <= 200 && checkPassword(pw, r.rows[0].pw_hash);
+}
+async function newRecovery() {
+  const codes = mfa.newRecoveryCodes();
+  await adminPool.query('DELETE FROM app_recovery');
+  for (const c of codes) await adminPool.query('INSERT INTO app_recovery (code_hash) VALUES ($1)', [mfa.hashRecovery(c)]);
+  return codes;
+}
+const recoveryLeft = async () => Number((await adminPool.query('SELECT count(*) FROM app_recovery WHERE used IS NULL')).rows[0].count);
+
 async function authRoute(req, res, p) {
-  if (p === '/api/auth/status') return send(res, 200, { auth: AUTH, setup: AUTH && !(await hasPassword()), loggedIn: await loggedIn(req), lang: await getLang() });
+  if (p === '/api/auth/status') {
+    const li = await loggedIn(req);
+    const st = AUTH ? await authState() : { weak: false, mfa: false };
+    return send(res, 200, { auth: AUTH, setup: AUTH && !(await hasPassword()), loggedIn: li, lang: await getLang(), public: PUBLIC, mfa: st.mfa,
+      restrict: li && AUTH ? restrictionOf(st) : null, recoveryLeft: li && st.mfa ? await recoveryLeft() : undefined });
+  }
   if (req.method !== 'POST') return send(res, 405, { error: 'Nicht erlaubt' });
   const ip = clientIp(req);
   if (p === '/api/auth/logout') {
@@ -237,32 +305,90 @@ async function authRoute(req, res, p) {
   const d = await readJson(req, 4096);
   if (p === '/api/auth/setup') {
     if (await hasPassword()) return send(res, 409, { error: 'Es ist bereits ein Passwort festgelegt.' });
-    if (!pwOk(d.password)) return send(res, 400, { error: 'Das Passwort braucht mindestens 8 Zeichen.' });
+    // Öffentlich erreichbar: Wer zuerst kommt, legt das Passwort fest. Deshalb nur direkt aus dem LAN (oder per ADMIN_PASSWORD).
+    if (PUBLIC && !directLan(req)) return send(res, 403, { error: 'Im öffentlichen Modus lässt sich das erste Passwort nur direkt aus dem lokalen Netz oder über ADMIN_PASSWORD in der .env festlegen.' });
+    const bad = passwordProblem(d.password);
+    if (bad) return send(res, 400, { error: bad });
     await adminPool.query('INSERT INTO app_auth (id, pw_hash) VALUES (1, $1) ON CONFLICT (id) DO NOTHING', [hashPassword(d.password)]);
     if (d.lang) await setLang(d.lang);
     log(`Passwort festgelegt (von ${ip})`);
-    return send(res, 200, { ok: true }, undefined, { 'Set-Cookie': await newSession(req) });
+    return send(res, 200, { ok: true, restrict: restrictionOf(await authState()) }, undefined, { 'Set-Cookie': await newSession(req) });
   }
   if (p === '/api/auth/login') {
     if (tooMany(ip)) return send(res, 429, { error: 'Zu viele Fehlversuche. Bitte 15 Minuten warten.' });
-    const r = await adminPool.query('SELECT pw_hash FROM app_auth WHERE id = 1');
-    if (!r.rows[0] || typeof d.password !== 'string' || !checkPassword(d.password, r.rows[0].pw_hash)) {
+    if (!(await passwordMatches(d.password))) {
       noteFail(ip);
       log(`Anmeldung fehlgeschlagen (von ${ip})`);
       return send(res, 401, { error: 'Passwort falsch.' });
     }
-    return send(res, 200, { ok: true }, undefined, { 'Set-Cookie': await newSession(req) });
+    // Ältere Passwörter, die der Regel nicht entsprechen, müssen nach der Anmeldung geändert werden
+    await adminPool.query('UPDATE app_auth SET weak = $1 WHERE id = 1', [!!passwordProblem(d.password)]);
+    const st = await authState();
+    if (st.mfa) {
+      const ticket = crypto.randomBytes(24).toString('base64url');
+      tickets.set(ticket, { exp: Date.now() + TICKET_MS, tries: 0 });
+      return send(res, 200, { mfa: true, ticket });
+    }
+    return send(res, 200, { ok: true, restrict: restrictionOf(st) }, undefined, { 'Set-Cookie': await newSession(req) });
   }
-  if (p === '/api/auth/password') {
-    if (!(await loggedIn(req))) return send(res, 401, { error: 'Nicht angemeldet', login: true });
+  if (p === '/api/auth/mfa') {
     if (tooMany(ip)) return send(res, 429, { error: 'Zu viele Fehlversuche. Bitte 15 Minuten warten.' });
-    const r = await adminPool.query('SELECT pw_hash FROM app_auth WHERE id = 1');
-    if (!r.rows[0] || typeof d.old !== 'string' || !checkPassword(d.old, r.rows[0].pw_hash)) { noteFail(ip); return send(res, 401, { error: 'Bisheriges Passwort falsch.' }); }
-    if (!pwOk(d.password)) return send(res, 400, { error: 'Das neue Passwort braucht mindestens 8 Zeichen.' });
-    await adminPool.query('UPDATE app_auth SET pw_hash = $1, changed = now() WHERE id = 1', [hashPassword(d.password)]);
+    const t = typeof d.ticket === 'string' ? tickets.get(d.ticket) : null;
+    if (!t || t.exp < Date.now()) { if (t) tickets.delete(d.ticket); return send(res, 401, { error: 'Die Anmeldung ist abgelaufen. Bitte das Passwort neu eingeben.', expired: true }); }
+    const kind = await checkCode(d.code);
+    if (!kind) {
+      noteFail(ip);
+      if (++t.tries >= 5) { tickets.delete(d.ticket); return send(res, 401, { error: 'Zu viele falsche Codes. Bitte das Passwort neu eingeben.', expired: true }); }
+      log(`Zwei-Faktor-Code falsch (von ${ip})`);
+      return send(res, 401, { error: 'Code falsch.' });
+    }
+    tickets.delete(d.ticket);
+    if (kind === 'recovery') log(`Anmeldung mit Wiederherstellungscode (von ${ip})`);
+    return send(res, 200, { ok: true, recovery: kind === 'recovery', recoveryLeft: await recoveryLeft(), restrict: restrictionOf(await authState()) }, undefined, { 'Set-Cookie': await newSession(req) });
+  }
+  // Ab hier nur angemeldet
+  if (!(await loggedIn(req))) return send(res, 401, { error: 'Nicht angemeldet', login: true });
+  if (p === '/api/auth/password') {
+    if (tooMany(ip)) return send(res, 429, { error: 'Zu viele Fehlversuche. Bitte 15 Minuten warten.' });
+    if (!(await passwordMatches(d.old))) { noteFail(ip); return send(res, 401, { error: 'Bisheriges Passwort falsch.' }); }
+    const bad = passwordProblem(d.password);
+    if (bad) return send(res, 400, { error: bad });
+    if (d.password === d.old) return send(res, 400, { error: 'Das neue Passwort muss sich vom bisherigen unterscheiden.' });
+    await adminPool.query('UPDATE app_auth SET pw_hash = $1, weak = false, changed = now() WHERE id = 1', [hashPassword(d.password)]);
     await adminPool.query('DELETE FROM app_sessions'); // alle Geräte abmelden
     log(`Passwort geändert (von ${ip})`);
-    return send(res, 200, { ok: true }, undefined, { 'Set-Cookie': await newSession(req) });
+    return send(res, 200, { ok: true, restrict: restrictionOf(await authState()) }, undefined, { 'Set-Cookie': await newSession(req) });
+  }
+  // Zwei-Faktor einrichten: 1. Schlüssel erzeugen (noch nicht aktiv), 2. mit Passwort und erstem Code bestätigen
+  if (p === '/api/auth/mfa/setup') {
+    if ((await authState()).mfa) return send(res, 409, { error: 'Die Zwei-Faktor-Anmeldung ist schon eingerichtet.' });
+    const secret = mfa.newSecret();
+    await adminPool.query('UPDATE app_auth SET totp_pending = $1 WHERE id = 1', [secret]);
+    const label = PUBLIC_HOST || hostOf(req) || 'Mesh Control';
+    return send(res, 200, { secret, uri: mfa.otpauthUri(secret, label.slice(0, 80)) });
+  }
+  if (p === '/api/auth/mfa/enable') {
+    if (tooMany(ip)) return send(res, 429, { error: 'Zu viele Fehlversuche. Bitte 15 Minuten warten.' });
+    if ((await authState()).mfa) return send(res, 409, { error: 'Die Zwei-Faktor-Anmeldung ist schon eingerichtet.' });
+    if (!(await passwordMatches(d.password))) { noteFail(ip); return send(res, 401, { error: 'Passwort falsch.' }); }
+    if (!(await checkCode(d.code, 'totp_pending'))) { noteFail(ip); return send(res, 400, { error: 'Code falsch. Uhrzeit auf dem Handy prüfen und den aktuellen Code eingeben.' }); }
+    await adminPool.query('UPDATE app_auth SET totp_secret = totp_pending, totp_pending = NULL WHERE id = 1 AND totp_pending IS NOT NULL');
+    const codes = await newRecovery();
+    await adminPool.query('DELETE FROM app_sessions'); // andere Geräte haben keinen zweiten Faktor gezeigt
+    log(`Zwei-Faktor-Anmeldung eingeschaltet (von ${ip})`);
+    return send(res, 200, { ok: true, codes, restrict: restrictionOf(await authState()) }, undefined, { 'Set-Cookie': await newSession(req) });
+  }
+  if (p === '/api/auth/mfa/disable' || p === '/api/auth/mfa/recovery') {
+    if (tooMany(ip)) return send(res, 429, { error: 'Zu viele Fehlversuche. Bitte 15 Minuten warten.' });
+    if (!(await authState()).mfa) return send(res, 409, { error: 'Die Zwei-Faktor-Anmeldung ist nicht eingerichtet.' });
+    if (p.endsWith('/disable') && PUBLIC) return send(res, 400, { error: 'Im öffentlichen Modus (LAN_ONLY=false) ist die Zwei-Faktor-Anmeldung Pflicht.' });
+    if (!(await passwordMatches(d.password))) { noteFail(ip); return send(res, 401, { error: 'Passwort falsch.' }); }
+    if (!(await checkCode(d.code))) { noteFail(ip); return send(res, 400, { error: 'Code falsch.' }); }
+    if (p.endsWith('/recovery')) { log(`Neue Wiederherstellungscodes erzeugt (von ${ip})`); return send(res, 200, { ok: true, codes: await newRecovery() }); }
+    await adminPool.query('UPDATE app_auth SET totp_secret = NULL, totp_pending = NULL WHERE id = 1');
+    await adminPool.query('DELETE FROM app_recovery');
+    log(`Zwei-Faktor-Anmeldung ausgeschaltet (von ${ip})`);
+    return send(res, 200, { ok: true });
   }
   return send(res, 404, { error: 'Nicht gefunden' });
 }
@@ -297,9 +423,57 @@ async function connectionsRoute(req, res, p, url) {
     if (m[2] === 'activate') return send(res, 200, await manager.activate(id));
     if (m[2] === 'disconnect') return send(res, 200, await manager.disconnect(id));
     if (m[2] === 'primary') return send(res, 200, await manager.setPrimary(id));
-    if (m[2] === 'delete') return send(res, 200, await manager.remove(id));
+    if (m[2] === 'delete') {
+      const row = (await manager.list()).find((c) => c.id === id);
+      const out = await manager.remove(id);
+      if (row?.kind === 'companion') await companion.forget(row.host);
+      return send(res, 200, out);
+    }
     await manager.update(id, await readJson(req, 4096));
     return send(res, 200, { ok: true, state: manager.state() });
+  }
+  return send(res, 404, { error: 'Nicht gefunden' });
+}
+
+// ---------------------------------------------------------------------------
+// Companion-App: Handy koppeln (Token einmalig als Link/QR-Code), Token erneuern, Liste
+
+// Adresse, unter der das Handy den Server erreicht: PUBLIC_URL, sonst wie die Oberfläche gerade aufgerufen wird
+const baseUrl = (req) => PUBLIC_URL || `${isHttps(req) ? 'https' : 'http'}://${String(req.headers.host || '').slice(0, 200)}`;
+const pairLink = (base, token, name) => `meshcontrol://pair?u=${encodeURIComponent(base)}&t=${encodeURIComponent(token)}&n=${encodeURIComponent(name)}`;
+
+async function companionRoute(req, res, p) {
+  if (p === '/api/companion' && req.method === 'GET') return send(res, 200, { list: await companion.list(), public: PUBLIC, publicUrl: PUBLIC_URL || null });
+  if (req.method !== 'POST') return send(res, 405, { error: 'Nicht erlaubt' });
+  if (p === '/api/companion/pair') {
+    const d = await readJson(req, 2048);
+    const name = String(d.name || '').trim().slice(0, 60) || 'Handy';
+    const dev = await companion.pair(name);
+    const row = await manager.add({ name, kind: 'companion', host: dev.host, pairing: true });
+    await manager.activate(row.id).catch((e) => log('Companion: Verbindung nicht aktiviert:', e.message));
+    const base = baseUrl(req);
+    log(`Companion: Handy „${name}“ gekoppelt (Verbindung ${row.id}, von ${clientIp(req)})`);
+    return send(res, 200, { id: row.id, url: base, token: dev.token, link: pairLink(base, dev.token, name), state: manager.state(row.id) });
+  }
+  // Freigabe einer Node für ein Handy: { num, action: allow | deny | remove }
+  const mn = /^\/api\/companion\/(\d+)\/node$/.exec(p);
+  if (mn) {
+    const row = (await manager.list()).find((c) => c.id === Number(mn[1]));
+    if (row?.kind !== 'companion') return send(res, 404, { error: 'Nicht gefunden' });
+    const d = await readJson(req, 1024);
+    if (!(await companion.decide(row.host, Number(d.num), d.action))) return send(res, 400, { error: 'Ungültige Angabe' });
+    log(`Companion: Node ${Number(d.num).toString(16)} für „${row.name}“: ${d.action} (von ${clientIp(req)})`);
+    if (d.action === 'allow') manager.reconnect(row.id); // gleich neu abfragen, dann öffnet sich die Datenablage
+    return send(res, 200, { ok: true, list: await companion.list() });
+  }
+  const m = /^\/api\/companion\/(\d+)\/renew$/.exec(p);
+  if (m) {
+    const row = (await manager.list()).find((c) => c.id === Number(m[1]));
+    if (row?.kind !== 'companion') return send(res, 404, { error: 'Nicht gefunden' });
+    const token = await companion.renew(row.host);
+    if (!token) return send(res, 404, { error: 'Nicht gefunden' });
+    log(`Companion: Token für „${row.name}“ erneuert (von ${clientIp(req)})`);
+    return send(res, 200, { id: row.id, url: baseUrl(req), token, link: pairLink(baseUrl(req), token, row.name) });
   }
   return send(res, 404, { error: 'Nicht gefunden' });
 }
@@ -319,6 +493,8 @@ async function route(req, res) {
     log(`Anfrage mit unbekanntem Hostnamen abgelehnt: ${hostOf(req).slice(0, 80)} (von ${clientIp(req)})`);
     return send(res, 403, { error: `Unbekannter Hostname „${hostOf(req).slice(0, 80)}“ (Schutz gegen DNS-Rebinding). Wenn du Mesh Control unter diesem Namen aufrufst: ALLOWED_HOSTS=${hostOf(req).slice(0, 80)} in der .env setzen.` });
   }
+  // Öffentlicher Modus: Anmeldung und Panel nur über HTTPS (Passwort und Sitzungs-Cookie nie im Klartext übers Internet)
+  if (!transportOk(req)) return send(res, 403, { error: 'Im öffentlichen Modus (LAN_ONLY=false) nur über HTTPS erreichbar. Reverse Proxy mit HTTPS davorschalten und TRUST_PROXY=true setzen.' });
   // Prometheus: eigener Token statt Anmeldung (nur mit METRICS_TOKEN)
   if (p === '/metrics') {
     if (!metrics.enabled) return send(res, 404, { error: 'Nicht aktiviert (METRICS_TOKEN setzen).' });
@@ -342,6 +518,11 @@ async function route(req, res) {
 
   // Ab hier nur angemeldet
   const ok = await loggedIn(req);
+  // Angemeldet, aber zuerst Passwort ändern (entspricht nicht der Regel) bzw. Zwei-Faktor einrichten (öffentlicher Modus):
+  // bis dahin nur die Anmeldeseite, die genau das anbietet
+  const restrict = ok && AUTH ? restrictionOf(await authState()) : null;
+  if (restrict && (p === '/panel' || p === '/panel/')) return redirect(res, '/login');
+  if (restrict && p.startsWith('/api/')) return send(res, 403, { error: restrict === 'mfa' ? 'Zuerst die Zwei-Faktor-Anmeldung einrichten.' : 'Zuerst das Passwort ändern.', restrict });
   if (p === '/panel' || p === '/panel/') return ok ? send(res, 200, page('panel.html'), 'text/html; charset=utf-8') : redirect(res, '/login');
   if (VENDOR[p]) {
     if (!VENDOR[p].data) VENDOR[p].data = fs.readFileSync(require.resolve(VENDOR[p].file));
@@ -353,6 +534,7 @@ async function route(req, res) {
   if (req.method !== 'GET' && req.headers['x-panel-ui'] !== '1') return send(res, 403, { error: 'Anfrage nicht zulässig' });
 
   if (p.startsWith('/api/connections') || p === '/api/discover' || p === '/api/serial/ports') return connectionsRoute(req, res, p, url);
+  if (p.startsWith('/api/companion')) return companionRoute(req, res, p);
   if (p === '/api/settings/lang' && req.method === 'POST') return send(res, 200, { lang: await setLang((await readJson(req, 1024)).lang) });
   // Benachrichtigungen
   if (p === '/api/notify' && req.method === 'GET') return send(res, 200, await notifier.view());
@@ -428,6 +610,18 @@ const server = http.createServer((req, res) => {
   });
 });
 
+// WebSocket der Companion-App: dieselben Prüfungen wie für normale Anfragen (Herkunft, Hostname, HTTPS im
+// öffentlichen Modus), angemeldet wird mit dem Token des Handys statt mit Passwort
+server.on('upgrade', (req, socket, head) => {
+  const p = new URL(req.url, 'http://x').pathname;
+  const refuse = (code, text) => { try { socket.end(`HTTP/1.1 ${code} ${text}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`); } catch { /* weg */ } };
+  if (p !== companion.PATH) return refuse(404, 'Not Found');
+  if (!allowedOrigin(req) || !hostAllowed(req)) return refuse(403, 'Forbidden');
+  if (!transportOk(req)) return refuse(403, 'HTTPS required');
+  socket.on('error', () => {});
+  companion.upgrade(req, socket, head, clientIp(req)).catch((e) => { log('Companion:', e.message); refuse(500, 'Error'); });
+});
+
 async function start() {
   for (let i = 0; ; i++) {
     try { await adminPool.query('SELECT 1'); break; } catch (e) {
@@ -436,6 +630,8 @@ async function start() {
       await new Promise((r) => setTimeout(r, 2000));
     }
   }
+  if (PUBLIC && !AUTH) throw new Error('LAN_ONLY=false (öffentlich erreichbar) geht nur mit AUTH=true');
+  await companion.init();
   await manager.init();
   await notifier.init();
   await backup.init();
@@ -447,21 +643,23 @@ async function start() {
   await weather.init();
   if (RELAY_PORT > 0) {
     relay = createRelay({ port: RELAY_PORT, extraPorts: RELAY_EXTRA_PORTS, root, log, getLink: () => manager.link(), getMyNum: () => manager.session()?.num ?? null,
-      rateLimit: flag('RELAY_RATE_LIMIT', true), isAllowed: (ip) => !LAN_ONLY || PRIVATE.test(ip) });
+      rateLimit: flag('RELAY_RATE_LIMIT', true), isAllowed: (ip) => PRIVATE.test(ip) });
   }
   if (AUTH && process.env.ADMIN_PASSWORD && !(await hasPassword())) {
-    if (!pwOk(process.env.ADMIN_PASSWORD)) throw new Error('ADMIN_PASSWORD braucht mindestens 8 Zeichen');
+    const bad = passwordProblem(process.env.ADMIN_PASSWORD);
+    if (bad) throw new Error(`ADMIN_PASSWORD: ${bad}`);
     await adminPool.query('INSERT INTO app_auth (id, pw_hash) VALUES (1, $1) ON CONFLICT (id) DO NOTHING', [hashPassword(process.env.ADMIN_PASSWORD)]);
     log('Passwort aus ADMIN_PASSWORD übernommen');
   }
   await adminPool.query(`DELETE FROM app_sessions WHERE last_used < now() - make_interval(days => ${SESSION_DAYS})`);
-  server.listen(PORT, () => log(`Mesh Control ${VERSION} auf Port ${PORT} (Anmeldung ${AUTH ? 'an' : 'AUS'}, nur LAN ${LAN_ONLY ? 'ja' : 'nein'}${TRUST_PROXY ? ', hinter Proxy' : ''})`));
+  server.listen(PORT, () => log(`Mesh Control ${VERSION} auf Port ${PORT} (Anmeldung ${AUTH ? 'an' : 'AUS'}, nur LAN ${LAN_ONLY ? 'ja' : 'nein, öffentlicher Modus: HTTPS + Zwei-Faktor Pflicht'}${TRUST_PROXY ? ', hinter Proxy' : ''})`));
   if (!AUTH) log('WARNUNG: Anmeldung abgeschaltet. Jeder, der den Port erreicht, kann die Node steuern.');
 }
 
 async function shutdown(sig) {
   log(`${sig} empfangen, beende`);
   server.close();
+  companion.close();
   await relay?.close().catch(() => {});
   await syslog.close().catch(() => {});
   await manager.shutdown().catch(() => {});
