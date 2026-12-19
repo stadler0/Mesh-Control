@@ -229,8 +229,8 @@ net.createServer((s) => {
   };
   sendToClient = out;
   const textIn = (id, text, to) => out({ packet: { from: SENDER, to, id, rxTime: Math.floor(Date.now() / 1000), rxSnr: 4.25, rxRssi: -104, hopStart: 3, hopLimit: 2, decoded: { portnum: 1, payload: Buffer.from(text) } } });
-  const ackFrom = (from, to, requestId, err = 0) => out({ packet: { from, to, id: 800001 + Math.floor(Math.random() * 1e6), rxTime: Math.floor(Date.now() / 1000), rxSnr: 3, rxRssi: -99, hopStart: 3, hopLimit: 3,
-    decoded: { portnum: 5, payload: Buffer.from(Routing.encode({ errorReason: err }).finish()), requestId } } });
+  const ackFrom = (from, to, requestId, err = 0, relayNode) => out({ packet: { from, to, id: 800001 + Math.floor(Math.random() * 1e6), rxTime: Math.floor(Date.now() / 1000), rxSnr: 3, rxRssi: -99, hopStart: 3, hopLimit: 3,
+    ...(relayNode ? { relayNode } : {}), decoded: { portnum: 5, payload: Buffer.from(Routing.encode({ errorReason: err }).finish()), requestId } } });
 
   function sendConfig(wantId) {
     out({ myInfo: { myNodeNum: ME, rebootCount: state.reboots } });
@@ -331,8 +331,14 @@ net.createServer((s) => {
         if (p.wantAck && !remoteDone) {
           setTimeout(() => {
             say('sende Routing-Quittung');
-            // Eigene Admin-Pakete und Rundrufe quittiert die Node selbst, Direktnachrichten der Empfänger
-            ackFrom(p.to === ME || p.to === BROADCAST ? ME : p.to, ME, p.id);
+            // Eigene Admin-Pakete und Rundrufe quittiert die Node selbst, Direktnachrichten der Empfänger.
+            // Test-Hilfe: Direktnachricht mit "[implicit]" am Anfang bekommt nur die implizite Quittung der eigenen Node (ein Nachbar,
+            // hier "Mock Tester", wurde beim Weitersenden gehört); "[implicit+real]" danach zusätzlich die echte des Empfängers.
+            const implicit = p.to !== ME && p.to !== BROADCAST && /^\[implicit/.test(rec.text || '');
+            if (implicit) {
+              ackFrom(ME, ME, p.id, 0, SENDER & 0xff);
+              if (/^\[implicit\+real\]/.test(rec.text)) setTimeout(() => ackFrom(p.to, ME, p.id), 1000);
+            } else ackFrom(p.to === ME || p.to === BROADCAST ? ME : p.to, ME, p.id);
           }, 1000);
         }
       } else if (m.payloadVariant === 'heartbeat') say('Heartbeat');

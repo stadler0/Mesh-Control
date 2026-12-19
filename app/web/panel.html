@@ -1406,7 +1406,9 @@ async function msgInfoDialog(m) {
     else if (d.relay) relay = h('span', {}, h('b', { translate: 'no' }, d.relay.name), h('span', { translate: 'no' }, ` (${[d.relay.hw, hex(d.relayByte)].filter(Boolean).join(', ')})`), d.relay.guess ? h('span', { class: 'muted' }, ' · geraten, mehrere Nodes passen') : null);
     else if (d.relayByte) relay = `unbekannte Node (${hex(d.relayByte)})`;
     else if (d.hops > 0) relay = 'unbekannt (ältere Firmware meldet keinen Weiterleiter)';
-  }
+  } else if (d.relay) {
+    relay = h('span', {}, h('b', { translate: 'no' }, d.relay.name), h('span', { translate: 'no' }, ` (${[d.relay.hw, hex(d.relayByte)].filter(Boolean).join(', ')})`), d.relay.guess ? h('span', { class: 'muted' }, ' · geraten, mehrere Nodes passen') : null);
+  } else if (d.relayByte) relay = `unbekannte Node (${hex(d.relayByte)})`;
   const ST = { pending: 'wird übergeben', queued: 'von der Node angenommen', acked: 'bestätigt', failed: 'fehlgeschlagen', unknown: 'ohne Rückmeldung' };
   const rows = d.dir === 'in' || d.source !== 'panel' ? [
     row('Von', h('span', { translate: 'no' }, `${d.fromName} (${nodeIdOf(d.from)})`)),
@@ -1421,7 +1423,10 @@ async function msgInfoDialog(m) {
     row('Paket-ID', h('span', { class: 'mono' }, `${d.packetId} (${hex(d.packetId)})`)),
   ] : [
     row('Gesendet', msTime(d.sentAt)),
-    row('Status', `${ST[d.status] || d.status}${d.detail ? `: ${ERR[d.detail] || d.detail}` : ''}`),
+    row('Status', d.status === 'acked' && d.to !== BROADCAST && !d.detail && (d.relayed || d.ackFrom === d.to)
+      ? (d.relayed ? h('span', { title: RELAYED_TIP }, 'weitergeleitet, keine Bestätigung vom Empfänger') : 'vom Empfänger bestätigt')
+      : `${ST[d.status] || d.status}${d.detail ? `: ${ERR[d.detail] || d.detail}` : ''}`),
+    row('Weitergeleitet von', relay),
     row('Status seit', d.statusTime ? msTime(d.statusTime) : null),
     row('An', d.to === BROADCAST ? `Kanal ${d.channel}` : h('span', { translate: 'no' }, `${d.toName} (${nodeIdOf(d.to)})`)),
     row('Hop-Limit', d.hopLimit),
@@ -1543,8 +1548,8 @@ function bubble(m) {
     if (m.source === 'bot') meta.unshift(h('span', { class: 'tag' }, 'Bot'));
     if (m.source === 'other') meta.unshift(h('span', { class: 'tag' }, 'anderes Gerät'));
     if (m.source !== 'other') {
-      const label = { pending: 'wird übergeben …', queued: 'von der Node angenommen', acked: isCh ? 'weitergegeben' : 'zugestellt', unknown: 'gesendet', failed: 'nicht zugestellt' }[m.status] || '';
-      meta.push(h('span', { 'data-st': m.packetId || '' }, label + (failed && m.detail ? `: ${ERR[m.detail] || m.detail}` : '')));
+      const label = { pending: 'wird übergeben …', queued: 'von der Node angenommen', acked: isCh ? 'weitergegeben' : m.relayed ? 'weitergeleitet' : 'zugestellt', unknown: 'gesendet', failed: 'nicht zugestellt' }[m.status] || '';
+      meta.push(h('span', { 'data-st': m.packetId || '', title: !isCh && m.status === 'acked' && m.relayed ? RELAYED_TIP : null }, label + (failed && m.detail ? `: ${ERR[m.detail] || m.detail}` : '')));
       if (failed && m.source === 'panel') meta.push(h('button', { class: 'link', style: 'color:inherit', onclick: () => resend(m) }, 'Nochmal senden'));
     }
   } else {
@@ -1813,7 +1818,8 @@ function pendStatus(d) {
       p.timer = setTimeout(() => {
         if (S.pend.get(key) !== p) return;
         S.pend.delete(key);
-        toast(`${p.label}: Die Node hat die Anfrage erhalten, aber nicht geantwortet. ${NO_ANSWER_TIP}`, 'warn');
+        if (d.relayed) toast(`${p.label}: Die Anfrage wurde weitergeleitet, aber vom Ziel kam weder Bestätigung noch Antwort.`, 'warn');
+        else toast(`${p.label}: Die Node hat die Anfrage erhalten, aber nicht geantwortet. ${NO_ANSWER_TIP}`, 'warn');
         refreshPendViews(p.num);
       }, 25000);
     }
@@ -1906,14 +1912,16 @@ async function openDetail(num, refresh) {
 }
 // Bei Anfragen heißt "acked" ohne Vermerk nur: die Node hat sie empfangen (Routing-Quittung). Beantwortet ist sie erst mit Vermerk.
 // NO_RESPONSE = die Firmware sagt ausdrücklich, dass sie (absichtlich) nicht antwortet
-const noAnswer = (r) => r.kind === 'request' && (r.detail === 'NO_RESPONSE' || (r.status === 'acked' && !r.detail));
+// relayed = nur die implizite Quittung der eigenen Node (ein Nachbar hat weitergesendet), vom Ziel selbst kam nichts
+const noAnswer = (r) => r.kind === 'request' && (r.detail === 'NO_RESPONSE' || (r.status === 'acked' && !r.detail && !r.relayed));
 const reqStatusText = (r) => (r.kind === 'request' && r.detail === 'NO_RESPONSE' ? 'empfangen, antwortet absichtlich nicht'
-  : r.status === 'acked' && r.kind === 'request' ? (r.detail ? 'beantwortet' : 'empfangen, keine Antwort')
+  : r.status === 'acked' && r.kind === 'request' ? (r.detail ? 'beantwortet' : r.relayed ? 'weitergegeben, keine Antwort' : 'empfangen, keine Antwort')
   : r.status === 'acked' && r.kind === 'traceroute' ? (r.detail ? 'beantwortet' : 'weitergegeben, keine Antwort') : REQ_STATUS[r.status] || r.status);
 // Traceroute mit Funk-Quittung, aber ohne Antwort vom Ziel
-const traceNoAnswer = (r) => r.kind === 'traceroute' && r.status === 'acked' && !r.detail;
+const traceNoAnswer = (r) => (r.kind === 'traceroute' || r.kind === 'request') && r.status === 'acked' && !r.detail && (r.kind === 'traceroute' || r.relayed);
 const TRACE_NO_ANSWER_TIP = 'Das Paket wurde weitergegeben (Funk-Quittung, oft schon vom ersten Nachbarn), aber vom Ziel kam keine Traceroute-Antwort.';
-const requestList = (reqs) => h('ul', { class: 'plain' }, reqs.map((r) => h('li', {}, `${r.text} · ${ago(r.time)} · `, h('b', { title: noAnswer(r) ? NO_ANSWER_TIP : traceNoAnswer(r) ? TRACE_NO_ANSWER_TIP : null }, reqStatusText(r)),
+const RELAYED_TIP = 'Deine Node hat gehört, wie ein Nachbar die Nachricht weitersendet. Eine Bestätigung vom Empfänger kam nicht – ob sie angekommen ist, ist offen.';
+const requestList = (reqs) => h('ul', { class: 'plain' }, reqs.map((r) => h('li', {}, `${r.text} · ${ago(r.time)} · `, h('b', { title: noAnswer(r) ? NO_ANSWER_TIP : traceNoAnswer(r) ? (r.kind === 'request' ? RELAYED_TIP : TRACE_NO_ANSWER_TIP) : null }, reqStatusText(r)),
   r.status === 'failed' && r.detail && r.detail !== 'NO_RESPONSE' ? ` (${ERR[r.detail] || r.detail})` : '')));
 const NO_ANSWER_TIP = 'Die Node hat die Anfrage erhalten, antwortet aber absichtlich nicht. Die Firmware schickt Benutzerinfo nicht erneut, wenn sie dich in den letzten 12 Stunden gehört hat oder sie erst vor wenigen Minuten gesendet hat. Position beantwortet sie höchstens alle 3 Minuten und nur mit bekannter Position, die auf dem Kanal geteilt wird.';
 
@@ -5692,7 +5700,7 @@ function connectLive() {
     pendStatus(d);
     if (S.tab === 'chat' && d.conv === S.conv) {
       const m = S.msgs.find((x) => x.packetId === d.packetId);
-      if (m) { m.status = d.status; m.detail = d.detail; const old = document.querySelector(`[data-key="${CSS.escape(m.key)}"]`); if (old) { const nb = bubble(m); old.replaceWith(nb); } }
+      if (m) { m.status = d.status; m.detail = d.detail; m.relayed = !!d.relayed; const old = document.querySelector(`[data-key="${CSS.escape(m.key)}"]`); if (old) { const nb = bubble(m); old.replaceWith(nb); } }
     }
     if (S.tab === 'nodes' && S.nsel) setTimeout(() => openDetail(S.nsel, true), 500);
     if (S.tab === 'node' && S.full) refreshFullSoon(S.full.num, 800);

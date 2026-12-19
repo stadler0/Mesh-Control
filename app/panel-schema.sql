@@ -24,6 +24,10 @@ CREATE INDEX IF NOT EXISTS panel_out_packet ON panel_out (packet_id);
 ALTER TABLE panel_out ADD COLUMN IF NOT EXISTS reply_id BIGINT;
 ALTER TABLE panel_out ADD COLUMN IF NOT EXISTS emoji    BOOLEAN;
 
+-- v0.10.1: Wer die Quittung geschickt hat. = to_num: der Empfänger selbst (zugestellt); eigene Node: implizite Quittung, sie hat
+-- nur gehört, dass ein Nachbar das Paket weitersendet; 0 = unbekannt (Sendungen vor v0.10.1 ohne gespeicherte Quittung)
+ALTER TABLE panel_out ADD COLUMN IF NOT EXISTS ack_from BIGINT;
+
 -- Bis wann ein Gespräch gelesen ist (für die Ungelesen-Zähler; gilt für alle Geräte gleich)
 CREATE TABLE IF NOT EXISTS panel_read (
   conv     TEXT PRIMARY KEY,                      -- "ch:0" oder "dm:<Node-Nummer>"

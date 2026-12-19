@@ -15,6 +15,10 @@ const MAX_TEXTS_PER_HOUR = 60;        // Obergrenze Panel (der Bot hat seine eig
 const AIR_STOP = 9.5;                 // Sendeanteil der letzten Stunde in %, ab dem das Panel nicht mehr sendet (EU_868: 10 %)
 const QUEUE_TTL_MS = 45000;           // so lange darf ein Auftrag auf die Bridge warten
 const ADMIN_GAP_MS = 800;
+// Vermerke, die eine Antwort des Ziels bedeuten (damit hat es die Sendung sicher bekommen)
+const ANSWER_DETAILS = ['beantwortet', 'neuer Wert empfangen'];
+// Direktsendung nur weitergeleitet: quittiert, aber nicht vom Empfänger (implizite Quittung der eigenen Node)
+const RELAYED_SQL = "(status = 'acked' AND to_num <> 4294967295 AND COALESCE(ack_from, 0) NOT IN (0, to_num)) AS relayed";
 const AUTO_CLIENT = 'automation';     // Absender-Kennung automatischer Sendungen (automation.js), in panel_out.client
 const UNMSG_ROLES = ['ROUTER', 'ROUTER_LATE', 'REPEATER', 'SENSOR', 'TRACKER', 'TAK_TRACKER']; // siehe unmsgRole()
 const RESYNC_AFTER_MS = Number(process.env.PANEL_RESYNC_MS || 15000); // so lange warten, bis wir die Konfiguration der Node selbst neu anfordern
@@ -85,6 +89,17 @@ function createPanel({ pool, core, log, scrub, mesh }) {
   }
   every(() => { for (const r of sse) { try { r.write(': hb\n\n'); } catch { sse.delete(r); } } }, 20000);
 
+  // Einmalig für Sendungen vor v0.10.1: Absender der Quittung aus den gespeicherten Routing-Paketen nachtragen (die des Empfängers
+  // zuerst). Ohne passendes Paket 0 = unbekannt, damit diese Zeilen nicht bei jedem Start erneut gesucht werden.
+  async function backfillAckFrom() {
+    const r = await pool.query(`UPDATE panel_out o SET ack_from = CASE WHEN o.detail = ANY($1::text[]) THEN o.to_num ELSE COALESCE((
+        SELECT p.from_num FROM packets p WHERE p.port = 'ROUTING_APP' AND p.request_id = o.packet_id
+          AND p.rx_time BETWEEN o.time - interval '1 day' AND o.time + interval '1 day' AND COALESCE(p.payload->>'errorReason', 'NONE') = 'NONE'
+        ORDER BY (p.from_num = o.to_num) DESC, p.rx_time LIMIT 1), 0) END
+      WHERE o.status = 'acked' AND o.ack_from IS NULL AND o.packet_id IS NOT NULL`, [ANSWER_DETAILS]);
+    if (r.rowCount) log(`Panel: Quittungs-Absender für ${r.rowCount} ältere Sendungen nachgetragen`);
+  }
+
   async function init() {
     try {
       await pool.query(fs.readFileSync(path.join(__dirname, 'panel-schema.sql'), 'utf8'));
@@ -93,6 +108,7 @@ function createPanel({ pool, core, log, scrub, mesh }) {
       // Aufträge, die beim Neustart noch offen waren, kamen nie an
       const r = await pool.query("UPDATE panel_out SET status = 'failed', detail = 'Dienst wurde neu gestartet', status_time = now() WHERE status = 'pending' RETURNING id");
       if (r.rowCount) log(`Panel: ${r.rowCount} offene Aufträge als fehlgeschlagen markiert`);
+      await backfillAckFrom();
       await loadReach();
       await loadNodeSettings();
       ready = true;
@@ -158,24 +174,31 @@ function createPanel({ pool, core, log, scrub, mesh }) {
   }
 
   // Rückmeldung zu einem gesendeten Paket (von der Verbindung: Warteschlange der Node; vom Ingest: Routing-Quittung)
-  async function markStatus(packetId, status, detail) {
+  // ackFrom: Absender der Routing-Quittung. Kommt sie vom Empfänger, ist zugestellt; kommt sie von der eigenen Node (implizite
+  // Quittung: sie hat einen Nachbarn weitersenden hören), ist das Paket nur weitergeleitet. Eine Antwort auf die Anfrage zählt wie
+  // die Quittung des Empfängers. Eine spätere echte Quittung ersetzt die implizite, nicht umgekehrt.
+  async function markStatus(packetId, status, detail, ackFrom) {
     if (!ready || !packetId) return;
     const st = ['queued', 'acked', 'failed', 'unknown'].includes(status) ? status : 'unknown';
+    const answer = st === 'acked' && ANSWER_DETAILS.includes(detail);
     const r = await pool.query(
       `UPDATE panel_out SET status = CASE WHEN status = 'acked' THEN status WHEN status = 'failed' AND $2 <> 'acked' THEN status ELSE $2 END,
               -- Nach der bloßen Routing-Quittung (acked ohne Vermerk) darf noch etwas nachkommen: die echte Antwort ("beantwortet")
               -- oder die ausdrückliche Absage der Firmware (NO_RESPONSE); ein vorhandener Vermerk bleibt
               detail = CASE WHEN status = 'acked' AND detail IS NULL AND $3::text IS NOT NULL AND ($2::text = 'acked' OR $3::text = 'NO_RESPONSE') THEN $3::text
-                            WHEN status = 'acked' THEN detail ELSE $3::text END, status_time = now()
-       WHERE packet_id = $1 RETURNING id, to_num, channel, kind, status, detail`, [packetId, st, detail ? String(detail).slice(0, 200) : null]);
-    if (r.rows[0]) emit('sent', { id: r.rows[0].id, packetId, conv: convOf(r.rows[0].to_num, r.rows[0].channel), status: r.rows[0].status, detail: r.rows[0].detail });
+                            WHEN status = 'acked' THEN detail ELSE $3::text END, status_time = now(),
+              ack_from = CASE WHEN $2::text <> 'acked' OR ack_from = to_num THEN ack_from WHEN $5::boolean THEN to_num
+                              WHEN $4::bigint IS NOT NULL AND (ack_from IS NULL OR ack_from = 0 OR $4::bigint = to_num) THEN $4::bigint ELSE ack_from END
+       WHERE packet_id = $1 RETURNING id, to_num, channel, kind, status, detail, ${RELAYED_SQL}`,
+      [packetId, st, detail ? String(detail).slice(0, 200) : null, ackFrom == null ? null : Number(ackFrom) >>> 0, answer]);
+    if (r.rows[0]) emit('sent', { id: r.rows[0].id, packetId, conv: convOf(r.rows[0].to_num, r.rows[0].channel), status: r.rows[0].status, detail: r.rows[0].detail, relayed: r.rows[0].relayed });
     const hook = statusHooks.get(packetId);
     if (hook && (st === 'queued' || st === 'acked')) { statusHooks.delete(packetId); Promise.resolve(hook(st)).catch((e) => log('Panel-Hook:', e.message)); }
     if (st === 'failed' && adminIds.has(packetId)) auditFail(packetId, detail).catch(() => {});
   }
 
   // Routing-Quittung aus dem Funknetz (vom Ingest)
-  async function noteRouting({ requestId, error }) {
+  async function noteRouting({ requestId, error, from }) {
     if (!ready || !requestId) return;
     const ok = !error || error === 'NONE';
     if (await remote.onRouting(requestId, ok ? null : error)) return;
@@ -184,7 +207,7 @@ function createPanel({ pool, core, log, scrub, mesh }) {
       else adminIds.delete(requestId);
       return;
     }
-    await markStatus(requestId, ok ? 'acked' : 'failed', ok ? null : error);
+    await markStatus(requestId, ok ? 'acked' : 'failed', ok ? null : error, ok ? from : null);
   }
 
   const convOf = (to, channel) => (Number(to) === BROADCAST ? `ch:${channel || 0}` : `dm:${to}`);
@@ -334,7 +357,7 @@ function createPanel({ pool, core, log, scrub, mesh }) {
     const cmp = newer ? '>' : '<', ord = newer ? 'ASC' : 'DESC';
     let inc, out;
     const IN_COLS = "id, from_num, to_num, channel, packet_id, rx_time AS time, payload->>'text' AS text, snr, rssi, hops, via_mqtt, is_local, reply_id, emoji, transport, xeddsa_signed, replay";
-    const OUT_COLS = 'id, time, text, packet_id, status, detail, reply_id, emoji, client';
+    const OUT_COLS = `id, time, text, packet_id, status, detail, reply_id, emoji, client, ${RELAYED_SQL}`;
     if (m[1] === 'ch') {
       inc = await pool.query(`SELECT ${IN_COLS}
         FROM packets WHERE port = 'TEXT_MESSAGE_APP' AND NOT replay AND to_num = $1 AND channel = $2 AND rx_time ${cmp} $3 ORDER BY rx_time ${ord} LIMIT $4`, [BROADCAST, id, ts, lim]);
@@ -360,7 +383,7 @@ function createPanel({ pool, core, log, scrub, mesh }) {
         signed: !!r.xeddsa_signed,
       });
     }
-    for (const r of out.rows) list.push({ key: `o${r.id}`, dir: 'out', source: r.client === AUTO_CLIENT ? 'bot' : 'panel', time: r.time, text: r.text, status: r.status, detail: r.detail, packetId: Number(r.packet_id), replyId: Number(r.reply_id) || null, emoji: !!r.emoji });
+    for (const r of out.rows) list.push({ key: `o${r.id}`, dir: 'out', source: r.client === AUTO_CLIENT ? 'bot' : 'panel', time: r.time, text: r.text, status: r.status, detail: r.detail, relayed: !!r.relayed, packetId: Number(r.packet_id), replyId: Number(r.reply_id) || null, emoji: !!r.emoji });
     list.sort((a, b) => new Date(a.time) - new Date(b.time));
     const full = inc.rows.length >= lim || out.rows.length >= lim;
     let hasMore = false, hasNewer = false;
@@ -423,10 +446,29 @@ function createPanel({ pool, core, log, scrub, mesh }) {
     const m = /^([po])(\d+)$/.exec(key || '');
     if (!m) throw httpErr(400, 'Unbekannte Nachricht');
     if (m[1] === 'o') {
-      const r = (await pool.query('SELECT id, time, kind, to_num, channel, packet_id, hop_limit, status, detail, status_time FROM panel_out WHERE id = $1', [Number(m[2])])).rows[0];
+      const r = (await pool.query(`SELECT id, time, kind, to_num, channel, packet_id, hop_limit, status, detail, status_time, ack_from, ${RELAYED_SQL} FROM panel_out WHERE id = $1`, [Number(m[2])])).rows[0];
       if (!r) throw httpErr(404, 'Nachricht nicht gefunden');
+      // Erster Weiterleiter: steht im Weiterleiter-Byte der impliziten Quittung der eigenen Node (sie hat genau diesen Nachbarn
+      // weitersenden hören). Bei mehreren Weiterleitungen zählt die erste gehörte.
+      let relay = null, relayByte = null;
+      if (r.packet_id && r.status === 'acked' && myNum()) {
+        const a = (await pool.query(`SELECT relay_byte FROM packets WHERE port = 'ROUTING_APP' AND request_id = $1 AND from_num = $2 AND relay_byte IS NOT NULL
+            AND rx_time BETWEEN $3::timestamptz - interval '1 day' AND $3::timestamptz + interval '1 day' AND COALESCE(payload->>'errorReason', 'NONE') = 'NONE'
+          ORDER BY rx_time, id LIMIT 1`, [Number(r.packet_id), myNum(), r.time])).rows[0];
+        relayByte = a ? Number(a.relay_byte) : null;
+        if (relayByte) {
+          const pk = core.relayPick(relayByte, myNum());
+          if (pk.node) {
+            const rn = core.nodes.get(pk.node.num);
+            relay = { num: pk.node.num, name: nameOf(pk.node.num), guess: pk.guess, candidates: pk.count, short: rn?.shortName || null,
+              hw: rn?.hwModel && rn.hwModel !== 'UNSET' ? String(rn.hwModel).replaceAll('_', ' ') : null };
+          }
+        }
+      }
+      const ackFrom = r.ack_from == null || Number(r.ack_from) === 0 ? null : Number(r.ack_from);
       return { key, dir: 'out', source: 'panel', packetId: Number(r.packet_id) || null, sentAt: r.time, statusTime: r.status_time, status: r.status, detail: r.detail,
-        hopLimit: r.hop_limit, channel: r.channel, to: Number(r.to_num), toName: Number(r.to_num) === BROADCAST ? null : nameOf(Number(r.to_num)) };
+        hopLimit: r.hop_limit, channel: r.channel, to: Number(r.to_num), toName: Number(r.to_num) === BROADCAST ? null : nameOf(Number(r.to_num)),
+        relayed: !!r.relayed, ackFrom, ackFromName: ackFrom == null ? null : nameOf(ackFrom), relayByte, relay };
     }
     const r = (await pool.query(`SELECT id, from_num, to_num, channel, packet_id, rx_time, rx_ms, ingested_at, snr, rssi, hops, hop_start, hop_limit, relay_byte, relay_num, relay_guess,
                                         via_mqtt, is_local, pki, want_ack, transport, xeddsa_signed, replay FROM packets WHERE id = $1`, [Number(m[2])])).rows[0];
@@ -805,7 +847,7 @@ function createPanel({ pool, core, log, scrub, mesh }) {
     const [n, traces, reqs, sig, vias] = await Promise.all([
       pool.query('SELECT * FROM nodes WHERE num = $1', [num]),
       pool.query('SELECT time, towards, back, snr_towards, snr_back FROM traceroutes WHERE target = $1 ORDER BY time DESC LIMIT 3', [num]),
-      pool.query(`SELECT id, time, kind, text, status, detail FROM panel_out WHERE to_num = $1 AND kind IN ('request','traceroute') ORDER BY time DESC LIMIT 6`, [num]),
+      pool.query(`SELECT id, time, kind, text, status, detail, ${RELAYED_SQL} FROM panel_out WHERE to_num = $1 AND kind IN ('request','traceroute') ORDER BY time DESC LIMIT 6`, [num]),
       pool.query(`SELECT count(*)::int AS n, round(avg(snr)::numeric, 1)::float AS snr, round(avg(rssi)::numeric)::int AS rssi, min(hops) AS hops
                   FROM packets WHERE from_num = $1 AND rx_time > now() - interval '3 days' AND NOT replay AND NOT via_mqtt AND NOT is_local AND snr IS NOT NULL`, [num]),
       pool.query(`SELECT CASE WHEN hops = 0 THEN from_num ELSE relay_num END AS via, count(*)::int AS count, bool_or(relay_guess) AS guess, min(hops) AS hops

@@ -560,6 +560,10 @@ I18N.load({
   '(ganze Sekunden)': '(whole seconds)', 'Benutzerinfo': 'User info',
   '{0} Richtung {1}': '{0} towards {1}', 'etwa {0}': 'about {0}',
   'empfangen, keine Antwort': 'received, no answer', 'weitergegeben, keine Antwort': 'passed on, no answer',
+  'weitergeleitet': 'relayed', 'weitergeleitet, keine Bestätigung vom Empfänger': 'relayed, not confirmed by the recipient', 'vom Empfänger bestätigt': 'confirmed by the recipient',
+  'Deine Node hat gehört, wie ein Nachbar die Nachricht weitersendet. Eine Bestätigung vom Empfänger kam nicht – ob sie angekommen ist, ist offen.':
+    'Your node heard a neighbour rebroadcast the message. No confirmation came from the recipient, so it is unknown whether it arrived.',
+  '{0}: Die Anfrage wurde weitergeleitet, aber vom Ziel kam weder Bestätigung noch Antwort.': '{0}: The request was relayed, but the target sent neither a confirmation nor an answer.',
   'Das Paket wurde weitergegeben (Funk-Quittung, oft schon vom ersten Nachbarn), aber vom Ziel kam keine Traceroute-Antwort.':
     'The packet was passed on (radio acknowledgement, often from the first neighbour already), but no traceroute answer came from the target.',
   'Die Node hat die Anfrage erhalten, antwortet aber absichtlich nicht. Die Firmware schickt Benutzerinfo nicht erneut, wenn sie dich in den letzten 12 Stunden gehört hat oder sie erst vor wenigen Minuten gesendet hat. Position beantwortet sie höchstens alle 3 Minuten und nur mit bekannter Position, die auf dem Kanal geteilt wird.': 'The node received the request but deliberately does not answer. The firmware does not resend user info if it heard you within the last 12 hours or sent it only a few minutes ago. It answers position requests at most every 3 minutes and only with a known position that is shared on the channel.',

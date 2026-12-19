@@ -120,6 +120,23 @@ function listen() {
   check('Direktnachricht angenommen', r.status === 200, JSON.stringify(r.json));
   const dmAck = await until(async () => { const m = (await get(`/api/panel/messages?conv=dm:${SENDER}`)).json.messages.find((x) => x.text === 'Privat an dich'); return m?.status === 'acked' ? m : null; }, 15000);
   check('Direktnachricht zugestellt', !!dmAck);
+  check('Quittung vom Empfänger: nicht nur weitergeleitet', dmAck?.relayed === false, JSON.stringify(dmAck));
+  let dmInfo = await get(`/api/panel/message-info?key=${dmAck?.key}`);
+  check('Info: Quittung kam vom Empfänger', dmInfo.json?.ackFrom === SENDER && dmInfo.json?.relayed === false, JSON.stringify(dmInfo.json));
+  // v0.10.1: nur die implizite Quittung der eigenen Node (Nachbar beim Weitersenden gehört) heißt "weitergeleitet", nicht "zugestellt"
+  await sleep(2600);
+  r = await post('/api/panel/send', { to: SENDER, text: '[implicit] nur weitergeleitet' });
+  const relAck = await until(async () => { const m = (await get(`/api/panel/messages?conv=dm:${SENDER}`)).json.messages.find((x) => x.text === '[implicit] nur weitergeleitet'); return m?.status === 'acked' ? m : null; }, 15000);
+  check('Implizite Quittung: Direktnachricht als weitergeleitet geführt', relAck?.relayed === true, JSON.stringify(relAck));
+  check('Live-Meldung "sent" trägt relayed', events.some((e) => e.event === 'sent' && e.data.packetId === relAck?.packetId && e.data.relayed === true));
+  dmInfo = await get(`/api/panel/message-info?key=${relAck?.key}`);
+  check('Info: erster Weiterleiter aus der impliziten Quittung', dmInfo.json?.relayed === true && dmInfo.json?.relay?.num === SENDER && dmInfo.json?.relayByte === (SENDER & 0xff), JSON.stringify(dmInfo.json));
+  await sleep(2600);
+  r = await post('/api/panel/send', { to: SENDER, text: '[implicit+real] spaeter bestaetigt' });
+  const lateAck = await until(async () => { const m = (await get(`/api/panel/messages?conv=dm:${SENDER}`)).json.messages.find((x) => x.text === '[implicit+real] spaeter bestaetigt'); return m?.status === 'acked' && m.relayed === false ? m : null; }, 15000);
+  check('Spätere echte Quittung macht aus "weitergeleitet" "zugestellt"', !!lateAck);
+  dmInfo = await get(`/api/panel/message-info?key=${lateAck?.key}`);
+  check('Info: bestätigt, Weiterleiter bleibt sichtbar', dmInfo.json?.ackFrom === SENDER && dmInfo.json?.relay?.num === SENDER, JSON.stringify(dmInfo.json));
   rec = await mockReceived();
   const dmPkt = rec.find((x) => x.text === 'Privat an dich');
   check('Direktnachricht geht an die Node-Nummer auf Kanal 0', dmPkt?.to === SENDER && dmPkt.channel === 0, JSON.stringify(dmPkt));

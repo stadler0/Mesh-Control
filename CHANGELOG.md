@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.10.1 (2026-12-19)
+
+### Fixes
+- **Delivery status of direct messages:** a direct message was shown as *delivered* as soon as your own node heard a
+  neighbour rebroadcast it, even without any confirmation from the recipient. It now shows *relayed* in that case and
+  only *delivered* when the recipient confirms (also if that confirmation comes later). Requests that were only passed on
+  show *passed on, no answer* instead of *received, no answer*. Messages sent before the update are re-evaluated from
+  the stored packets
+- **Info dialog (ⓘ) of your own messages:** shows who confirmed the message and, if known, the first node that relayed it
+
 ## v0.10.0 (2026-12-18)
 
 ### Features

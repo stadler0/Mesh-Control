@@ -74,6 +74,10 @@ See [Remote admin](Remote-admin): read and change the settings of other nodes ov
 
 - Messages that came via **MQTT** or **UDP** carry a tag; signed messages show **✓ signed**. The info dialog (ⓘ) shows the
   transport and whether a node that usually signs sent this message unsigned.
+- **Delivery status of direct messages:** *delivered* means the recipient itself confirmed the message. *Relayed* means
+  only that your node heard a neighbour rebroadcast it; whether it arrived is unknown. If the recipient's confirmation
+  comes later, the status changes to *delivered*. For your own messages the info dialog (ⓘ) shows who relayed them
+  first (if several nodes match the relay byte, the name is marked as a guess).
 - **@mentions**: type `@` to get suggestions; mentions are highlighted, mentions of your own node more strongly. How
   mentions are reported is explained under [Panel settings › Notifications](Panel-settings#notifications).
 
