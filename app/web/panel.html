@@ -3683,7 +3683,7 @@ function drawWeather(page, head) {
       h('div', { class: 'wxtxt' },
         h('div', { class: 'small muted' }, 'Funkwetter', cur ? [' · ', h('span', {}, 'Stand'), ' ', ago(cur.t)] : null),
         h('h3', {}, cls ? cls.t : cur ? 'Bodenwerte ohne Höhenprofil' : 'Noch keine Wetterdaten'),
-        h('p', { class: 'muted' }, cls ? cls.s : cur ? 'Ohne Höhenprofil lässt sich die Schichtung der Luft nicht bewerten. Schalte Open-Meteo unter „Quellen“ ein, dann rechnet Mesh Control den Brechungsgradienten aus.' : 'Es gibt im Zeitraum keine Umweltdaten. Wähle unter „Quellen“ einen Sensor oder Open-Meteo.'),
+        h('p', { class: 'muted' }, cls ? cls.s : cur ? 'Ohne Höhenprofil lässt sich die Schichtung der Luft nicht bewerten. Open-Meteo ist gerade nicht erreichbar oder die Position der Node ist unbekannt (Standort unter „Quellen“).' : 'Es gibt im Zeitraum keine Wetterdaten. Open-Meteo braucht die Position der Node oder einen Standort unter „Quellen“.'),
         cur?.inversion ? h('span', { class: 'pill warn' }, icon('layers', 'xs'), 'Temperaturinversion') : null),
       cur?.grad != null ? h('div', { class: 'wxgrad' }, h('span', { class: 'v' }, `${cur.grad > 0 ? '+' : ''}${cur.grad}`), h('span', { class: 'l' }, 'N/km'), h('span', { class: 's' }, 'normal ≈ −40')) : null),
     cur?.grad != null ? wxScale(cur.grad) : null,
@@ -3727,6 +3727,7 @@ function drawWeather(page, head) {
   if (d.notes.includes('noSource')) notes.push('Es ist keine Wetterquelle aktiv. Unter „Quellen“ lassen sich der eigene Sensor, Sensoren anderer Nodes und Open-Meteo einschalten.');
   if (d.notes.includes('fewLinks')) notes.push('Bisher wenige Stunden mit direkt gehörten Nodes. Der Abgleich wird mit der Zeit aussagekräftiger.');
   if (d.notes.includes('moved')) notes.push('Nodes, die unterwegs waren (z. B. Tracker), zählen in diesen Stunden nicht mit: Ihr Signal ändert sich dann durch den Weg, nicht durchs Wetter.');
+  if (d.notes.includes('indoor')) notes.push('Sensoren, die offenbar drinnen messen (Temperatur weit weg vom Wettermodell bzw. den anderen Sensoren), zählen für Temperatur und Luftfeuchte nicht mit.');
 
   fill(page, head(),
     notes.length ? h('div', { class: 'banner', style: 'margin:0 0 12px' }, icon('info', 'sm'), notes.join(' ')) : null,
@@ -3756,7 +3757,8 @@ async function weatherSettings(page) {
   const cfg = d?.settings || { sources: { own: true, nodes: true, openMeteo: false }, nodes: [], radiusKm: 25, keySet: false };
   const own = h('input', { type: 'checkbox', checked: cfg.sources.own });
   const nodes = h('input', { type: 'checkbox', checked: cfg.sources.nodes });
-  const om = h('input', { type: 'checkbox', checked: cfg.sources.openMeteo });
+  // Open-Meteo ist die Grundlage (Höhenprofil, Vorhersage) und immer an; die Sensoren sind wählbar
+  const om = h('input', { type: 'checkbox', checked: true, disabled: true, 'aria-label': 'Open-Meteo (immer aktiv)' });
   const radius = h('input', { type: 'number', min: 1, max: 200, value: cfg.radiusKm, style: 'max-width:90px' });
   const key = h('input', { type: 'password', autocomplete: 'off', placeholder: cfg.keySet ? 'gesetzt (leer lassen = unverändert)' : 'leer = kostenlose API' });
   const clearKey = h('input', { type: 'checkbox' });
@@ -3768,21 +3770,21 @@ async function weatherSettings(page) {
   const dlg = $('#dlg');
   const done = () => dlg.close();
   const save = h('button', { class: 'btn primary', onclick: async () => {
-    const body = { sources: { own: own.checked, nodes: nodes.checked, openMeteo: om.checked }, radiusKm: Number(radius.value), nodes: picks.filter((x) => x.checked).map((x) => Number(x.value)),
+    const body = { sources: { own: own.checked, nodes: nodes.checked }, radiusKm: Number(radius.value), nodes: picks.filter((x) => x.checked).map((x) => Number(x.value)),
       lat: lat.value.trim(), lon: lon.value.trim() };
     if (key.value.trim()) body.apiKey = key.value.trim(); else if (clearKey.checked) body.apiKey = '';
     try { await api('POST', '/api/weather/settings', body); done(); toast('Gespeichert.'); renderWeather(page); } catch (e) { toastErr(e); }
   } }, 'Speichern');
   dlg.replaceChildren(h('div', { class: 'in' }, h('h2', {}, 'Quellen für das Funkwetter'),
-    h('p', { class: 'muted', style: 'margin-top:6px' }, 'Frei kombinierbar. Gemessene Werte haben Vorrang, Open-Meteo liefert zusätzlich das Höhenprofil und die Vorhersage.'),
+    h('p', { class: 'muted', style: 'margin-top:6px' }, 'Open-Meteo ist immer dabei und liefert Höhenprofil und Vorhersage. Sensoren sind zusätzlich wählbar: Ihre Messwerte haben am Boden Vorrang vor dem Modell.'),
     row(own, 'Sensor der eigenen Node', 'Temperatur, Luftfeuchte und Luftdruck (z. B. BME280).'),
     row(nodes, 'Sensoren anderer Nodes', 'Über Funk empfangene Umweltdaten.'),
     h('div', { class: 'wxsub' },
       h('label', { style: 'display:flex;gap:8px;align-items:center' }, h('span', { class: 'small muted' }, 'Automatisch alle im Umkreis von'), radius, h('span', { class: 'small muted' }, 'km')),
       avail.length ? [h('div', { class: 'small muted', style: 'margin:8px 0 4px' }, 'Oder gezielt auswählen (dann gilt nur die Auswahl):'),
-        h('div', { class: 'wxpick' }, avail.map((n, i) => h('label', { class: 'chip' }, picks[i], h('span', { translate: 'no' }, n.name), h('span', { class: 'muted' }, n.km != null ? ` · ${fmtN(n.km, 1)} km` : ''))))]
+        h('div', { class: 'wxpick' }, avail.map((n, i) => h('label', { class: 'chip' }, picks[i], h('span', { translate: 'no' }, n.name), h('span', { class: 'muted' }, n.km != null ? ` · ${fmtN(n.km, 1)} km` : ''), n.indoor ? h('span', { class: 'pill warn', title: 'Temperatur weit weg vom Wettermodell: zählt für Temperatur und Luftfeuchte nicht mit.' }, 'drinnen?') : null)))]
         : h('p', { class: 'small muted' }, 'Bisher hat keine andere Node Umweltdaten gesendet.')),
-    row(om, 'Open-Meteo', 'Wettermodell für die Position der eigenen Node, mit Höhenprofil und Vorhersage. Mesh Control fragt höchstens alle 30 Minuten ab und schickt nur die gerundete Position.'),
+    row(om, 'Open-Meteo (immer aktiv)', 'Wettermodell für die Position der eigenen Node, mit Höhenprofil und Vorhersage. Mesh Control fragt höchstens alle 30 Minuten ab und schickt nur die gerundete Position.'),
     h('div', { class: 'wxsub' },
       h('div', { class: 'small muted', style: 'margin-bottom:4px' }, 'Standort (leer = Position der eigenen Node)'),
       h('div', { style: 'display:flex;gap:8px;align-items:center;margin-bottom:10px' }, h('span', { class: 'small muted' }, 'Breite'), lat, h('span', { class: 'small muted' }, 'Länge'), lon),

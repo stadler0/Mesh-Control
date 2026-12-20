@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.10.2 (2026-12-20)
+
+### Fixes
+- **Radio weather jumped every hour:** sensor readings were averaged per hour across all reports, so a node that only
+  reports every hour or two was included in some hours and missing in others. Temperature, refractivity (N) and the
+  gradient then jumped up and down, and the gradient could be wrongly classed as ducting. Readings are now averaged per
+  node first, then across nodes (each node counts the same), and a node's last value is kept for up to 3 hours
+- **Indoor sensors:** a sensor whose temperature is far from the weather model (more than 6 °C on median) is treated as
+  indoors. It no longer counts for temperature and humidity (pressure still counts). The page shows a note and the
+  source picker marks the node *indoors?*
+
+### Changes
+- **Radio weather sources:** Open-Meteo is now always on (it provides the height profile and the forecast). Your own
+  sensor and other nodes remain optional, as a whole or node by node
+
 ## v0.10.1 (2026-12-19)
 
 ### Fixes

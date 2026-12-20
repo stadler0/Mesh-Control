@@ -42,9 +42,10 @@ function syslog(lines, host = 'Meshtastic_test', from = '127.0.0.1') {
 }
 
 // Ersatz für Open-Meteo: stündliche Werte für 3 Tage zurück und 2 Tage voraus. In 925 hPa sehr feucht und warm -> starke Brechung.
-let omCalls = 0, omLastUrl = '';
+let omCalls = 0, omLastUrl = '', omFail = false;
 const om = http.createServer((req, res) => {
   omCalls++; omLastUrl = req.url;
+  if (omFail) { res.writeHead(500); res.end('{}'); return; } // Open-Meteo nicht erreichbar
   const now = Math.floor(Date.now() / 3600e3) * 3600;
   const time = [], o = {};
   const keys = ['temperature_2m', 'relative_humidity_2m', 'surface_pressure', 'precipitation', 'cloud_cover', 'temperature_925hPa', 'relative_humidity_925hPa',
@@ -179,13 +180,15 @@ const om = http.createServer((req, res) => {
       await q('INSERT INTO positions (num, time, lat, lon) VALUES ($1,$2,$3,9.17) ON CONFLICT DO NOTHING', [num, t, lat]);
     }
   }
+  // Open-Meteo ist immer an (lässt sich nicht abwählen); hier zuerst nicht erreichbar -> nur Bodenwerte
+  omFail = true;
   r = await call('POST', '/api/weather/settings', { sources: { own: true, nodes: false, openMeteo: false } });
-  check('Einstellungen speichern', r.status === 200 && r.json.settings.sources.openMeteo === false);
+  check('Einstellungen speichern, Open-Meteo bleibt an', r.status === 200 && r.json.settings.sources.openMeteo === true && r.json.settings.sources.nodes === false, r.text);
   r = await call('GET', '/api/weather?range=48h');
   const last3 = r.json.series.slice(-4).filter((x) => x.anom != null);
   check('Bewegte Node zählt nicht mit (kein SNR-Einbruch, Hinweis moved)', r.json.notes.includes('moved') && last3.length > 0 && last3.every((x) => Math.abs(x.anom) < 3),
     JSON.stringify(r.json.series.slice(-4).map((x) => [x.direct, x.anom])));
-  check('Ohne Open-Meteo: Bodenwerte vom eigenen Sensor', r.status === 200 && r.json.sources.own?.num === me1 && r.json.current?.temp != null && r.json.current.measured === true, r.text.slice(0, 300));
+  check('Open-Meteo nicht erreichbar: Bodenwerte vom eigenen Sensor', r.status === 200 && r.json.sources.own?.num === me1 && r.json.current?.temp != null && r.json.current.measured === true, r.text.slice(0, 300));
   check('… Brechungsindex N plausibel (250–400)', r.json.current?.n > 250 && r.json.current.n < 400, String(r.json.current?.n));
   check('… ohne Höhenprofil keine Klasse, Hinweis noProfile', r.json.current?.cls == null && r.json.notes.includes('noProfile'));
   check('… Stundenreihe über 48 Std.', r.json.series.length >= 48 && r.json.series.length <= 50, String(r.json.series.length));
@@ -193,20 +196,36 @@ const om = http.createServer((req, res) => {
   check('Ungültiger Standort -> 400', r.status === 400);
   r = await call('POST', '/api/weather/settings', { apiKey: 'a b' });
   check('Ungültiger API-Key -> 400', r.status === 400);
-  r = await call('POST', '/api/weather/settings', { sources: { openMeteo: true }, lat: '47,6626', lon: '9.1755', apiKey: 'test-key_1' });
+  omFail = false;
+  r = await call('POST', '/api/weather/settings', { lat: '47,6626', lon: '9.1755', apiKey: 'test-key_1' });
+  const omBase = omCalls;
   check('Open-Meteo an, Standort mit Komma, Key gesetzt', r.status === 200 && r.json.settings.lat === 47.6626 && r.json.settings.keySet === true && !('apiKey' in r.json.settings), r.text);
   r = await call('GET', '/api/weather?range=48h');
   const w = r.json;
-  check('Open-Meteo abgefragt (Ersatzserver), Key und Position im Aufruf', omCalls === 1 && /apikey=test-key_1/.test(omLastUrl) && /latitude=47\.66&/.test(omLastUrl) && /past_days=2/.test(omLastUrl), omLastUrl);
+  check('Open-Meteo abgefragt (Ersatzserver), Key und Position im Aufruf', omCalls === omBase + 1 && /apikey=test-key_1/.test(omLastUrl) && /latitude=47\.66&/.test(omLastUrl) && /past_days=2/.test(omLastUrl), omLastUrl);
   check('… Höhenprofil: Gradient berechnet, Klasse gesetzt', w.current?.grad != null && !!w.current.cls, JSON.stringify(w.current));
   check('… gemessene Bodenwerte haben Vorrang (Modell sagt immer 10 °C)', w.current.measured === true && w.series.some((x) => x.measured && x.temp !== 10), JSON.stringify(w.current));
   check('… Vorhersage mit Ducting und Inversion', w.forecast.length > 20 && w.forecast.every((f) => f.cls === 'duct' && f.inversion === true), JSON.stringify(w.forecast[0]));
   check('… Quelle Open-Meteo ok, kommerziell', w.sources.openMeteo?.ok === true && w.sources.openMeteo.paid === true && w.sources.openMeteo.elevation === 100);
   r = await call('GET', '/api/weather?range=48h');
-  check('Zwischenspeicher: kein zweiter Abruf', omCalls === 1, String(omCalls));
+  check('Zwischenspeicher: kein zweiter Abruf', omCalls === omBase + 1, String(omCalls - omBase));
+  // Node in der Nähe, die drinnen steht (30 °C) und nur alle 2 Std. sendet: früher sprang die Kurve stündlich
+  const nIn = 0x7e57a003;
+  await q(`INSERT INTO nodes (num, long_name, lat, lon) VALUES ($1, 'Indoor Sensor', 47.663, 9.176) ON CONFLICT (num) DO UPDATE SET lat = EXCLUDED.lat, lon = EXCLUDED.lon`, [nIn]);
+  for (let i = 0; i < 48; i += 2) {
+    await q('INSERT INTO telemetry (num, time, kind, data) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING', [nIn, new Date(now - i * 3600e3 - 90e3), 'environmentMetrics',
+      JSON.stringify({ temperature: 30, relativeHumidity: 35, barometricPressure: 1013 })]);
+  }
+  r = await call('POST', '/api/weather/settings', { sources: { nodes: true } });
+  r = await call('GET', '/api/weather?range=48h');
+  check('Sensor drinnen erkannt (Hinweis indoor, Node markiert), Temperatur ohne Sprünge auf 30 °C',
+    r.json.notes.includes('indoor') && r.json.sources.nodes.some((x) => x.num === nIn && x.indoor) && r.json.series.every((x) => x.temp == null || x.temp < 22),
+    JSON.stringify({ notes: r.json.notes, nodes: r.json.sources.nodes, temps: r.json.series.slice(-6).map((x) => x.temp) }));
+  r = await call('POST', '/api/weather/settings', { sources: { nodes: false } });
+  await q('DELETE FROM telemetry WHERE num = $1', [nIn]);
   r = await call('GET', '/api/weather?range=48h', undefined, { 'X-Conn': String(id2) });
   check('Funkwetter je verbundener Node (zweite ohne Sensor)', r.status === 200 && r.json.sources.own == null, r.text.slice(0, 200));
-  r = await call('POST', '/api/weather/settings', { apiKey: '', lat: '', lon: '', sources: { openMeteo: false } });
+  r = await call('POST', '/api/weather/settings', { apiKey: '', lat: '', lon: '' });
   check('Key und Standort löschen', r.json?.settings.keySet === false && r.json.settings.lat === null);
 
   // ==== 30: vermutlich unbeaufsichtigt ======================================================================================

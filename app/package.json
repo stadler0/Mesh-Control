@@ -1,6 +1,6 @@
 {
   "name": "mesh-control",
-  "version": "0.10.1",
+  "version": "0.10.2",
   "description": "Web panel for Meshtastic nodes over WiFi/Ethernet or USB: chat, nodes, map, telemetry history and all settings",
   "private": true,
   "license": "SEE LICENSE IN LICENSE",

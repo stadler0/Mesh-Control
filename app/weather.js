@@ -3,7 +3,7 @@
 // Quellen (frei kombinierbar, Einstellung in app_settings 'weather'):
 //   own        Umweltsensor der eigenen Node (environmentMetrics: Temperatur, Luftfeuchte, Luftdruck)
 //   nodes      über Funk empfangene Umweltdaten anderer Nodes (ausgewählte oder automatisch alle im Umkreis)
-//   openMeteo  Open-Meteo (optional): Bodenwerte und Höhenprofil (925/850 hPa) für die Position der Node, auch Vorhersage.
+//   openMeteo  Open-Meteo (immer an, nicht abwählbar): Bodenwerte und Höhenprofil (925/850 hPa) für die Position der Node, auch Vorhersage.
 //              Ohne API-Key die kostenlose API, mit Key der kommerzielle Zugang (customer-api.open-meteo.com).
 //
 // Physik (UKW/UHF, also auch 433/868/915 MHz): Die Reichweite über den Horizont hängt am Brechungsindex der Luft.
@@ -26,7 +26,7 @@ const httpErr = (status, message) => Object.assign(new Error(message), { status 
 const nodeId = (num) => `!${(num >>> 0).toString(16).padStart(8, '0')}`;
 const RANGES = { '48h': 2, '7d': 7, '30d': 30 };
 const CACHE_MS = 30 * 60e3;
-const DEFAULTS = { sources: { own: true, nodes: true, openMeteo: false }, nodes: [], radiusKm: 25, apiKey: '', lat: null, lon: null };
+const DEFAULTS = { sources: { own: true, nodes: true, openMeteo: true }, nodes: [], radiusKm: 25, apiKey: '', lat: null, lon: null };
 const HOURLY = ['temperature_2m', 'relative_humidity_2m', 'surface_pressure', 'precipitation', 'cloud_cover',
   'temperature_925hPa', 'relative_humidity_925hPa', 'geopotential_height_925hPa',
   'temperature_850hPa', 'relative_humidity_850hPa', 'geopotential_height_850hPa'];
@@ -77,12 +77,13 @@ function createWeather({ adminPool, log, getSession, fetchImpl = globalThis.fetc
   }
   async function init() {
     try { const o = JSON.parse((await get('weather')) || '{}'); cfg = { ...cfg, ...o, sources: { ...cfg.sources, ...(o.sources || {}) } }; } catch { /* Standard */ }
+    cfg.sources.openMeteo = true; // Grundlage (Höhenprofil, Vorhersage): immer an, Sensoren sind wählbar
   }
   const publicCfg = () => ({ sources: cfg.sources, nodes: cfg.nodes, radiusKm: cfg.radiusKm, keySet: !!cfg.apiKey, lat: cfg.lat, lon: cfg.lon });
 
   async function save(d = {}) {
     const n = JSON.parse(JSON.stringify(cfg));
-    if (d.sources && typeof d.sources === 'object') for (const k of ['own', 'nodes', 'openMeteo']) if (d.sources[k] !== undefined) n.sources[k] = !!d.sources[k];
+    if (d.sources && typeof d.sources === 'object') for (const k of ['own', 'nodes']) if (d.sources[k] !== undefined) n.sources[k] = !!d.sources[k];
     if (d.nodes !== undefined) {
       if (!Array.isArray(d.nodes) || d.nodes.length > 50) throw httpErr(400, 'Ungültige Auswahl der Nodes.');
       n.nodes = [...new Set(d.nodes.map((x) => Number(x) >>> 0).filter((x) => x > 0 && x !== 0xffffffff))];
@@ -173,17 +174,73 @@ function createWeather({ adminPool, log, getSession, fetchImpl = globalThis.fetc
     });
   }
 
-  async function sensorSeries(s, nums, from) {
-    if (!nums.length) return new Map();
-    const { rows } = await s.pool.query(`SELECT date_trunc('hour', time) AS h,
+  // Stundenwerte der Sensoren. Erst je Node und Stunde mitteln, dann über die Nodes (jede Node zählt gleich).
+  // Früher wurden alle Meldungen einer Stunde zusammen gemittelt: Eine Node, die nur alle ein, zwei Stunden sendet, war dann
+  // stundenweise dabei und stundenweise nicht, und die Kurve sprang (besonders, wenn sie drinnen misst).
+  // - Der letzte Wert einer Node gilt bis zu CARRY_H Stunden weiter, damit selten sendende Nodes nicht stundenweise fehlen.
+  // - Sensoren, deren Temperatur im Median mehr als INDOOR_DIFF °C vom Wettermodell (ohne Modell: vom Median der anderen,
+  //   mindestens zwei Sensoren) abweicht, messen offenbar drinnen oder in der Sonne: Temperatur und Luftfeuchte zählen nicht,
+  //   der Luftdruck schon (der ist drinnen derselbe).
+  const CARRY_H = 3;
+  const INDOOR_DIFF = 6;
+  async function sensorSeries(s, nums, from, refTemp = () => null) {
+    const out = new Map();
+    out.indoor = [];
+    if (!nums.length) return out;
+    const { rows } = await s.pool.query(`SELECT date_trunc('hour', time) AS h, num,
         avg((data->>'temperature')::float) FILTER (WHERE data ? 'temperature' AND (data->>'temperature')::float BETWEEN -50 AND 70) AS temp,
         -- Sensoren (z. B. SHT4x) melden bei gesättigter Luft leicht über 100 %: bis 105 % gilt als 100 %
         avg(least((data->>'relativeHumidity')::float, 100)) FILTER (WHERE (data->>'relativeHumidity')::float BETWEEN 1 AND 105) AS rh,
         avg((data->>'barometricPressure')::float) FILTER (WHERE (data->>'barometricPressure')::float BETWEEN 500 AND 1100) AS p,
         max(time) AS last
       FROM telemetry WHERE kind = 'environmentMetrics' AND num = ANY($1::bigint[]) AND time >= $2 AND time < now() + interval '1 hour'
-      GROUP BY 1 ORDER BY 1`, [nums, new Date(from)]);
-    return new Map(rows.map((r) => [r.h.getTime(), { temp: r.temp, rh: r.rh, p: r.p, last: r.last?.getTime() ?? null }]));
+      GROUP BY 1, 2 ORDER BY 1`, [nums, new Date(from)]);
+    const median = (a) => { const v = [...a].sort((x, y) => x - y); const m = v.length >> 1; return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2; };
+    const byHour = new Map();
+    const byNode = new Map();
+    for (const r of rows) {
+      const x = { h: r.h.getTime(), num: Number(r.num), temp: r.temp, rh: r.rh, p: r.p, last: r.last?.getTime() ?? null };
+      byHour.set(x.h, [...(byHour.get(x.h) || []), x]);
+      byNode.set(x.num, [...(byNode.get(x.num) || []), x]);
+    }
+    // Drinnen erkennen
+    for (const [num, l] of byNode) {
+      const diffs = [];
+      for (const x of l) {
+        if (x.temp == null) continue;
+        let ref = refTemp(x.h);
+        if (ref == null) {
+          const others = byHour.get(x.h).filter((y) => y.num !== num && y.temp != null).map((y) => y.temp);
+          if (others.length >= 2) ref = median(others);
+        }
+        if (ref != null) diffs.push(x.temp - ref);
+      }
+      if (diffs.length >= 3 && Math.abs(median(diffs)) > INDOOR_DIFF) out.indoor.push(num);
+    }
+    for (const num of out.indoor) for (const x of byNode.get(num)) { x.temp = null; x.rh = null; }
+    if (!byHour.size) return out;
+    // Stundenreihe: je Node der letzte Wert (höchstens CARRY_H Std. alt), dann Mittel über die Nodes
+    const hours = [...byHour.keys()];
+    const end = Math.min(Math.max(...hours) + (CARRY_H - 1) * H, hourOf(Date.now()));
+    const lastOf = new Map();   // num -> { temp: {v, h}, rh: …, p: …, last }
+    for (let t = Math.min(...hours); t <= end; t += H) {
+      for (const x of byHour.get(t) || []) {
+        const st = lastOf.get(x.num) || {};
+        for (const k of ['temp', 'rh', 'p']) if (x[k] != null) st[k] = { v: x[k], h: t };
+        if (x.last != null) st.last = x.last;
+        lastOf.set(x.num, st);
+      }
+      const o = { temp: null, rh: null, p: null, last: null };
+      for (const k of ['temp', 'rh', 'p']) {
+        const vals = [];
+        for (const st of lastOf.values()) {
+          if (st[k] && t - st[k].h < CARRY_H * H) { vals.push(st[k].v); if (o.last == null || st.last > o.last) o.last = st.last; }
+        }
+        if (vals.length) o[k] = vals.reduce((a, b) => a + b, 0) / vals.length;
+      }
+      if (o.temp != null || o.rh != null || o.p != null) out.set(t, o);
+    }
+    return out;
   }
 
   // Bewegte Nodes (Tracker, Handy in der Tasche): Stunden, in denen eine Node mehr als MOVED_KM von ihrem üblichen Standort
@@ -268,7 +325,6 @@ function createWeather({ adminPool, log, getSession, fetchImpl = globalThis.fetc
     const others = cfg.sources.nodes ? all.filter((x) => !x.self && (cfg.nodes.length ? cfg.nodes.includes(x.num) : autoPick(x))) : [];
     const own = cfg.sources.own ? all.find((x) => x.self) : null;
     const used = [...(own ? [own] : []), ...others];
-    const sensors = await sensorSeries(s, used.map((x) => x.num), from);
 
     let om = null, omError = null;
     if (cfg.sources.openMeteo) {
@@ -278,6 +334,8 @@ function createWeather({ adminPool, log, getSession, fetchImpl = globalThis.fetc
       }
     }
     const omBy = new Map((om?.rows || []).map((r) => [r.t, r]));
+    const sensors = await sensorSeries(s, used.map((x) => x.num), from, (t) => omBy.get(t)?.temperature_2m ?? null);
+    for (const x of used) if (sensors.indoor.includes(x.num)) x.indoor = true;
     const links = await linkSeries(s, from, home);
 
     // Stundenreihe der Vergangenheit
@@ -344,6 +402,7 @@ function createWeather({ adminPool, log, getSession, fetchImpl = globalThis.fetc
     if (!hasGrad) notes.push('noProfile');
     if (series.filter((r) => r.anom != null).length < 24) notes.push('fewLinks');
     if (links.moved) notes.push('moved');
+    if (sensors.indoor.length) notes.push('indoor');
 
     return {
       range, home: home ? { lat: home.lat, lon: home.lon } : null, settings: publicCfg(),
