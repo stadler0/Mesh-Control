@@ -44,6 +44,9 @@ everything in a database and gives you, in any browser including phones:
   (admin key, PKI), reboot them, set favourites
 - **Multiple nodes at the same time**: connect several nodes at once (default up to 8), switch the view in the header;
   each node has its own data store. Alerts, reports, automatic replies and metrics cover all connected nodes
+- **Several users with permissions per node** (own menu *Permissions*): admins and users with their own password and
+  two-factor sign-in; per node choose what users may do (not visible, read only, send messages, change settings), assign
+  an owner, add exceptions for single users. Messages and the change log show who did it
 - **Phone app at the same time**: the Meshtastic app connects to Mesh Control instead of the node (TCP relay), several
   apps at once, each with only its own answers and the messages it missed while away, and a rate limit so no app can
   overload the node
@@ -120,7 +123,7 @@ There are other self-hosted web interfaces for Meshtastic. In short, how they di
 | Risk levels and confirmation for dangerous settings | ✅ | ❓ | ❓ |
 | Verification after writing (re-reads the node and compares) | ✅ | ❓ | ❓ |
 | Create channels, import from link, share | ✅ | partly | ❓ |
-| Sign-in | password, TOTP | accounts, SSO, roles | password, TOTP |
+| Sign-in | accounts, roles, TOTP | accounts, SSO, roles | password, TOTP |
 | Phone app connected at the same time (TCP relay) | ✅ | ✅ | ❓ |
 | Notifications for new messages | ✅ ntfy, push | ✅ push, Apprise | ❓ |
 | Mobile-friendly, installable (PWA) | ✅ | ✅ | ❓ |
@@ -346,9 +349,14 @@ docker compose start app
 
 ## Security
 
-- Anyone signed in can **fully** control the node, including WiFi, security and LoRa settings. Wrong values can make the
-  node unreachable; recovery then only works via USB or Bluetooth with the app. Dangerous fields therefore require a
-  typed confirmation word.
+- **Admins** can **fully** control all nodes, including WiFi, security and LoRa settings. **Users** can only do what is set
+  per node under *Permissions*; every request is checked on the server. New nodes start as *read only* for users, and
+  whoever may read a node also sees its **direct messages**. Set a node to *not visible*, or limit a user to their own
+  nodes, if that is not what you want. Whoever runs the server can read everything in the database.
+- Automation, the relay for the phone app, alerts, backups and connections are for admins only. The relay port itself
+  has no sign-in: any device in the LAN can use the main node through it (`RELAY_PORT=0` turns it off).
+- Wrong settings can make the node unreachable; recovery then only works via USB or Bluetooth with the app. Dangerous
+  fields therefore require a typed confirmation word.
 - Defaults are **sign-in on** and **LAN only**. For remote access a VPN (e.g. WireGuard) is better than opening the port.
 - **Public mode** (`LAN_ONLY=false`, reachable from the internet) enforces: `AUTH=true` (the server refuses to start
   otherwise), **HTTPS** through a reverse proxy with `TRUST_PROXY=true` (plain HTTP only directly from the LAN) and
@@ -395,6 +403,7 @@ Browser ──HTTP/SSE──> app (Node.js) ──TCP 4403 or USB──> Meshtas
 | File | Purpose |
 |---|---|
 | `app/server.js` | HTTP, sign-in, routes |
+| `app/users.js` | users, roles, permissions per node |
 | `app/manager.js` | saved connections, several nodes connected at once, main node |
 | `app/syslog.js` | receiving and storing the radios' syslog (UDP) |
 | `app/weather.js` | radio weather: refractivity from sensors and Open-Meteo, comparison with reception |
@@ -433,7 +442,7 @@ reachability, rate limit, automation, network graph, reports, metrics, several n
 "probably unattended", notes and name history, hiding and deleting nodes, Null Island, aircraft, mentions, map marks,
 filtered export, signatures, beacons, status messages, transport, USB connections over a virtual serial port (needs
 `socat`, skipped otherwise), the device log over the connection, phone pairing and node approval for the companion app
-(a script plays the phone), password rule, two-factor sign-in and public mode (a second server behind a simulated
+(a script plays the phone), users and permissions per node, password rule, two-factor sign-in and public mode (a second server behind a simulated
 proxy)).
 Contributions are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md).
 

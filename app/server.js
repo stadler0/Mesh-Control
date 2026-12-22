@@ -2,6 +2,7 @@
 // - /login                Anmeldung (beim ersten Start: Passwort festlegen)
 // - /panel, /api/panel/*  Control Panel der verbundenen Node (Chat, Nodes, Karte, Status, Einstellungen)
 // - /api/connections*     gespeicherte Nodes, verbinden/trennen; /api/discover  Suche im LAN (mDNS); /api/serial/ports  USB-Geräte
+// - /api/users*           Benutzer und Rechte je Node (nur Admins)
 // - /api/health           Lebenszeichen (ohne Anmeldung, ohne Inhalte)
 'use strict';
 
@@ -30,6 +31,7 @@ const { createSyslog } = require('./syslog.js');
 const { createWeather } = require('./weather.js');
 const mfa = require('./mfa.js');
 const { createCompanion } = require('./companion.js');
+const { createUsers, needOf, atLeast } = require('./users.js');
 
 types.setTypeParser(20, (v) => Number(v)); // BIGINT -> Zahl (Node-Nummern sind 32 Bit)
 
@@ -56,7 +58,11 @@ const log = (...a) => console.log(new Date().toISOString(), ...a);
 const adminPool = new Pool({ connectionString: DB_URL, max: 3 });
 adminPool.on('error', (e) => log('Datenbank:', e.message));
 const root = pb.Root.fromJSON(require('./mesh.json'));
-const notifier = createNotifier({ adminPool, log, publicUrl: PUBLIC_URL });
+// Benutzer und Rechte (users.js). Nach einer Änderung enden die Live-Verbindungen des betroffenen Benutzers (id = null: die
+// aller Benutzer ohne Admin-Rolle); der Browser verbindet sich neu und wird dabei neu geprüft
+const users = createUsers({ adminPool, hashPassword: (pw) => hashPassword(pw), newPassword: () => mfa.newPassword(),
+  onChange: (id) => { if (id != null) dropTickets(id); for (const s of manager.sessions()) s.panel.dropStreams(id); } });
+const notifier = createNotifier({ adminPool, log, publicUrl: PUBLIC_URL, canSee: (userId, num) => (AUTH ? users.canSee(userId, num) : true) });
 const updates = createUpdateCheck({ current: VERSION, enabled: flag('UPDATE_CHECK', true), log });
 const backup = createBackup({ adminPool, dbUrl: DB_URL, log });
 let relay = null;
@@ -71,7 +77,7 @@ const manager = createManager({ adminPool, dbUrl: DB_URL, root, log, hooks: {
 } });
 // Companion-App (Handy leitet eine Bluetooth-Node per WebSocket weiter): meldet sich das Handy, sofort verbinden
 const companion = createCompanion({ adminPool, root, version: VERSION, log, onPhone: (connId) => { try { manager.reconnect(connId); } catch { /* nicht aktiv */ } },
-  notify: (msg) => notifier.alert(msg) });
+  notify: (msg) => notifier.alert(msg), claim: (num, ownerId) => users.claim(num, ownerId) });
 transport.setCompanion(companion);
 const retention = createRetention({ adminPool, log });
 const alerts = createAlerts({ adminPool, log, notifier, getSessions: () => manager.sessions(), getLang: () => getLang() });
@@ -182,7 +188,7 @@ const PUBLIC = !LAN_ONLY;
 const transportOk = (req) => !PUBLIC || isHttps(req) || directLan(req);
 
 // ---------------------------------------------------------------------------
-// Anmeldung: ein Administrator-Passwort (scrypt), Sitzungs-Cookie (HttpOnly, SameSite=Strict), Token nur als Hash in der Datenbank
+// Anmeldung: Benutzer mit eigenem Passwort (scrypt), Sitzungs-Cookie (HttpOnly, SameSite=Strict), Token nur als Hash in der Datenbank
 
 const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
 function hashPassword(pw) {
@@ -198,20 +204,18 @@ function checkPassword(pw, stored) {
   return crypto.timingSafeEqual(want, got);
 }
 const { passwordProblem } = mfa;
-// Zustand der Anmeldung: Passwort zu schwach (muss geändert werden), Zwei-Faktor an
-async function authState() {
-  const r = (await adminPool.query('SELECT weak, totp_secret IS NOT NULL AS mfa FROM app_auth WHERE id = 1')).rows[0];
-  return { weak: !!r?.weak, mfa: !!r?.mfa };
-}
-// Was eine angemeldete Sitzung zuerst erledigen muss, bevor das Panel freigegeben ist
-const restrictionOf = (st) => (st.weak ? 'password' : PUBLIC && !st.mfa ? 'mfa' : null);
-async function getLang() { return (await adminPool.query("SELECT value FROM app_settings WHERE key = 'lang'")).rows[0]?.value || 'en'; }
-async function setLang(v) {
+// Was eine angemeldete Sitzung zuerst erledigen muss, bevor das Panel freigegeben ist. u: Zeile aus app_users
+const restrictionOf = (u) => (u.weak || u.must_change ? 'password' : PUBLIC && !u.mfa ? 'mfa' : null);
+const ADMIN = { id: null, name: null, role: 'admin', max_level: 'manage' }; // AUTH=false: jede Anfrage
+const isAdmin = (u) => u.role === 'admin';
+// Sprache: je Benutzer; die Einstellung des Servers (vom Admin) gilt für die Anmeldeseite, Benachrichtigungen und als Vorgabe
+async function getLang(u) { return u?.lang || (await adminPool.query("SELECT value FROM app_settings WHERE key = 'lang'")).rows[0]?.value || 'en'; }
+async function setLang(v, u = ADMIN) {
   const lang = v === 'de' ? 'de' : 'en';
-  await adminPool.query("INSERT INTO app_settings (key, value) VALUES ('lang', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", [lang]);
+  if (u.id != null) await adminPool.query('UPDATE app_users SET lang = $2 WHERE id = $1', [u.id, lang]);
+  if (isAdmin(u)) await adminPool.query("INSERT INTO app_settings (key, value) VALUES ('lang', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", [lang]);
   return lang;
 }
-async function hasPassword() { return !!(await adminPool.query('SELECT 1 FROM app_auth WHERE id = 1')).rows[0]; }
 
 function cookieOf(req, name) {
   for (const part of String(req.headers.cookie || '').split(';')) {
@@ -223,18 +227,27 @@ function cookieOf(req, name) {
 const COOKIE = 'mc_session';
 const setCookie = (req, value, maxAge) => `${COOKIE}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${isHttps(req) ? '; Secure' : ''}`;
 
-async function loggedIn(req) {
-  if (!AUTH) return true;
+// Angemeldeter Benutzer (Zeile aus app_users) oder null
+async function userOf(req) {
+  if (!AUTH) return ADMIN;
   const tok = cookieOf(req, COOKIE);
-  if (!tok || tok.length > 100) return false;
-  const r = await adminPool.query(`UPDATE app_sessions SET last_used = now() WHERE token_hash = $1 AND last_used > now() - make_interval(days => ${SESSION_DAYS})
-                                   RETURNING token_hash`, [sha256(tok)]);
-  return !!r.rows[0];
+  if (!tok || tok.length > 100) return null;
+  const r = await adminPool.query(`UPDATE app_sessions s SET last_used = now() FROM app_users u
+    WHERE s.token_hash = $1 AND s.last_used > now() - make_interval(days => ${SESSION_DAYS}) AND u.id = s.user_id AND NOT u.disabled
+    RETURNING u.id, u.name, u.role, u.disabled, u.max_level, u.own_only, u.weak, u.must_change, u.totp_secret IS NOT NULL AS mfa, u.lang, u.created`, [sha256(tok)]);
+  return r.rows[0] || null;
 }
-async function newSession(req) {
+async function newSession(req, uid) {
   const tok = crypto.randomBytes(32).toString('base64url');
-  await adminPool.query('INSERT INTO app_sessions (token_hash, client) VALUES ($1,$2)', [sha256(tok), clientIp(req).slice(0, 64)]);
+  await adminPool.query('INSERT INTO app_sessions (token_hash, client, user_id) VALUES ($1,$2,$3)', [sha256(tok), clientIp(req).slice(0, 64), uid]);
+  await adminPool.query('UPDATE app_users SET last_login = now() WHERE id = $1', [uid]);
   return setCookie(req, tok, SESSION_DAYS * 86400);
+}
+// Alle Geräte eines Benutzers abmelden (offene Live-Verbindungen eingeschlossen)
+async function endSessions(uid) {
+  await adminPool.query('DELETE FROM app_sessions WHERE user_id = $1', [uid]);
+  dropTickets(uid);
+  for (const s of manager.sessions()) s.panel.dropStreams(uid);
 }
 
 // Fehlversuche je Adresse: höchstens 10 in 15 Minuten; insgesamt (alle Adressen zusammen) höchstens 100
@@ -254,88 +267,99 @@ setInterval(() => { const now = Date.now(); for (const [ip, l] of fails) if (!l.
 // Ticket (5 Minuten, höchstens 5 Code-Versuche), mit dem der Code eingelöst wird. Tickets nur im Speicher.
 const tickets = new Map();
 const TICKET_MS = 5 * 60000;
+const dropTickets = (uid) => { for (const [k, t] of tickets) if (t.uid === uid) tickets.delete(k); };
 setInterval(() => { const now = Date.now(); for (const [k, t] of tickets) if (t.exp < now) tickets.delete(k); }, 60000).unref();
 
 // Code prüfen: 6 Ziffern = TOTP (jeder Zeitschritt nur einmal), sonst Wiederherstellungscode (einmal verwendbar).
 // secretCol: 'totp_secret' (Anmeldung, Abschalten) oder 'totp_pending' (Einrichtung). Ergebnis: 'totp' | 'recovery' | null
-async function checkCode(code, secretCol = 'totp_secret') {
+async function checkCode(uid, code, secretCol = 'totp_secret') {
   const c = String(code || '').trim();
-  const r = (await adminPool.query(`SELECT ${secretCol} AS secret, totp_last FROM app_auth WHERE id = 1`)).rows[0];
+  const r = (await adminPool.query(`SELECT ${secretCol} AS secret, totp_last FROM app_users WHERE id = $1`, [uid])).rows[0];
   if (!r?.secret) return null;
   if (/^\d{6}$/.test(c.replace(/\s/g, ''))) {
     const step = mfa.verifyTotp(r.secret, c, r.totp_last);
     if (step == null) return null;
     // Zeitschritt verbrauchen (gleichzeitige Anfragen mit demselben Code: nur eine gewinnt)
-    const u = await adminPool.query('UPDATE app_auth SET totp_last = $1 WHERE id = 1 AND totp_last < $1 RETURNING 1', [step]);
+    const u = await adminPool.query('UPDATE app_users SET totp_last = $1 WHERE id = $2 AND totp_last < $1 RETURNING 1', [step, uid]);
     return u.rows[0] ? 'totp' : null;
   }
   if (secretCol === 'totp_secret' && mfa.isRecoveryShape(c)) {
-    const u = await adminPool.query('UPDATE app_recovery SET used = now() WHERE code_hash = $1 AND used IS NULL RETURNING 1', [mfa.hashRecovery(c)]);
+    const u = await adminPool.query('UPDATE app_recovery SET used = now() WHERE code_hash = $1 AND user_id = $2 AND used IS NULL RETURNING 1', [mfa.hashRecovery(c), uid]);
     return u.rows[0] ? 'recovery' : null;
   }
   return null;
 }
-async function passwordMatches(pw) {
-  const r = await adminPool.query('SELECT pw_hash FROM app_auth WHERE id = 1');
-  return !!r.rows[0] && typeof pw === 'string' && pw.length <= 200 && checkPassword(pw, r.rows[0].pw_hash);
+const okPassword = (pw, hash) => typeof pw === 'string' && pw.length <= 200 && checkPassword(pw, hash);
+const NO_USER = hashPassword(crypto.randomBytes(16).toString('hex')); // unbekannter Name: genauso lange rechnen wie bei einem bekannten
+async function passwordMatches(uid, pw) {
+  const r = await adminPool.query('SELECT pw_hash FROM app_users WHERE id = $1', [uid]);
+  return !!r.rows[0] && okPassword(pw, r.rows[0].pw_hash);
 }
-async function newRecovery() {
+async function newRecovery(uid) {
   const codes = mfa.newRecoveryCodes();
-  await adminPool.query('DELETE FROM app_recovery');
-  for (const c of codes) await adminPool.query('INSERT INTO app_recovery (code_hash) VALUES ($1)', [mfa.hashRecovery(c)]);
+  await adminPool.query('DELETE FROM app_recovery WHERE user_id = $1', [uid]);
+  for (const c of codes) await adminPool.query('INSERT INTO app_recovery (code_hash, user_id) VALUES ($1, $2)', [mfa.hashRecovery(c), uid]);
   return codes;
 }
-const recoveryLeft = async () => Number((await adminPool.query('SELECT count(*) FROM app_recovery WHERE used IS NULL')).rows[0].count);
+const recoveryLeft = async (uid) => Number((await adminPool.query('SELECT count(*) FROM app_recovery WHERE used IS NULL AND user_id = $1', [uid])).rows[0].count);
 
 async function authRoute(req, res, p) {
   if (p === '/api/auth/status') {
-    const li = await loggedIn(req);
-    const st = AUTH ? await authState() : { weak: false, mfa: false };
-    return send(res, 200, { auth: AUTH, setup: AUTH && !(await hasPassword()), loggedIn: li, lang: await getLang(), public: PUBLIC, mfa: st.mfa,
-      restrict: li && AUTH ? restrictionOf(st) : null, recoveryLeft: li && st.mfa ? await recoveryLeft() : undefined });
+    const u = await userOf(req);
+    const n = AUTH ? await users.count() : 0;
+    // names: die Anmeldeseite fragt erst nach dem Benutzernamen, wenn es mehrere Benutzer gibt
+    return send(res, 200, { auth: AUTH, setup: AUTH && !n, names: n > 1, loggedIn: !!u, lang: await getLang(u), public: PUBLIC, mfa: !!u?.mfa,
+      user: u ? { id: u.id, name: u.name, role: u.role } : null, mustChange: !!u?.must_change,
+      restrict: u && AUTH ? restrictionOf(u) : null, recoveryLeft: u?.mfa ? await recoveryLeft(u.id) : undefined });
   }
   if (req.method !== 'POST') return send(res, 405, { error: 'Nicht erlaubt' });
   const ip = clientIp(req);
   if (p === '/api/auth/logout') {
     const tok = cookieOf(req, COOKIE);
-    if (tok) await adminPool.query('DELETE FROM app_sessions WHERE token_hash = $1', [sha256(tok)]);
+    if (tok) {
+      const r = await adminPool.query('DELETE FROM app_sessions WHERE token_hash = $1 RETURNING user_id', [sha256(tok)]);
+      if (r.rows[0]) for (const s of manager.sessions()) s.panel.dropStreams(r.rows[0].user_id);
+    }
     return send(res, 200, { ok: true }, undefined, { 'Set-Cookie': setCookie(req, '', 0) });
   }
   if (!AUTH) return send(res, 400, { error: 'Die Anmeldung ist abgeschaltet (AUTH=false).' });
   const d = await readJson(req, 4096);
   if (p === '/api/auth/setup') {
-    if (await hasPassword()) return send(res, 409, { error: 'Es ist bereits ein Passwort festgelegt.' });
+    if (await users.count()) return send(res, 409, { error: 'Es ist bereits ein Passwort festgelegt.' });
     // Öffentlich erreichbar: Wer zuerst kommt, legt das Passwort fest. Deshalb nur direkt aus dem LAN (oder per ADMIN_PASSWORD).
     if (PUBLIC && !directLan(req)) return send(res, 403, { error: 'Im öffentlichen Modus lässt sich das erste Passwort nur direkt aus dem lokalen Netz oder über ADMIN_PASSWORD in der .env festlegen.' });
     const bad = passwordProblem(d.password);
     if (bad) return send(res, 400, { error: bad });
-    await adminPool.query('INSERT INTO app_auth (id, pw_hash) VALUES (1, $1) ON CONFLICT (id) DO NOTHING', [hashPassword(d.password)]);
+    const uid = await users.createFirst(d.name, hashPassword(d.password));
+    if (uid == null) return send(res, 409, { error: 'Es ist bereits ein Passwort festgelegt.' });
     if (d.lang) await setLang(d.lang);
     log(`Passwort festgelegt (von ${ip})`);
-    return send(res, 200, { ok: true, restrict: restrictionOf(await authState()) }, undefined, { 'Set-Cookie': await newSession(req) });
+    return send(res, 200, { ok: true, restrict: restrictionOf(await users.get(uid)) }, undefined, { 'Set-Cookie': await newSession(req, uid) });
   }
   if (p === '/api/auth/login') {
     if (tooMany(ip)) return send(res, 429, { error: 'Zu viele Fehlversuche. Bitte 15 Minuten warten.' });
-    if (!(await passwordMatches(d.password))) {
+    const who = await users.forLogin(d.name);
+    if (!okPassword(d.password, who?.pw_hash || NO_USER) || !who) {
       noteFail(ip);
       log(`Anmeldung fehlgeschlagen (von ${ip})`);
-      return send(res, 401, { error: 'Passwort falsch.' });
+      return send(res, 401, { error: (await users.count()) > 1 ? 'Benutzername oder Passwort falsch.' : 'Passwort falsch.' });
     }
+    if (who.disabled) { log(`Anmeldung abgelehnt, Zugang gesperrt (von ${ip})`); return send(res, 403, { error: 'Dieser Zugang ist gesperrt. Bitte an den Admin wenden.' }); }
     // Ältere Passwörter, die der Regel nicht entsprechen, müssen nach der Anmeldung geändert werden
-    await adminPool.query('UPDATE app_auth SET weak = $1 WHERE id = 1', [!!passwordProblem(d.password)]);
-    const st = await authState();
+    await adminPool.query('UPDATE app_users SET weak = $1 WHERE id = $2', [!!passwordProblem(d.password), who.id]);
+    const st = await users.get(who.id);
     if (st.mfa) {
       const ticket = crypto.randomBytes(24).toString('base64url');
-      tickets.set(ticket, { exp: Date.now() + TICKET_MS, tries: 0 });
+      tickets.set(ticket, { uid: who.id, exp: Date.now() + TICKET_MS, tries: 0 });
       return send(res, 200, { mfa: true, ticket });
     }
-    return send(res, 200, { ok: true, restrict: restrictionOf(st) }, undefined, { 'Set-Cookie': await newSession(req) });
+    return send(res, 200, { ok: true, restrict: restrictionOf(st), mustChange: st.must_change }, undefined, { 'Set-Cookie': await newSession(req, who.id) });
   }
   if (p === '/api/auth/mfa') {
     if (tooMany(ip)) return send(res, 429, { error: 'Zu viele Fehlversuche. Bitte 15 Minuten warten.' });
     const t = typeof d.ticket === 'string' ? tickets.get(d.ticket) : null;
     if (!t || t.exp < Date.now()) { if (t) tickets.delete(d.ticket); return send(res, 401, { error: 'Die Anmeldung ist abgelaufen. Bitte das Passwort neu eingeben.', expired: true }); }
-    const kind = await checkCode(d.code);
+    const kind = await checkCode(t.uid, d.code);
     if (!kind) {
       noteFail(ip);
       if (++t.tries >= 5) { tickets.delete(d.ticket); return send(res, 401, { error: 'Zu viele falsche Codes. Bitte das Passwort neu eingeben.', expired: true }); }
@@ -344,49 +368,54 @@ async function authRoute(req, res, p) {
     }
     tickets.delete(d.ticket);
     if (kind === 'recovery') log(`Anmeldung mit Wiederherstellungscode (von ${ip})`);
-    return send(res, 200, { ok: true, recovery: kind === 'recovery', recoveryLeft: await recoveryLeft(), restrict: restrictionOf(await authState()) }, undefined, { 'Set-Cookie': await newSession(req) });
+    const st = await users.get(t.uid);
+    if (!st || st.disabled) return send(res, 403, { error: 'Dieser Zugang ist gesperrt. Bitte an den Admin wenden.' });
+    return send(res, 200, { ok: true, recovery: kind === 'recovery', recoveryLeft: await recoveryLeft(t.uid), restrict: restrictionOf(st), mustChange: st.must_change }, undefined, { 'Set-Cookie': await newSession(req, t.uid) });
   }
   // Ab hier nur angemeldet
-  if (!(await loggedIn(req))) return send(res, 401, { error: 'Nicht angemeldet', login: true });
+  const me = await userOf(req);
+  if (!me) return send(res, 401, { error: 'Nicht angemeldet', login: true });
+  const uid = me.id;
   if (p === '/api/auth/password') {
     if (tooMany(ip)) return send(res, 429, { error: 'Zu viele Fehlversuche. Bitte 15 Minuten warten.' });
-    if (!(await passwordMatches(d.old))) { noteFail(ip); return send(res, 401, { error: 'Bisheriges Passwort falsch.' }); }
+    if (!(await passwordMatches(uid, d.old))) { noteFail(ip); return send(res, 401, { error: 'Bisheriges Passwort falsch.' }); }
     const bad = passwordProblem(d.password);
     if (bad) return send(res, 400, { error: bad });
     if (d.password === d.old) return send(res, 400, { error: 'Das neue Passwort muss sich vom bisherigen unterscheiden.' });
-    await adminPool.query('UPDATE app_auth SET pw_hash = $1, weak = false, changed = now() WHERE id = 1', [hashPassword(d.password)]);
-    await adminPool.query('DELETE FROM app_sessions'); // alle Geräte abmelden
+    await adminPool.query('UPDATE app_users SET pw_hash = $1, weak = false, must_change = false WHERE id = $2', [hashPassword(d.password), uid]);
+    await endSessions(uid); // alle Geräte abmelden
     log(`Passwort geändert (von ${ip})`);
-    return send(res, 200, { ok: true, restrict: restrictionOf(await authState()) }, undefined, { 'Set-Cookie': await newSession(req) });
+    return send(res, 200, { ok: true, restrict: restrictionOf(await users.get(uid)) }, undefined, { 'Set-Cookie': await newSession(req, uid) });
   }
   // Zwei-Faktor einrichten: 1. Schlüssel erzeugen (noch nicht aktiv), 2. mit Passwort und erstem Code bestätigen
   if (p === '/api/auth/mfa/setup') {
-    if ((await authState()).mfa) return send(res, 409, { error: 'Die Zwei-Faktor-Anmeldung ist schon eingerichtet.' });
+    if (me.mfa) return send(res, 409, { error: 'Die Zwei-Faktor-Anmeldung ist schon eingerichtet.' });
     const secret = mfa.newSecret();
-    await adminPool.query('UPDATE app_auth SET totp_pending = $1 WHERE id = 1', [secret]);
-    const label = PUBLIC_HOST || hostOf(req) || 'Mesh Control';
+    await adminPool.query('UPDATE app_users SET totp_pending = $1 WHERE id = $2', [secret, uid]);
+    const host = PUBLIC_HOST || hostOf(req) || 'Mesh Control';
+    const label = (await users.count()) > 1 ? `${me.name} · ${host}` : host;
     return send(res, 200, { secret, uri: mfa.otpauthUri(secret, label.slice(0, 80)) });
   }
   if (p === '/api/auth/mfa/enable') {
     if (tooMany(ip)) return send(res, 429, { error: 'Zu viele Fehlversuche. Bitte 15 Minuten warten.' });
-    if ((await authState()).mfa) return send(res, 409, { error: 'Die Zwei-Faktor-Anmeldung ist schon eingerichtet.' });
-    if (!(await passwordMatches(d.password))) { noteFail(ip); return send(res, 401, { error: 'Passwort falsch.' }); }
-    if (!(await checkCode(d.code, 'totp_pending'))) { noteFail(ip); return send(res, 400, { error: 'Code falsch. Uhrzeit auf dem Handy prüfen und den aktuellen Code eingeben.' }); }
-    await adminPool.query('UPDATE app_auth SET totp_secret = totp_pending, totp_pending = NULL WHERE id = 1 AND totp_pending IS NOT NULL');
-    const codes = await newRecovery();
-    await adminPool.query('DELETE FROM app_sessions'); // andere Geräte haben keinen zweiten Faktor gezeigt
+    if (me.mfa) return send(res, 409, { error: 'Die Zwei-Faktor-Anmeldung ist schon eingerichtet.' });
+    if (!(await passwordMatches(uid, d.password))) { noteFail(ip); return send(res, 401, { error: 'Passwort falsch.' }); }
+    if (!(await checkCode(uid, d.code, 'totp_pending'))) { noteFail(ip); return send(res, 400, { error: 'Code falsch. Uhrzeit auf dem Handy prüfen und den aktuellen Code eingeben.' }); }
+    await adminPool.query('UPDATE app_users SET totp_secret = totp_pending, totp_pending = NULL WHERE id = $1 AND totp_pending IS NOT NULL', [uid]);
+    const codes = await newRecovery(uid);
+    await endSessions(uid); // andere Geräte haben keinen zweiten Faktor gezeigt
     log(`Zwei-Faktor-Anmeldung eingeschaltet (von ${ip})`);
-    return send(res, 200, { ok: true, codes, restrict: restrictionOf(await authState()) }, undefined, { 'Set-Cookie': await newSession(req) });
+    return send(res, 200, { ok: true, codes, restrict: restrictionOf(await users.get(uid)) }, undefined, { 'Set-Cookie': await newSession(req, uid) });
   }
   if (p === '/api/auth/mfa/disable' || p === '/api/auth/mfa/recovery') {
     if (tooMany(ip)) return send(res, 429, { error: 'Zu viele Fehlversuche. Bitte 15 Minuten warten.' });
-    if (!(await authState()).mfa) return send(res, 409, { error: 'Die Zwei-Faktor-Anmeldung ist nicht eingerichtet.' });
+    if (!me.mfa) return send(res, 409, { error: 'Die Zwei-Faktor-Anmeldung ist nicht eingerichtet.' });
     if (p.endsWith('/disable') && PUBLIC) return send(res, 400, { error: 'Im öffentlichen Modus (LAN_ONLY=false) ist die Zwei-Faktor-Anmeldung Pflicht.' });
-    if (!(await passwordMatches(d.password))) { noteFail(ip); return send(res, 401, { error: 'Passwort falsch.' }); }
-    if (!(await checkCode(d.code))) { noteFail(ip); return send(res, 400, { error: 'Code falsch.' }); }
-    if (p.endsWith('/recovery')) { log(`Neue Wiederherstellungscodes erzeugt (von ${ip})`); return send(res, 200, { ok: true, codes: await newRecovery() }); }
-    await adminPool.query('UPDATE app_auth SET totp_secret = NULL, totp_pending = NULL WHERE id = 1');
-    await adminPool.query('DELETE FROM app_recovery');
+    if (!(await passwordMatches(uid, d.password))) { noteFail(ip); return send(res, 401, { error: 'Passwort falsch.' }); }
+    if (!(await checkCode(uid, d.code))) { noteFail(ip); return send(res, 400, { error: 'Code falsch.' }); }
+    if (p.endsWith('/recovery')) { log(`Neue Wiederherstellungscodes erzeugt (von ${ip})`); return send(res, 200, { ok: true, codes: await newRecovery(uid) }); }
+    await adminPool.query('UPDATE app_users SET totp_secret = NULL, totp_pending = NULL WHERE id = $1', [uid]);
+    await adminPool.query('DELETE FROM app_recovery WHERE user_id = $1', [uid]);
     log(`Zwei-Faktor-Anmeldung ausgeschaltet (von ${ip})`);
     return send(res, 200, { ok: true });
   }
@@ -399,8 +428,29 @@ async function authRoute(req, res, p) {
 // Welche der verbundenen Nodes meint die Anfrage? Header X-Conn (fetch) oder ?conn= (EventSource, Links); sonst die Haupt-Node
 const connOf = (req, url) => req.headers['x-conn'] || url.searchParams.get('conn') || null;
 
+// Sicht eines Benutzers auf die verbundenen Nodes. Admin: alles wie gehabt. Sonst nur Nodes, die er sehen darf; gewünschte
+// Node nicht erlaubt oder nicht da: die erste erlaubte. level je Verbindung und owner zeigt die Oberfläche an.
+async function viewFor(u, id) {
+  const rights = await users.rightsOf(u), owners = await users.owners();
+  const numOf = (c) => c.session?.num ?? c.nodeNum;
+  const extra = (c) => ({ level: isAdmin(u) ? 'manage' : rights(numOf(c)), owner: owners.get(numOf(c)) || null });
+  if (isAdmin(u)) {
+    const st = manager.state(id);
+    return { rights, state: { ...st, level: 'manage', connections: st.connections.map((c) => ({ ...c, ...extra(c) })) } };
+  }
+  const list = manager.state().connections.filter((c) => atLeast(rights(numOf(c)), 'read')).map((c) => ({ ...c, ...extra(c) }));
+  const pick = list.find((c) => String(c.id) === String(id)) || list.find((c) => c.session) || list[0];
+  const st = pick ? manager.state(pick.id) : { active: null, link: null, session: null, opening: false, error: null, maxActive: 0, maxCompanion: 0 };
+  return { rights, state: { ...st, primary: list.find((c) => c.primary)?.id ?? null, level: pick?.level || 'none', connections: list } };
+}
+
 async function connectionsRoute(req, res, p, url) {
-  if (p === '/api/connections' && req.method === 'GET') return send(res, 200, { list: await manager.list(), state: manager.state(connOf(req, url)) });
+  if (p === '/api/connections' && req.method === 'GET') {
+    const v = await viewFor(req.mcUser, connOf(req, url));
+    const list = await manager.list();
+    return send(res, 200, { list: isAdmin(req.mcUser) ? list : list.filter((c) => atLeast(v.rights(c.node_num), 'read')), state: v.state });
+  }
+  if (!isAdmin(req.mcUser)) return send(res, 403, { error: ONLY_ADMIN });
   if (p === '/api/discover' && req.method === 'GET') return send(res, 200, await discover(url.searchParams.get('secs')));
   if (p === '/api/serial/ports' && req.method === 'GET') {
     const used = manager.serialInUse();
@@ -439,6 +489,7 @@ async function connectionsRoute(req, res, p, url) {
 // Companion-App: Handy koppeln (Token einmalig als Link/QR-Code), Token erneuern, Liste
 
 // Adresse, unter der das Handy den Server erreicht: PUBLIC_URL, sonst wie die Oberfläche gerade aufgerufen wird
+const ONLY_ADMIN = 'Das darf nur ein Admin.';
 const baseUrl = (req) => PUBLIC_URL || `${isHttps(req) ? 'https' : 'http'}://${String(req.headers.host || '').slice(0, 200)}`;
 const pairLink = (base, token, name, access) => `meshcontrol://pair?u=${encodeURIComponent(base)}&t=${encodeURIComponent(token)}&n=${encodeURIComponent(name)}&a=${access}`;
 
@@ -450,7 +501,10 @@ async function companionRoute(req, res, p) {
     const name = String(d.name || '').trim().slice(0, 60) || 'Handy';
     const access = d.access === undefined ? 'data' : d.access;
     if (!companion.ACCESS.includes(access)) return send(res, 400, { error: 'Ungültige Angabe' });
-    const dev = await companion.pair(name, access);
+    // Besitzer: bekommt die erste Node dieses Handys zugewiesen
+    const owner = d.ownerId == null ? null : Number(d.ownerId);
+    if (owner != null && !(await users.get(owner))) return send(res, 400, { error: 'Benutzer nicht gefunden' });
+    const dev = await companion.pair(name, access, owner);
     const row = await manager.add({ name, kind: 'companion', host: dev.host, pairing: true });
     await manager.activate(row.id).catch((e) => log('Companion: Verbindung nicht aktiviert:', e.message));
     const base = baseUrl(req);
@@ -491,6 +545,34 @@ async function companionRoute(req, res, p) {
 }
 
 // ---------------------------------------------------------------------------
+// Benutzer und Berechtigungen (nur Admins)
+
+async function usersRoute(req, res, p) {
+  const self = req.mcUser.id;
+  if (p === '/api/users' && req.method === 'GET') return send(res, 200, { auth: AUTH, me: self, ...(await users.view()) });
+  if (req.method !== 'POST') return send(res, 405, { error: 'Nicht erlaubt' });
+  if (!AUTH) return send(res, 400, { error: 'Die Anmeldung ist abgeschaltet (AUTH=false).' });
+  const by = `(von ${req.mcUser.name}, ${clientIp(req)})`;
+  const d = await readJson(req, 4096);
+  const done = async (extra = {}) => send(res, 200, { ok: true, auth: AUTH, me: self, ...(await users.view()), ...extra });
+  if (p === '/api/users') { const c = await users.create(d); log(`Benutzer „${c.name}“ angelegt ${by}`); return done({ created: c }); }
+  if (p === '/api/users/node') { await users.setNode(d); log(`Rechte der Node ${Number(d.num).toString(16)} geändert ${by}`); return done(); }
+  if (p === '/api/users/node-user') { await users.setNodeUser(d); log(`Ausnahme für Benutzer ${Number(d.userId)} an Node ${Number(d.num).toString(16)}: ${d.level || 'keine'} ${by}`); return done(); }
+  const m = /^\/api\/users\/(\d{1,9})(?:\/(reset|delete))?$/.exec(p);
+  if (!m) return send(res, 404, { error: 'Nicht gefunden' });
+  const id = Number(m[1]);
+  if (m[2] === 'reset') { const c = await users.reset(id, self); log(`Passwort von „${c.name}“ zurückgesetzt ${by}`); return done({ created: c }); }
+  if (m[2] === 'delete') { await users.remove(id, self); log(`Benutzer ${id} gelöscht ${by}`); return done(); }
+  await users.update(id, d, self);
+  log(`Benutzer ${id} geändert ${by}`);
+  return done();
+}
+
+// Was Benutzer ohne Admin-Rolle außerhalb von /api/panel/ aufrufen dürfen; alles andere dort ist Sache des Admins
+const USER_ROUTES = new Set(['GET /api/connections', 'POST /api/settings/lang', 'GET /api/notify', 'POST /api/notify/subscribe', 'POST /api/notify/unsubscribe', 'POST /api/notify/test',
+  'GET /api/about', 'GET /api/weather']);
+
+// ---------------------------------------------------------------------------
 
 async function route(req, res) {
   const url = new URL(req.url, 'http://x');
@@ -529,10 +611,13 @@ async function route(req, res) {
   }
 
   // Ab hier nur angemeldet
-  const ok = await loggedIn(req);
+  const u = await userOf(req);
+  const ok = !!u;
+  req.mcUser = u;
+  req.mcIp = clientIp(req);
   // Angemeldet, aber zuerst Passwort ändern (entspricht nicht der Regel) bzw. Zwei-Faktor einrichten (öffentlicher Modus):
   // bis dahin nur die Anmeldeseite, die genau das anbietet
-  const restrict = ok && AUTH ? restrictionOf(await authState()) : null;
+  const restrict = ok && AUTH ? restrictionOf(u) : null;
   if (restrict && (p === '/panel' || p === '/panel/')) return redirect(res, '/login');
   if (restrict && p.startsWith('/api/')) return send(res, 403, { error: restrict === 'mfa' ? 'Zuerst die Zwei-Faktor-Anmeldung einrichten.' : 'Zuerst das Passwort ändern.', restrict });
   if (p === '/panel' || p === '/panel/') return ok ? send(res, 200, page('panel.html'), 'text/html; charset=utf-8') : redirect(res, '/login');
@@ -545,17 +630,20 @@ async function route(req, res) {
   // Schreibende Aufrufe nur aus der eigenen Oberfläche (eigener Header erzwingt bei fremden Seiten einen CORS-Preflight, den wir nie erlauben)
   if (req.method !== 'GET' && req.headers['x-panel-ui'] !== '1') return send(res, 403, { error: 'Anfrage nicht zulässig' });
 
+  if (!isAdmin(u) && !p.startsWith('/api/panel/') && !USER_ROUTES.has(`${req.method} ${p}`)) return send(res, 403, { error: ONLY_ADMIN });
+  if (p === '/api/users' || p.startsWith('/api/users/')) return usersRoute(req, res, p);
   if (p.startsWith('/api/connections') || p === '/api/discover' || p === '/api/serial/ports') return connectionsRoute(req, res, p, url);
   if (p.startsWith('/api/companion')) return companionRoute(req, res, p);
-  if (p === '/api/settings/lang' && req.method === 'POST') return send(res, 200, { lang: await setLang((await readJson(req, 1024)).lang) });
+  if (p === '/api/settings/lang' && req.method === 'POST') return send(res, 200, { lang: await setLang((await readJson(req, 1024)).lang, u) });
   // Benachrichtigungen
-  if (p === '/api/notify' && req.method === 'GET') return send(res, 200, await notifier.view());
+  if (p === '/api/notify' && req.method === 'GET') return send(res, 200, await notifier.view(u));
   if (p === '/api/notify' && req.method === 'POST') return send(res, 200, await notifier.save(await readJson(req, 8192)));
-  if (p === '/api/notify/subscribe' && req.method === 'POST') return send(res, 200, await notifier.subscribe(await readJson(req, 8192), clientIp(req)));
-  if (p === '/api/notify/unsubscribe' && req.method === 'POST') return send(res, 200, await notifier.unsubscribe((await readJson(req, 8192)).endpoint));
-  if (p === '/api/notify/test' && req.method === 'POST') return send(res, 200, await notifier.test(await getLang()));
+  if (p === '/api/notify/subscribe' && req.method === 'POST') return send(res, 200, await notifier.subscribe(await readJson(req, 8192), clientIp(req), u));
+  if (p === '/api/notify/unsubscribe' && req.method === 'POST') return send(res, 200, await notifier.unsubscribe((await readJson(req, 8192)).endpoint, u));
+  if (p === '/api/notify/test' && req.method === 'POST') return send(res, 200, await notifier.test(await getLang(u), u));
   // Version, Update-Hinweis, Weiterleitung
   if (p === '/api/about' && req.method === 'GET') {
+    if (!isAdmin(u)) return send(res, 200, { version: VERSION, update: { enabled: false }, relay: null, metrics: false, syslog: null });
     return send(res, 200, { version: VERSION, update: updates.state(), relay: relay ? relay.state() : { port: 0, clients: [] }, metrics: metrics.enabled, syslog: syslog.state() });
   }
   if (p === '/api/about/check' && req.method === 'POST') { await updates.check(); return send(res, 200, { update: updates.state() }); }
@@ -596,10 +684,33 @@ async function route(req, res) {
   if (p === '/api/syslog/settings' && req.method === 'POST') return send(res, 200, await syslog.save(await readJson(req, 1024)));
   if (p === '/api/syslog/clear' && req.method === 'POST') return send(res, 200, await syslog.clear((await readJson(req, 1024)).src));
   // Funkwetter (Ausbreitungsbedingungen aus Wetterdaten), je verbundener Node
-  if (p === '/api/weather' && req.method === 'GET') return send(res, 200, await weather.view(connOf(req, url), url.searchParams.get('range')));
+  if (p === '/api/weather' && req.method === 'GET') {
+    let conn = connOf(req, url);
+    if (!isAdmin(u)) {
+      const v = await viewFor(u, conn);
+      if (!v.state.session) return send(res, 503, { error: 'Es ist keine Node verbunden.', noSession: true });
+      conn = v.state.active.id;
+    }
+    return send(res, 200, await weather.view(conn, url.searchParams.get('range')));
+  }
   if (p === '/api/weather/settings' && req.method === 'POST') return send(res, 200, await weather.save(await readJson(req, 8192)));
   if (p.startsWith('/api/panel/')) {
-    const conn = connOf(req, url);
+    let conn = connOf(req, url), state = null, level = 'manage';
+    if (!isAdmin(u)) {
+      const v = await viewFor(u, conn);
+      state = v.state;
+      // Lesen: notfalls die erste erlaubte Node zeigen (wie beim Admin die Haupt-Node). Schreiben nie auf eine andere als die gemeinte
+      if (req.method !== 'GET' && conn != null && String(state.active?.id) !== String(conn)) {
+        return send(res, 403, { error: 'Diese Node ist nicht verbunden oder für dich nicht freigegeben. Bitte die Seite neu laden.', connGone: true });
+      }
+      if (!state.session) return send(res, 503, { error: 'Es ist keine Node verbunden, die für dich freigegeben ist.', noSession: true, state });
+      conn = state.active.id;
+      level = v.rights(state.session.num);
+      if (!atLeast(level, needOf(req.method, p))) {
+        return send(res, 403, { error: needOf(req.method, p) === 'send' ? 'Mit dieser Node darfst du nur lesen.' : 'Dafür fehlt dir das Recht an dieser Node.', level });
+      }
+    }
+    req.mcLevel = level;
     // Ausdrücklich gewählte Node ist nicht (mehr) verbunden: Lesen zeigt die Haupt-Node, Schreiben darf nicht dort landen
     // (z. B. ein Tab, in dem die Node noch ausgewählt ist, die in einem anderen Tab getrennt wurde)
     if (conn != null && req.method !== 'GET' && !manager.has(conn)) {
@@ -607,7 +718,7 @@ async function route(req, res) {
     }
     const panel = manager.panel(conn);
     if (!panel) {
-      const st = manager.state(conn);
+      const st = state || manager.state(conn);
       return send(res, 503, { error: st.active ? 'Die Node ist noch nicht verbunden.' : 'Es ist keine Node verbunden.', noSession: true, state: st });
     }
     return panel.route(req, res, p, url);
@@ -643,6 +754,7 @@ async function start() {
     }
   }
   if (PUBLIC && !AUTH) throw new Error('LAN_ONLY=false (öffentlich erreichbar) geht nur mit AUTH=true');
+  await adminPool.query(fs.readFileSync(path.join(__dirname, 'app-schema.sql'), 'utf8')); // app_companions verweist auf app_users
   await companion.init();
   await manager.init();
   await notifier.init();
@@ -657,10 +769,10 @@ async function start() {
     relay = createRelay({ port: RELAY_PORT, extraPorts: RELAY_EXTRA_PORTS, root, log, getLink: () => manager.link(), getMyNum: () => manager.session()?.num ?? null,
       rateLimit: flag('RELAY_RATE_LIMIT', true), isAllowed: (ip) => PRIVATE.test(ip) });
   }
-  if (AUTH && process.env.ADMIN_PASSWORD && !(await hasPassword())) {
+  if (AUTH && process.env.ADMIN_PASSWORD && !(await users.count())) {
     const bad = passwordProblem(process.env.ADMIN_PASSWORD);
     if (bad) throw new Error(`ADMIN_PASSWORD: ${bad}`);
-    await adminPool.query('INSERT INTO app_auth (id, pw_hash) VALUES (1, $1) ON CONFLICT (id) DO NOTHING', [hashPassword(process.env.ADMIN_PASSWORD)]);
+    await users.createFirst('admin', hashPassword(process.env.ADMIN_PASSWORD));
     log('Passwort aus ADMIN_PASSWORD übernommen');
   }
   await adminPool.query(`DELETE FROM app_sessions WHERE last_used < now() - make_interval(days => ${SESSION_DAYS})`);

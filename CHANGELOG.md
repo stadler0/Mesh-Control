@@ -3,6 +3,18 @@
 ## Unreleased
 
 ### Features
+- **Several users with roles:** the existing sign-in becomes the first **admin** (name `admin`, same password, two-factor
+  and sessions). Admins add users under the new menu item **Permissions**; each user gets a one-time password and sets
+  their own at the first sign-in, with their own two-factor sign-in. As long as there is only one user, the sign-in page
+  asks only for the password as before. The last admin cannot be deleted, blocked or downgraded
+- **Permissions per node:** choose what users may do with each node (not visible, read only, send messages, change
+  settings), assign an **owner** (may always send, optionally change settings) and add exceptions for single users. Users
+  can also be limited in general or to their own nodes. New nodes start as *read only*; whoever may read a node also sees
+  its direct messages. Changes apply immediately, also to open pages
+- **Who did it:** messages sent from the panel and the change log show the user. Unread counters and language are now per
+  user; browser push only reports nodes the user may see
+- **Owner when pairing a phone:** the first node that comes in through the phone is assigned to the chosen user. The
+  permissions per phone moved from *Connection* to *Permissions*
 - **Permissions per phone (companion app):** choose for each phone whether Mesh Control may only receive data, also send
   messages, or also change the settings of its node. The lower of this setting and the one in the app applies. Phones
   paired before this version keep all permissions here, so the switch in the app decides as before

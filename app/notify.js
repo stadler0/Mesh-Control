@@ -23,7 +23,8 @@ function mentions(text, names) {
 }
 const MAX_PER_MINUTE = 20;
 
-function createNotifier({ adminPool, log, publicUrl }) {
+function createNotifier({ adminPool, log, publicUrl, canSee = () => true }) {
+  // canSee(userId, num): darf dieser Benutzer von der Node hören? num = null: Meldung für Admins (Warnungen, Berichte)
   let settings = JSON.parse(JSON.stringify(DEFAULTS));
   let vapid = null;
   const sentIds = new Map(); // Paket-ID -> Zeit (gegen doppelte Meldungen)
@@ -36,6 +37,8 @@ function createNotifier({ adminPool, log, publicUrl }) {
 
   async function init() {
     await adminPool.query(`CREATE TABLE IF NOT EXISTS app_push_subs (endpoint TEXT PRIMARY KEY, sub JSONB NOT NULL, created TIMESTAMPTZ NOT NULL DEFAULT now(), client TEXT)`);
+    // v0.11: Abo gehört einem Benutzer. Ohne Eintrag (von vor v0.11 oder AUTH=false): wie bisher alle Meldungen
+    await adminPool.query('ALTER TABLE app_push_subs ADD COLUMN IF NOT EXISTS user_id INT REFERENCES app_users(id) ON DELETE CASCADE');
     const s = await get('notify');
     if (s) { try { const o = JSON.parse(s); settings = { ...DEFAULTS, ...o, ntfy: { ...DEFAULTS.ntfy, ...(o.ntfy || {}) } }; } catch { /* Standard */ } }
     const v = await get('vapid');
@@ -46,7 +49,13 @@ function createNotifier({ adminPool, log, publicUrl }) {
   }
 
   // Ansicht für die Oberfläche: Token nie im Klartext zurückgeben
-  async function view() {
+  // Benutzer ohne Admin-Rolle sehen nur ihre eigenen Push-Abos, nichts über ntfy (das Thema ist der Zugang dazu)
+  const isUser = (u) => u?.role === 'user';
+  async function view(user) {
+    if (isUser(user)) {
+      const n = (await adminPool.query('SELECT count(*)::int AS n FROM app_push_subs WHERE user_id = $1', [user.id])).rows[0].n;
+      return { dm: settings.dm, channels: settings.channels, mentions: settings.mentions, chanModes: settings.chanModes || {}, ntfy: null, push: { publicKey: vapid.publicKey, subscriptions: n } };
+    }
     const subs = (await adminPool.query('SELECT count(*)::int AS n FROM app_push_subs')).rows[0].n;
     return { dm: settings.dm, channels: settings.channels, mentions: settings.mentions, chanModes: settings.chanModes || {},
       ntfy: { enabled: settings.ntfy.enabled, url: settings.ntfy.url, topic: settings.ntfy.topic, tokenSet: !!settings.ntfy.token },
@@ -81,17 +90,18 @@ function createNotifier({ adminPool, log, publicUrl }) {
     return view();
   }
 
-  async function subscribe(sub, client) {
+  async function subscribe(sub, client, user) {
     if (!sub || typeof sub.endpoint !== 'string' || !/^https:\/\//.test(sub.endpoint) || !sub.keys?.p256dh || !sub.keys?.auth) {
       throw Object.assign(new Error('Ungültiges Push-Abo.'), { status: 400 });
     }
-    await adminPool.query('INSERT INTO app_push_subs (endpoint, sub, client) VALUES ($1,$2,$3) ON CONFLICT (endpoint) DO UPDATE SET sub = EXCLUDED.sub',
-      [sub.endpoint, JSON.stringify({ endpoint: sub.endpoint, keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth } }), client || null]);
-    return view();
+    await adminPool.query('INSERT INTO app_push_subs (endpoint, sub, client, user_id) VALUES ($1,$2,$3,$4) ON CONFLICT (endpoint) DO UPDATE SET sub = EXCLUDED.sub, user_id = EXCLUDED.user_id',
+      [sub.endpoint, JSON.stringify({ endpoint: sub.endpoint, keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth } }), client || null, user?.id ?? null]);
+    return view(user);
   }
-  async function unsubscribe(endpoint) {
+  // Die Adresse kennt nur der Browser selbst: Wer sie nennt, darf das Abo beenden (auch das eines früher angemeldeten Benutzers)
+  async function unsubscribe(endpoint, user) {
     await adminPool.query('DELETE FROM app_push_subs WHERE endpoint = $1', [String(endpoint || '')]);
-    return view();
+    return view(user);
   }
 
   // ---- Senden ----------------------------------------------------------------------------------------------------------
@@ -108,10 +118,11 @@ function createNotifier({ adminPool, log, publicUrl }) {
     if (!r.ok) throw new Error(`ntfy antwortet ${r.status}`);
     return true;
   }
-  async function sendPush({ title, body, conv, url, tag }) {
-    const { rows } = await adminPool.query('SELECT endpoint, sub FROM app_push_subs');
+  async function sendPush({ title, body, conv, url, tag, num = null }, onlyUser) {
+    const { rows } = await adminPool.query('SELECT endpoint, sub, user_id FROM app_push_subs');
     let ok = 0;
     for (const r of rows) {
+      if (onlyUser !== undefined ? r.user_id !== onlyUser : r.user_id != null && !(await canSee(r.user_id, num))) continue;
       try {
         await webpush.sendNotification(r.sub, JSON.stringify({ title, body, tag: tag || conv || 'mesh-control', url: linkOf({ conv, url }) || '/panel' }), { TTL: 3600 });
         ok++;
@@ -131,11 +142,11 @@ function createNotifier({ adminPool, log, publicUrl }) {
     await Promise.allSettled([sendNtfy(msg).catch((e) => log('ntfy:', e.message)), sendPush(msg)]);
   }
 
-  async function test(lang) {
+  async function test(lang, user) {
     const msg = lang === 'de'
       ? { title: 'Mesh Control', body: 'Test: Benachrichtigungen funktionieren.' }
       : { title: 'Mesh Control', body: 'Test: notifications are working.' };
-    const [n, p] = await Promise.allSettled([sendNtfy(msg), sendPush(msg)]);
+    const [n, p] = await Promise.allSettled(isUser(user) ? [false, sendPush(msg, user.id)] : [sendNtfy(msg), sendPush(msg)]);
     return {
       ntfy: n.status === 'fulfilled' ? (n.value ? 'ok' : 'off') : n.reason.message,
       push: p.status === 'fulfilled' ? p.value : 0,
@@ -169,7 +180,7 @@ function createNotifier({ adminPool, log, publicUrl }) {
       if (sentIds.size > 2000) for (const [k, v] of sentIds) { if (Date.now() - v > 3600000) sentIds.delete(k); }
       const from = session.core.nodeName(t.from);
       const title = dm ? from : `${mentioned ? '@ ' : ''}${session.core.channelName(t.channel || 0)} · ${from}`;
-      deliver({ title, body: String(t.text).slice(0, 300), conv: dm ? `dm:${t.from}` : `ch:${t.channel || 0}`, tags: mentioned ? 'bell' : undefined }).catch((e) => log('Benachrichtigung:', e.message));
+      deliver({ num: me, title, body: String(t.text).slice(0, 300), conv: dm ? `dm:${t.from}` : `ch:${t.channel || 0}`, tags: mentioned ? 'bell' : undefined }).catch((e) => log('Benachrichtigung:', e.message));
     }
   }
 

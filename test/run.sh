@@ -58,6 +58,11 @@ if [ $RC -eq 0 ]; then
   PANEL_URL="http://127.0.0.1:$PORT" PANEL_PASSWORD=$PW MOCK4_PORT=${TEST_MOCK4_PORT:-14406} MOCK4_HTTP=${TEST_MOCK4_HTTP:-18085} node test/companion-test.js
   RC=$?
 fi
+# Benutzer und Rechte je Node (v0.11), braucht beide Mock-Nodes
+if [ $RC -eq 0 ]; then
+  PANEL_URL="http://127.0.0.1:$PORT" PANEL_PASSWORD=$PW MOCK2_PORT=$MPORT2 node test/users-test.js
+  RC=$?
+fi
 # v0.10 zuletzt: trennt alle Nodes und startet einen zweiten Server im öffentlichen Modus auf derselben Datenbank
 if [ $RC -eq 0 ]; then
   PANEL_URL="http://127.0.0.1:$PORT" PANEL_PASSWORD=$PW PUBLIC_PORT=${TEST_PUBLIC_PORT:-18084} node test/v10-test.js

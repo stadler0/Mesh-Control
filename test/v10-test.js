@@ -36,11 +36,11 @@ function hashPassword(pw) {
 }
 // Nächster gültiger TOTP-Code, der noch nicht verbraucht ist (wartet notfalls auf den nächsten Zeitschritt)
 async function freshCode(secret) {
-  const last = Number((await db.query('SELECT totp_last FROM app_auth WHERE id = 1')).rows[0].totp_last);
+  const last = Number((await db.query('SELECT totp_last FROM app_users WHERE id = 1')).rows[0].totp_last);
   while (mfa.stepOf() <= last) await sleep(1000);
   return mfa.totp(secret);
 }
-const secretNow = async () => (await db.query('SELECT totp_secret FROM app_auth WHERE id = 1')).rows[0].totp_secret;
+const secretNow = async () => (await db.query('SELECT totp_secret FROM app_users WHERE id = 1')).rows[0].totp_secret;
 
 (async () => {
   let r, cookie;
@@ -64,7 +64,7 @@ const secretNow = async () => (await db.query('SELECT totp_secret FROM app_auth 
 
   console.log('Schwaches Passwort aus älterer Version: Wechsel ist Pflicht');
   const WEAK = 'weakpass1';
-  await db.query('UPDATE app_auth SET pw_hash = $1 WHERE id = 1', [hashPassword(WEAK)]);
+  await db.query('UPDATE app_users SET pw_hash = $1 WHERE id = 1', [hashPassword(WEAK)]);
   r = await req(BASE, 'POST', '/api/auth/login', { password: WEAK });
   cookie = r.cookie;
   check('Anmeldung klappt, verlangt aber Passwortwechsel', r.status === 200 && r.json?.restrict === 'password', r.text);
@@ -162,7 +162,7 @@ const secretNow = async () => (await db.query('SELECT totp_secret FROM app_auth 
     r = await req(PUB, 'GET', '/api/health', undefined, { headers: proxyHttp });
     check('Lebenszeichen bleibt ohne HTTPS erreichbar', r.status === 200, r.text);
     r = await req(PUB, 'GET', '/api/auth/status', undefined, { headers: proxyHttps });
-    check('Über den Proxy mit HTTPS erreichbar, Status meldet public', r.status === 200 && r.json?.public === true && r.json?.mfa === true, r.text);
+    check('Über den Proxy mit HTTPS erreichbar, Status meldet public', r.status === 200 && r.json?.public === true && r.json?.loggedIn === false, r.text);
     r = await req(PUB, 'GET', '/api/auth/status');
     check('Direkt aus dem LAN auch per HTTP erreichbar', r.status === 200, r.text);
 
@@ -191,7 +191,7 @@ const secretNow = async () => (await db.query('SELECT totp_secret FROM app_auth 
 
     // Erstes Passwort: im öffentlichen Modus nur direkt aus dem LAN
     await db.query('DELETE FROM app_sessions');
-    await db.query('DELETE FROM app_auth');
+    await db.query('DELETE FROM app_users');
     r = await req(PUB, 'POST', '/api/auth/setup', { password: 'Neu-Passwort1!' }, { headers: proxyHttps });
     check('Erstes Passwort über den Proxy abgelehnt', r.status === 403 && /lokalen Netz/.test(r.json?.error || ''), r.text);
     r = await req(PUB, 'POST', '/api/auth/setup', { password: 'schwach' });

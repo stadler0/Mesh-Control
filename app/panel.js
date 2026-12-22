@@ -79,7 +79,14 @@ function createPanel({ pool, core, log, scrub, mesh }) {
       req.on('error', reject);
     });
   }
-  const clientOf = (req) => (req.socket.remoteAddress || '').replace(/^::ffff:/, '');
+  // Auslöser einer Sendung oder Änderung: "Name@Adresse" (ohne Anmeldung nur die Adresse); byOf holt den Namen wieder heraus
+  const clientOf = (req) => { const ip = req.mcIp || (req.socket.remoteAddress || '').replace(/^::ffff:/, ''); return req.mcUser?.name ? `${req.mcUser.name}@${ip}` : ip; };
+  const byOf = (client) => { const i = String(client || '').lastIndexOf('@'); return i > 0 ? client.slice(0, i) : null; };
+  // Live-Verbindungen beenden (Rechte geändert, abgemeldet): Der Browser verbindet sich neu und wird dabei neu geprüft
+  // userId = null: alle Benutzer ohne Admin-Rolle
+  function dropStreams(userId) {
+    for (const r of [...sse]) if (userId == null ? r.mcRole === 'user' : r.mcUserId === userId) { sse.delete(r); try { r.end(); } catch { /* weg */ } }
+  }
   const myNum = () => core.myNum;
   const isLoaded = () => loadedAt > 0 && myNum() != null && Object.keys(core.config).length > 0;
 
@@ -306,9 +313,11 @@ function createPanel({ pool, core, log, scrub, mesh }) {
   const shortOf = (num) => core.shortName(num >>> 0);
   const insights = createInsights({ pool, myNum, nameOf: (n) => nameOf(n), shortOf: (n) => shortOf(n) });
 
-  async function conversations() {
+  async function conversations(user) {
     const me = myNum();
-    const seenDefault = installed;
+    // Gelesen-Stand je Benutzer; ohne eigenen gilt der gemeinsame von vor v0.11. Neue Benutzer beginnen mit "alles gelesen"
+    const uid = user?.id ?? 0;
+    const seenDefault = user?.role === 'user' && user.created > installed ? user.created : installed;
     const [lastRx, unread, lastOut, reads] = await Promise.all([
       // Auch eigene Texte aus einer App an derselben Node (is_local): sonst fehlt ein dort begonnenes Gespräch bis zur ersten Antwort
       pool.query(`SELECT DISTINCT ON (conv) conv, rx_time AS time, text, is_local FROM (
@@ -316,10 +325,11 @@ function createPanel({ pool, core, log, scrub, mesh }) {
             rx_time, payload->>'text' AS text, is_local
           FROM packets WHERE port = 'TEXT_MESSAGE_APP' AND NOT replay AND (to_num = $2 OR (to_num = $1) <> is_local)) x
         ORDER BY conv, rx_time DESC`, [me, BROADCAST]),
-      pool.query(`SELECT conv, count(*)::int AS n FROM (
+      pool.query(`SELECT x.conv, count(*)::int AS n FROM (
           SELECT CASE WHEN p.to_num = $2 THEN 'ch:' || p.channel ELSE 'dm:' || p.from_num END AS conv, p.rx_time
           FROM packets p WHERE p.port = 'TEXT_MESSAGE_APP' AND NOT p.replay AND NOT p.is_local AND (p.to_num = $2 OR p.to_num = $1)) x
-        LEFT JOIN panel_read r USING (conv) WHERE x.rx_time > COALESCE(r.seen_at, $3) GROUP BY conv`, [me, BROADCAST, seenDefault]),
+        LEFT JOIN panel_read r USING (conv) LEFT JOIN panel_read_user u ON u.conv = x.conv AND u.user_id = $4
+        WHERE x.rx_time > GREATEST(COALESCE(u.seen_at, r.seen_at, $3), $3) GROUP BY x.conv`, [me, BROADCAST, seenDefault, uid]),
       pool.query(`SELECT DISTINCT ON (to_num, channel) to_num, channel, time, text FROM panel_out WHERE kind = 'text'
                   ORDER BY to_num, channel, time DESC`),
       pool.query('SELECT conv, seen_at FROM panel_read'),
@@ -389,7 +399,7 @@ function createPanel({ pool, core, log, scrub, mesh }) {
         signed: !!r.xeddsa_signed,
       });
     }
-    for (const r of out.rows) list.push({ key: `o${r.id}`, dir: 'out', source: r.client === AUTO_CLIENT ? 'bot' : 'panel', time: r.time, text: r.text, status: r.status, detail: r.detail, relayed: !!r.relayed, packetId: Number(r.packet_id), replyId: Number(r.reply_id) || null, emoji: !!r.emoji });
+    for (const r of out.rows) list.push({ key: `o${r.id}`, dir: 'out', source: r.client === AUTO_CLIENT ? 'bot' : 'panel', by: byOf(r.client), time: r.time, text: r.text, status: r.status, detail: r.detail, relayed: !!r.relayed, packetId: Number(r.packet_id), replyId: Number(r.reply_id) || null, emoji: !!r.emoji });
     list.sort((a, b) => new Date(a.time) - new Date(b.time));
     const full = inc.rows.length >= lim || out.rows.length >= lim;
     let hasMore = false, hasNewer = false;
@@ -452,7 +462,7 @@ function createPanel({ pool, core, log, scrub, mesh }) {
     const m = /^([po])(\d+)$/.exec(key || '');
     if (!m) throw httpErr(400, 'Unbekannte Nachricht');
     if (m[1] === 'o') {
-      const r = (await pool.query(`SELECT id, time, kind, to_num, channel, packet_id, hop_limit, status, detail, status_time, ack_from, ${RELAYED_SQL} FROM panel_out WHERE id = $1`, [Number(m[2])])).rows[0];
+      const r = (await pool.query(`SELECT id, time, kind, to_num, channel, packet_id, hop_limit, status, detail, status_time, ack_from, client, ${RELAYED_SQL} FROM panel_out WHERE id = $1`, [Number(m[2])])).rows[0];
       if (!r) throw httpErr(404, 'Nachricht nicht gefunden');
       // Erster Weiterleiter: steht im Weiterleiter-Byte der impliziten Quittung der eigenen Node (sie hat genau diesen Nachbarn
       // weitersenden hören). Bei mehreren Weiterleitungen zählt die erste gehörte.
@@ -472,7 +482,7 @@ function createPanel({ pool, core, log, scrub, mesh }) {
         }
       }
       const ackFrom = r.ack_from == null || Number(r.ack_from) === 0 ? null : Number(r.ack_from);
-      return { key, dir: 'out', source: 'panel', packetId: Number(r.packet_id) || null, sentAt: r.time, statusTime: r.status_time, status: r.status, detail: r.detail,
+      return { key, dir: 'out', source: 'panel', by: byOf(r.client), packetId: Number(r.packet_id) || null, sentAt: r.time, statusTime: r.status_time, status: r.status, detail: r.detail,
         hopLimit: r.hop_limit, channel: r.channel, to: Number(r.to_num), toName: Number(r.to_num) === BROADCAST ? null : nameOf(Number(r.to_num)),
         relayed: !!r.relayed, ackFrom, ackFromName: ackFrom == null ? null : nameOf(ackFrom), relayByte, relay };
     }
@@ -498,9 +508,10 @@ function createPanel({ pool, core, log, scrub, mesh }) {
     };
   }
 
-  async function markRead(conv) {
+  async function markRead(conv, user) {
     if (!/^(ch|dm):\d+$/.test(conv || '')) throw httpErr(400, 'Unbekanntes Gespräch');
-    await pool.query(`INSERT INTO panel_read (conv, seen_at) VALUES ($1, now()) ON CONFLICT (conv) DO UPDATE SET seen_at = now()`, [conv]);
+    if (user?.id != null) await pool.query(`INSERT INTO panel_read_user (user_id, conv, seen_at) VALUES ($1, $2, now()) ON CONFLICT (user_id, conv) DO UPDATE SET seen_at = now()`, [user.id, conv]);
+    else await pool.query(`INSERT INTO panel_read (conv, seen_at) VALUES ($1, now()) ON CONFLICT (conv) DO UPDATE SET seen_at = now()`, [conv]);
     return { ok: true };
   }
 
@@ -547,7 +558,7 @@ function createPanel({ pool, core, log, scrub, mesh }) {
     const pkt = core.encodePacket({ to, channel: ch, portnum: 1, payload: new TextEncoder().encode(text), wantAck: true, replyId, emoji });
     const row = await insertOut({ kind: 'text', to, channel: ch, text, packetId: pkt.id, hopLimit: core.hopLimit(), client, replyId, emoji });
     enqueue({ id: pkt.id, b64: Buffer.from(pkt.bytes).toString('base64'), gapMs: 1500, label: emoji ? 'Reaktion' : 'Text' });
-    const msg = { key: `o${row.id}`, dir: 'out', source: client === AUTO_CLIENT ? 'bot' : 'panel', time: row.time, text, status: 'pending', packetId: Number(row.packet_id), conv: convOf(to, ch), replyId: replyId || null, emoji };
+    const msg = { key: `o${row.id}`, dir: 'out', source: client === AUTO_CLIENT ? 'bot' : 'panel', by: byOf(client), time: row.time, text, status: 'pending', packetId: Number(row.packet_id), conv: convOf(to, ch), replyId: replyId || null, emoji };
     emit('sent', { id: row.id, packetId: Number(row.packet_id), conv: msg.conv, status: 'pending' });
     return msg;
   }
@@ -1654,8 +1665,8 @@ function createPanel({ pool, core, log, scrub, mesh }) {
   }
 
   async function auditList(limit) {
-    const { rows } = await pool.query('SELECT id, time, action, target, old, new, status, detail FROM panel_audit ORDER BY id DESC LIMIT $1', [clamp(Number(limit) || 30, 1, 200)]);
-    return rows;
+    const { rows } = await pool.query('SELECT id, time, action, target, old, new, status, detail, client FROM panel_audit ORDER BY id DESC LIMIT $1', [clamp(Number(limit) || 30, 1, 200)]);
+    return rows.map(({ client, ...r }) => ({ ...r, by: byOf(client) }));
   }
 
   // ---- Export (CSV/JSON) --------------------------------------------------------------------------------------------------
@@ -1810,18 +1821,24 @@ function createPanel({ pool, core, log, scrub, mesh }) {
     const client = clientOf(req);
     try {
       if (p === '/api/panel/events' && req.method === 'GET') {
-        if (sse.size >= 12) return json(res, 429, { error: 'Zu viele offene Live-Verbindungen' });
+        if (sse.size >= 40) return json(res, 429, { error: 'Zu viele offene Live-Verbindungen' });
         res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no', 'X-Content-Type-Options': 'nosniff' });
         res.write('retry: 3000\n\n');
+        res.mcUserId = req.mcUser?.id ?? null;
+        res.mcRole = req.mcUser?.role;
         sse.add(res);
         res.on('close', () => sse.delete(res));
         return undefined;
       }
-      if (p === '/api/panel/state' && req.method === 'GET') return json(res, 200, await getState());
-      if (p === '/api/panel/conversations' && req.method === 'GET') return json(res, 200, await conversations());
+      if (p === '/api/panel/state' && req.method === 'GET') {
+        const st = await getState();
+        if (req.mcLevel === 'read') st.link.blocked = { ...st.link.blocked, send: 'Mit dieser Node darfst du nur lesen.' };
+        return json(res, 200, st);
+      }
+      if (p === '/api/panel/conversations' && req.method === 'GET') return json(res, 200, await conversations(req.mcUser));
       if (p === '/api/panel/messages' && req.method === 'GET') return json(res, 200, await messages(url.searchParams.get('conv'), url.searchParams.get('before'), url.searchParams.get('limit'), url.searchParams.get('after')));
       if (p === '/api/panel/message-info' && req.method === 'GET') return json(res, 200, await messageInfo(url.searchParams.get('key')));
-      if (p === '/api/panel/read' && req.method === 'POST') return json(res, 200, await markRead((await readJson(req)).conv));
+      if (p === '/api/panel/read' && req.method === 'POST') return json(res, 200, await markRead((await readJson(req)).conv, req.mcUser));
       if (p === '/api/panel/send' && req.method === 'POST') return json(res, 200, await sendText(await readJson(req), client));
       if (p === '/api/panel/nodes' && req.method === 'GET') return json(res, 200, await nodes());
       if (p === '/api/panel/reach' && req.method === 'POST') return json(res, 200, await saveReach(await readJson(req)));
@@ -1956,7 +1973,7 @@ function createPanel({ pool, core, log, scrub, mesh }) {
   }
 
   return {
-    init, route, afterIngest, onStatus, attachLink, linkState, dispose, isReady: () => ready, _test: { isLoaded },
+    init, route, dropStreams, afterIngest, onStatus, attachLink, linkState, dispose, isReady: () => ready, _test: { isLoaded },
     sendText, activeChannels, isLoaded, report, BROADCAST, MAX_TEXT_BYTES,
   };
 }

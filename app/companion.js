@@ -34,7 +34,7 @@ const KEY_RE = /^phone-(\d{1,9})$/;
 
 const nodeId = (num) => `!${(Number(num) >>> 0).toString(16).padStart(8, '0')}`;
 
-function createCompanion({ adminPool, root, version = '', log, onPhone = () => {}, notify = () => {} }) {
+function createCompanion({ adminPool, root, version = '', log, onPhone = () => {}, notify = () => {}, claim = async () => {} }) {
   // maxPayload: ein Frame hat höchstens 4 + 512 Byte; etwas Luft für mehrere Frames in einer Nachricht
   const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024, perMessageDeflate: false });
   const phones = new Map(); // host ("phone-<id>") -> { ws, stream, ip, since, num, access, appAccess, protocol }
@@ -62,7 +62,8 @@ function createCompanion({ adminPool, root, version = '', log, onPhone = () => {
       ADD COLUMN IF NOT EXISTS access TEXT NOT NULL DEFAULT 'manage' CHECK (access IN ('data', 'send', 'manage')),
       ADD COLUMN IF NOT EXISTS app_access TEXT,
       ADD COLUMN IF NOT EXISTS app_version TEXT,
-      ADD COLUMN IF NOT EXISTS protocol INT`);
+      ADD COLUMN IF NOT EXISTS protocol INT,
+      ADD COLUMN IF NOT EXISTS owner_id INT REFERENCES app_users(id) ON DELETE SET NULL`); // Besitzer für die erste Node (users.js)
   }
 
   // Hinweis an die App (wird dort im Zustand angezeigt); Binärdaten bleiben dem Datenstrom vorbehalten
@@ -74,8 +75,8 @@ function createCompanion({ adminPool, root, version = '', log, onPhone = () => {
   function blocked(p, need) {
     if (need === 'remote') return 'Andere Nodes lassen sich über ein Handy nicht verwalten.';
     if (rank(p.access) < rank(need)) {
-      return need === 'send' ? 'Mesh Control darf über dieses Handy nur Daten empfangen. Ändern unter Verbindung › Gespeicherte Nodes.'
-        : 'Einstellungen dürfen über dieses Handy nicht geändert werden. Ändern unter Verbindung › Gespeicherte Nodes.';
+      return need === 'send' ? 'Mesh Control darf über dieses Handy nur Daten empfangen. Ändern unter Berechtigungen.'
+        : 'Einstellungen dürfen über dieses Handy nicht geändert werden. Ändern unter Berechtigungen.';
     }
     if (p.appAccess && rank(p.appAccess) < rank(need)) {
       return need === 'send' ? 'Das Senden ist in der App auf dem Handy nicht freigegeben.' : 'Das Ändern von Einstellungen ist in der App auf dem Handy nicht freigegeben.';
@@ -108,6 +109,8 @@ function createCompanion({ adminPool, root, version = '', log, onPhone = () => {
       if (!any) {
         // erste Node nach der Kopplung: gehört zu diesem Handy
         await adminPool.query("INSERT INTO app_companion_nodes (companion_id, node_num, status, decided) VALUES ($1, $2, 'allowed', now()) ON CONFLICT DO NOTHING", [id, num]);
+        const owner = (await adminPool.query('SELECT owner_id FROM app_companions WHERE id = $1', [id])).rows[0]?.owner_id;
+        if (owner != null) await claim(num, owner);
         log(`Companion: Node ${nodeId(num)} an Handy „${phoneName}“ gebunden`);
         return true;
       }
@@ -134,9 +137,9 @@ function createCompanion({ adminPool, root, version = '', log, onPhone = () => {
   }
 
   // Neues Handy koppeln: Eintrag + Token; die Verbindung legt der Aufrufer an (host = keyOf(id))
-  async function pair(name, access = 'data') {
+  async function pair(name, access = 'data', ownerId = null) {
     const token = crypto.randomBytes(32).toString('base64url');
-    const { rows } = await adminPool.query('INSERT INTO app_companions (name, token_hash, access) VALUES ($1, $2, $3) RETURNING id', [String(name).slice(0, 60), sha256(token), access]);
+    const { rows } = await adminPool.query('INSERT INTO app_companions (name, token_hash, access, owner_id) VALUES ($1, $2, $3, $4) RETURNING id', [String(name).slice(0, 60), sha256(token), access, ownerId]);
     return { id: rows[0].id, host: keyOf(rows[0].id), token };
   }
   // Recht des Handys ändern; gilt sofort, auch für eine laufende Verbindung

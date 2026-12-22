@@ -34,6 +34,14 @@ CREATE TABLE IF NOT EXISTS panel_read (
   seen_at  TIMESTAMPTZ NOT NULL
 );
 
+-- v0.11: dasselbe je Benutzer (app_users.id). panel_read gilt weiter, solange ein Benutzer hier keinen eigenen Stand hat
+CREATE TABLE IF NOT EXISTS panel_read_user (
+  user_id  INT NOT NULL,
+  conv     TEXT NOT NULL,
+  seen_at  TIMESTAMPTZ NOT NULL,
+  PRIMARY KEY (user_id, conv)
+);
+
 -- Wer hat wann welche Einstellung der Node geändert (nur Werte der freigegebenen Felder, nie Schlüssel oder Passwörter)
 CREATE TABLE IF NOT EXISTS panel_audit (
   id      BIGSERIAL PRIMARY KEY,

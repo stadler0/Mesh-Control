@@ -82,4 +82,14 @@ function passwordProblem(pw) {
   return null;
 }
 
-module.exports = { base32Encode, base32Decode, newSecret, hotp, totp, stepOf, verifyTotp, otpauthUri, newRecoveryCodes, normRecovery, isRecoveryShape, hashRecovery, passwordProblem, PW_RULE };
+// Einmal-Passwort für neue oder zurückgesetzte Benutzer: gut abtippbar, erfüllt die Regel (etwa 70 Bit)
+const PW_ALPHA = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789';
+function newPassword() {
+  for (;;) {
+    const c = Array.from({ length: 12 }, () => PW_ALPHA[crypto.randomInt(PW_ALPHA.length)]).join('');
+    const pw = `${c.slice(0, 4)}-${c.slice(4, 8)}-${c.slice(8)}`;
+    if (!passwordProblem(pw)) return pw;
+  }
+}
+
+module.exports = { base32Encode, base32Decode, newSecret, hotp, totp, stepOf, verifyTotp, otpauthUri, newRecoveryCodes, normRecovery, isRecoveryShape, hashRecovery, passwordProblem, newPassword, PW_RULE };

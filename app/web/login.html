@@ -50,6 +50,10 @@
 
   <!-- Anmelden bzw. erstes Passwort festlegen -->
   <form id="f" autocomplete="on">
+    <div id="namebox" hidden>
+      <label for="name">Benutzername</label>
+      <input id="name" type="text" autocomplete="username" maxlength="40" spellcheck="false" autocapitalize="none">
+    </div>
     <label for="pw">Passwort</label>
     <input id="pw" type="password" autocomplete="current-password" required maxlength="200">
     <div id="rep" hidden>
@@ -145,7 +149,7 @@ const panel = () => location.replace('/panel');
   I18N.observe();
   if (st && !st.auth) { panel(); return; }
   if (st?.loggedIn) {
-    if (st.restrict) { next(st.restrict); return; }
+    if (st.restrict) { next(st.restrict, st.mustChange); return; }
     // Aus dem Panel: Zwei-Faktor freiwillig einrichten (Einstellungen › Oberfläche & Zugang)
     if (location.hash === '#mfa' && !st.mfa) { startMfa(true); return; }
     panel(); return;
@@ -163,7 +167,9 @@ const panel = () => location.replace('/panel');
     }
     return;
   }
-  $('#pw').focus();
+  // Erst bei mehreren Benutzern nach dem Namen fragen
+  if (st?.names) { $('#namebox').hidden = false; $('#name').required = true; $('#name').value = localStorage.getItem('mc.user') || ''; }
+  (st?.names && !$('#name').value ? $('#name') : $('#pw')).focus();
 })();
 
 function showPassword() {
@@ -177,10 +183,10 @@ function showPassword() {
   $('#pw').focus();
 }
 // Nach der Anmeldung: was ist noch zu tun?
-function next(restrict) {
+function next(restrict, oneTime) {
   if (restrict === 'password') {
     show('#fp');
-    $('#intro').textContent = 'Dein Passwort entspricht nicht der Passwortregel. Bitte lege jetzt ein neues fest.';
+    $('#intro').textContent = oneTime ? 'Das war ein Einmal-Passwort. Bitte lege jetzt dein eigenes fest.' : 'Dein Passwort entspricht nicht der Passwortregel. Bitte lege jetzt ein neues fest.';
     ruleList($('#rules2'), $('#np'));
     if (lastPw) $('#old').value = lastPw;
     (lastPw ? $('#np') : $('#old')).focus();
@@ -198,11 +204,12 @@ $('#f').addEventListener('submit', async (e) => {
   if (setup && !pwFine(pw)) { $('#err').textContent = 'Das Passwort erfüllt noch nicht alle Regeln.'; return; }
   $('#go').disabled = true;
   try {
-    const r = await post(setup ? '/api/auth/setup' : '/api/auth/login', setup ? { password: pw, lang: I18N.lang } : { password: pw });
+    const r = await post(setup ? '/api/auth/setup' : '/api/auth/login', setup ? { password: pw, lang: I18N.lang } : { password: pw, name: st?.names ? $('#name').value.trim() : undefined });
+    if (st?.names) localStorage.setItem('mc.user', $('#name').value.trim());
     lastPw = pw;
     if (setup) sessionStorage.setItem('mc.wiz', '2');
     if (r.mfa) { ticket = r.ticket; show('#fc'); $('#intro').textContent = 'Zwei-Faktor-Anmeldung'; $('#code').focus(); return; }
-    next(r.restrict);
+    next(r.restrict, r.mustChange);
   } catch (x) {
     $('#err').textContent = I18N.t(x.message);
   } finally { $('#go').disabled = false; }
@@ -214,7 +221,7 @@ $('#fc').addEventListener('submit', async (e) => {
   try {
     const r = await post('/api/auth/mfa', { ticket, code: $('#code').value.trim() });
     if (r.recovery) alert(I18N.t('Wiederherstellungscode verbraucht. Noch übrig: {0}. Unter Einstellungen › Oberfläche & Zugang lassen sich neue erzeugen.').replace('{0}', r.recoveryLeft));
-    next(r.restrict);
+    next(r.restrict, r.mustChange);
   } catch (x) {
     $('#errc').textContent = I18N.t(x.message);
     $('#code').select();
@@ -230,7 +237,7 @@ $('#fp').addEventListener('submit', async (e) => {
   try {
     const r = await post('/api/auth/password', { old: $('#old').value, password: $('#np').value });
     lastPw = $('#np').value;
-    next(r.restrict);
+    next(r.restrict, r.mustChange);
   } catch (x) { $('#errp').textContent = I18N.t(x.message); }
 });
 

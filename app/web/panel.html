@@ -105,6 +105,15 @@
   main { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
   .page { padding: 24px 24px 60px; max-width: 1320px; margin: 0 auto; }
   .tabbar { display: none; }
+  /* Was der angemeldete Benutzer nicht darf, wird ausgeblendet (geprüft wird im Server): data-need = nötige Stufe an der Node */
+  body[data-level="read"] [data-need], body[data-level="send"] [data-need="manage"], body[data-role="user"] [data-admin] { display: none !important; }
+  .plist { display: grid; gap: 12px; margin-top: 10px; }
+  .prow { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; display: grid; gap: 10px; }
+  .prow .ptop { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .prow .pset { display: flex; gap: 10px 18px; align-items: flex-end; flex-wrap: wrap; }
+  .prow .pset label > .small { display: block; margin-bottom: 4px; }
+  .prow select { max-width: 100%; width: auto; }
+  .prow .pex { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .avatar { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font: 700 13px/1 var(--body); color: #12131a; flex: none; letter-spacing: .02em; }
   .avatar.lg { width: 64px; height: 64px; font-size: 18px; }
   .pagehead { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-bottom: 18px; }
@@ -808,6 +817,8 @@ const ICONS = {
   layers: ['M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5'],
   chevron: ['M9 18l6-6-6-6'],
   bell: ['M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0'],
+  user: ['M20 21a8 8 0 0 0-16 0', { c: [12, 8, 4] }],
+  users: ['M17 21a7 7 0 0 0-14 0M22 21a6 6 0 0 0-4.5-5.8M15.5 4.2a4 4 0 0 1 0 7.6', { c: [10, 8, 4] }],
   book: ['M4 19.5A2.5 2.5 0 0 1 6.5 17H20M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z'],
 };
 function icon(name, cls = '') {
@@ -1080,9 +1091,15 @@ const themeSwitch = () => h('div', { class: 'seg', role: 'group', 'aria-label': 
 
 // =====================================================================================================================
 // Navigation über die Adresse (#/chat, #/chat/<gespräch>, #/nodes, #/node/<nummer>, #/status, #/settings/<abschnitt>)
-const TABS = [['chat', 'Nachrichten', 'chat'], ['nodes', 'Nodes', 'nodes'], ['map', 'Karte', 'pin'], ['stats', 'Auswertung', 'stats'], ['status', 'Status', 'status'], ['auto', 'Automatisierung', 'tool'], ['alerts', 'Warnungen', 'bell'], ['settings', 'Einstellungen', 'settings'], ['remote', 'Fernverwaltung', 'remote'], ['connect', 'Verbindung', 'link']];
+const TABS = [['chat', 'Nachrichten', 'chat'], ['nodes', 'Nodes', 'nodes'], ['map', 'Karte', 'pin'], ['stats', 'Auswertung', 'stats'], ['status', 'Status', 'status'], ['auto', 'Automatisierung', 'tool'], ['alerts', 'Warnungen', 'bell'], ['settings', 'Einstellungen', 'settings'], ['remote', 'Fernverwaltung', 'remote'], ['perms', 'Berechtigungen', 'users'], ['connect', 'Verbindung', 'link']];
 const MAIN_TABS = TABS.map(([k]) => k);
-const tabsNow = () => (S.sessionNum ? TABS : TABS.filter(([k]) => k === 'connect'));
+// Angemeldeter Benutzer (/api/auth/status) und seine Stufe an der gezeigten Node (/api/connections): read | send | manage
+const isAdmin = () => S.me?.role !== 'user';
+const myLevel = () => (isAdmin() ? 'manage' : S.conn?.state?.level || 'none');
+const canManage = () => myLevel() === 'manage';
+const ADMIN_TABS = new Set(['auto', 'alerts', 'perms']), MANAGE_TABS = new Set(['settings', 'remote']), FREE_TABS = new Set(['connect', 'perms']); // frei: geht ohne verbundene Node
+const tabOk = (k) => (S.sessionNum || FREE_TABS.has(k)) && (isAdmin() || !ADMIN_TABS.has(k)) && (canManage() || !MANAGE_TABS.has(k));
+const tabsNow = () => TABS.filter(([k]) => tabOk(k)).map((t) => (t[0] === 'connect' && !isAdmin() ? ['connect', 'Konto', 'user'] : t));
 const nav = (path) => { if (location.hash !== '#' + path) location.hash = path; else route(); };
 function parseHash() {
   const [p, qs] = location.hash.replace(/^#\/?/, '').split('?');
@@ -1093,9 +1110,9 @@ function parseHash() {
 }
 async function route() {
   let { tab, arg, query } = parseHash();
-  if (![...MAIN_TABS, 'node'].includes(tab) || (!S.sessionNum && tab !== 'connect')) {
+  if (![...MAIN_TABS, 'node'].includes(tab) || !tabOk(tab)) {
     const last = store.get('panel.tab', 'chat');
-    history.replaceState(null, '', '#/' + (!S.sessionNum ? 'connect' : MAIN_TABS.includes(last) ? last : 'chat'));
+    history.replaceState(null, '', '#/' + (!S.sessionNum ? 'connect' : MAIN_TABS.includes(last) && tabOk(last) ? last : 'chat'));
     ({ tab, arg, query } = parseHash());
   }
   // Frühere Adressen der Einstellungen (Warnungen, Wartung, Protokoll) zeigen auf den neuen Platz
@@ -1146,6 +1163,7 @@ async function render() {
     if (S.tab === 'node') return await renderNodeFull(page, Number(S.arg));
     if (S.tab === 'status') return await renderStatus(page);
     if (S.tab === 'connect') return await renderConnect(page);
+    if (S.tab === 'perms') return await renderPerms(page);
     if (S.tab === 'auto') { fill(page, ...kidsOf(autoPage())); return; }
     if (S.tab === 'alerts') { fill(page, ...kidsOf(alertsPage())); return; }
     if (S.tab === 'remote') return drawRemote(page);
@@ -1178,7 +1196,7 @@ function connSwitch(...kids) {
   const menu = h('div', { class: 'nsmenu', role: 'menu', 'aria-label': 'Verbundene Nodes' },
     h('div', { class: 'nshead small muted' }, `${list.length} Nodes verbunden`),
     list.map(item),
-    h('a', { class: 'nsfoot', href: '#/connect', onclick: () => close() }, icon('settings', 'sm'), 'Verbindungen verwalten'));
+    h('a', { class: 'nsfoot', href: '#/connect', onclick: () => close() }, icon('settings', 'sm'), isAdmin() ? 'Verbindungen verwalten' : 'Konto'));
   btn.onclick = () => {
     if (menu.isConnected) { close(); return; }
     document.body.append(menu);
@@ -1425,6 +1443,7 @@ async function msgInfoDialog(m) {
     row('Paket-ID', h('span', { class: 'mono' }, `${d.packetId} (${hex(d.packetId)})`)),
   ] : [
     row('Gesendet', msTime(d.sentAt)),
+    d.by ? row('Benutzer', h('span', { translate: 'no' }, d.by)) : null,
     row('Status', d.status === 'acked' && d.to !== BROADCAST && !d.detail && (d.relayed || d.ackFrom === d.to)
       ? (d.relayed ? h('span', { title: RELAYED_TIP }, 'weitergeleitet, keine Bestätigung vom Empfänger') : 'vom Empfänger bestätigt')
       : `${ST[d.status] || d.status}${d.detail ? `: ${ERR[d.detail] || d.detail}` : ''}`),
@@ -1526,7 +1545,7 @@ function chanNotify(conv) {
 }
 function chanNotifySelect(conv) {
   const n = S.notify;
-  if (!n || !S.state?.me?.num || !conv.startsWith('ch:')) return null;
+  if (!n || !isAdmin() || !S.state?.me?.num || !conv.startsWith('ch:')) return null;
   const key = `${S.state.me.num}:${conv.slice(3)}`;
   const cur = n.chanModes?.[key] || 'default';
   const def = n.channels ? 'alle' : n.mentions ? 'nur bei Erwähnung' : 'keine';
@@ -1536,18 +1555,21 @@ function chanNotifySelect(conv) {
     } }, [['default', `Wie eingestellt (${def})`], ['all', 'Alle Nachrichten'], ['mention', 'Nur bei Erwähnung'], ['off', 'Keine']].map(([v, tx]) => h('option', { value: v, selected: cur === v }, tx))));
 }
 
+// Aus dem Panel gesendet, aber von einem anderen Benutzer
+const otherUser = (m) => !!m.by && m.by !== S.me?.name;
 function bubble(m) {
   const out = m.dir === 'out';
   const failed = m.status === 'failed';
   // Reaktion, deren Nachricht nicht geladen ist: als kleine Zeile
   if (m.emoji && m.replyId) {
     return h('div', { class: 'msg react1 ' + (out ? 'out' : 'in'), 'data-key': m.key },
-      h('span', {}, out ? 'Du hast reagiert: ' : h('span', { translate: 'no' }, `${m.fromName}: `)), h('span', { translate: 'no' }, m.text), h('span', { class: 'small muted' }, ` · ${time(m.time)}`));
+      h('span', {}, out ? (otherUser(m) ? h('span', { translate: 'no' }, `${m.by}: `) : 'Du hast reagiert: ') : h('span', { translate: 'no' }, `${m.fromName}: `)), h('span', { translate: 'no' }, m.text), h('span', { class: 'small muted' }, ` · ${time(m.time)}`));
   }
   const meta = [h('span', {}, time(m.time))];
   if (out) {
     const isCh = S.conv.startsWith('ch:');
     if (m.source === 'bot') meta.unshift(h('span', { class: 'tag' }, 'Bot'));
+    if (otherUser(m)) meta.unshift(h('span', { class: 'tag', translate: 'no' }, m.by));
     if (m.source === 'other') meta.unshift(h('span', { class: 'tag' }, 'anderes Gerät'));
     if (m.source !== 'other') {
       const label = { pending: 'wird übergeben …', queued: 'von der Node angenommen', acked: isCh ? 'weitergegeben' : m.relayed ? 'weitergeleitet' : 'zugestellt', unknown: 'gesendet', failed: 'nicht zugestellt' }[m.status] || '';
@@ -1842,7 +1864,7 @@ function refreshPendViews(num) {
 }
 const reqBtn = (num, r, cls = 'btn small') => {
   const busy = isPending(num, r.kind);
-  return h('button', { class: cls, disabled: busy, title: r.local ? 'Wird lokal abgefragt, ohne Funk und ohne Sendezeit' : null, onclick: () => sendReq(num, r.kind, r.label || REQ_LABEL[r.kind] || r.kind) },
+  return h('button', { class: cls, 'data-need': 'send', disabled: busy, title: r.local ? 'Wird lokal abgefragt, ohne Funk und ohne Sendezeit' : null, onclick: () => sendReq(num, r.kind, r.label || REQ_LABEL[r.kind] || r.kind) },
     busy ? h('span', { class: 'spin', 'aria-hidden': 'true' }) : icon('refresh', 'sm'), busy ? 'angefragt …' : (r.label || REQ_LABEL[r.kind] || r.kind), r.local && !busy ? h('span', { class: 'pill info', style: 'margin-left:2px' }, 'lokal') : null);
 };
 function flagToggles(num, node) {
@@ -1850,7 +1872,7 @@ function flagToggles(num, node) {
     const want = e.target.checked;
     try { await api('POST', '/api/panel/node-flag', { num, flag: k, value: want }); toast(`${label}: ${want ? 'an' : 'aus'}. Die Node bestätigt gleich.`); } catch (er) { e.target.checked = !want; toastErr(er); }
   } })), label);
-  return h('div', { class: 'toggles' }, flag('favorite', 'Favorit'), flag('muted', 'Stumm'), flag('ignored', 'Ignorieren'));
+  return h('div', { class: 'toggles', 'data-need': 'manage' }, flag('favorite', 'Favorit'), flag('muted', 'Stumm'), flag('ignored', 'Ignorieren'));
 }
 async function traceroute(num) {
   try { await api('POST', '/api/panel/traceroute', { to: num }); toast('Traceroute gestartet. Das Ergebnis dauert bis zu einer Minute.'); setTimeout(() => { if (S.tab === 'node' && S.full?.num === num) loadNodeFull(num); else if (S.nsel === num) openDetail(num, true); }, 15000); } catch (er) { toastErr(er); }
@@ -1882,7 +1904,7 @@ async function openDetail(num, refresh) {
       h('div', { class: 'actions' },
         h('a', { class: 'btn primary small', href: `#/node/${num}` }, icon('expand', 'sm'), 'Vollansicht'),
         !node.self && !n.is_unmessagable ? h('a', { class: 'btn small', href: '#/chat/' + encodeURIComponent(`dm:${num}`) }, icon('chat', 'sm'), 'Nachricht schreiben') : null,
-        !node.self ? h('button', { class: 'btn small', onclick: () => traceroute(num) }, icon('route', 'sm'), 'Traceroute') : null,
+        !node.self ? h('button', { class: 'btn small', 'data-need': 'send', onclick: () => traceroute(num) }, icon('route', 'sm'), 'Traceroute') : null,
         n.lat != null ? h('a', { class: 'btn small', href: `#/map?node=${num}` }, icon('pin', 'sm'), 'Auf Karte zeigen') : null),
       quick.length ? h('div', { class: 'actions', style: 'margin-top:0' }, quick.map((r) => reqBtn(num, r))) : null,
       node.self ? h('p', { class: 'muted', style: 'margin-top:4px' }, 'Das ist die Node, an der dieses Panel hängt. Ihre Einstellungen findest du unter „Einstellungen“. Alle Messwerte mit Verlauf zeigt die Vollansicht.') : null,
@@ -2021,10 +2043,10 @@ function drawNodeFull() {
       !self && n.is_unmessagable ? h('button', { class: 'btn', disabled: true, title: UNMSG_TIP }, icon('chat', 'sm'), 'Keine Direktnachrichten') : !self ? h('a', { class: 'btn primary', href: '#/chat/' + encodeURIComponent(`dm:${num}`) }, icon('chat', 'sm'), 'Nachricht') : h('a', { class: 'btn', href: '#/settings/owner' }, icon('settings', 'sm'), 'Einstellungen'),
       kindMap.user ? reqBtn(num, kindMap.user, 'btn') : null,
       kindMap.position ? reqBtn(num, kindMap.position, 'btn') : null,
-      !self ? h('button', { class: 'btn', onclick: () => traceroute(num) }, icon('route', 'sm'), 'Traceroute') : null,
-      !self ? h('a', { class: 'btn', href: '#/remote/' + num }, icon('remote', 'sm'), 'Fernverwaltung') : null,
-      !self ? h('button', { class: 'btn', onclick: () => hideNode(num, !n.is_hidden) }, n.is_hidden ? 'Wieder einblenden' : 'Ausblenden') : null,
-      !self ? h('button', { class: 'btn danger', onclick: () => deleteNodeDialog(num, n) }, 'Löschen') : null,
+      !self ? h('button', { class: 'btn', 'data-need': 'send', onclick: () => traceroute(num) }, icon('route', 'sm'), 'Traceroute') : null,
+      !self ? h('a', { class: 'btn', 'data-need': 'manage', href: '#/remote/' + num }, icon('remote', 'sm'), 'Fernverwaltung') : null,
+      !self ? h('button', { class: 'btn', 'data-need': 'send', onclick: () => hideNode(num, !n.is_hidden) }, n.is_hidden ? 'Wieder einblenden' : 'Ausblenden') : null,
+      !self ? h('button', { class: 'btn danger', 'data-need': 'manage', onclick: () => deleteNodeDialog(num, n) }, 'Löschen') : null,
       h('button', { class: 'btn icon', 'aria-label': 'Neu laden', title: 'Neu laden', onclick: () => loadNodeFull(num).catch(toastErr) }, icon('refresh', 'sm'))));
   const tiles = h('div', { class: 'tiles' },
     tile('Zuletzt gehört', agoEl(n.last_heard), n.last_heard ? new Date(n.last_heard).toLocaleString(LOC(), { dateStyle: 'short', timeStyle: 'short' }) : null),
@@ -2085,7 +2107,7 @@ function noteCard(num, note) {
     try { await api('POST', '/api/panel/node-note', { num, note: ta.value }); toast('Notiz gespeichert.'); await loadNodes(); loadNodeFull(num).catch(() => {}); } catch (e) { toastErr(e); }
   };
   return h('div', { class: 'card pad' }, h('h3', {}, 'Notiz'), ta,
-    h('div', { class: 'actions' }, h('button', { class: 'btn small primary', onclick: save }, 'Speichern'),
+    h('div', { class: 'actions' }, h('button', { class: 'btn small primary', 'data-need': 'send', onclick: save }, 'Speichern'),
       note?.updated ? h('span', { class: 'small muted' }, `zuletzt geändert ${ago(note.updated)}`) : h('span', { class: 'small muted' }, 'Nur in Mesh Control, auch in der Suche der Node-Liste.')));
 }
 function namesCard(names) {
@@ -3537,7 +3559,7 @@ async function renderReport(page) {
   const head = () => h('div', { class: 'pagehead' }, h('h2', {}, 'Auswertung'), statsViewSeg(page), h('span', { class: 'grow' }), seg);
   fill(page, head(), h('div', { class: 'skel' }, 'Lade Bericht …'));
   try {
-    const [d, c] = await Promise.all([api('GET', `/api/panel/report?range=${rp.range}`), api('GET', '/api/report')]);
+    const [d, c] = await Promise.all([api('GET', `/api/panel/report?range=${rp.range}`), isAdmin() ? api('GET', '/api/report') : null]);
     rp.data = d; rp.cfg = c; rp.err = null;
   } catch (e) { rp.data = null; rp.err = e.message; }
   if (S.tab !== 'stats' || rp.view !== 'report') return;
@@ -3639,7 +3661,7 @@ async function renderWeather(page) {
   const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Zeitraum' }, WX_RANGES.map(([r, t]) => h('button', { 'aria-pressed': String(wx.range === r),
     onclick: () => { wx.range = r; store.set('panel.wxrange', r); renderWeather(page); } }, t)));
   const head = () => h('div', { class: 'pagehead' }, h('h2', {}, 'Auswertung'), statsViewSeg(page), h('span', { class: 'grow' }), seg,
-    h('button', { class: 'btn small', onclick: () => weatherSettings(page) }, icon('settings', 'sm'), 'Quellen'));
+    h('button', { class: 'btn small', 'data-admin': true, onclick: () => weatherSettings(page) }, icon('settings', 'sm'), 'Quellen'));
   fill(page, head(), h('div', { class: 'skel' }, 'Lade Wetterdaten …'));
   try { wx.data = await api('GET', `/api/weather?range=${wx.range}`); wx.err = null; } catch (e) { wx.data = null; wx.err = e.message; }
   if (S.tab !== 'stats' || S.rep.view !== 'weather') return;
@@ -3801,7 +3823,8 @@ async function weatherSettings(page) {
 const SL_LEVELS = [['', 'Alle'], ['6', 'Info'], ['4', 'Warnung'], ['3', 'Fehler']];
 const SL_SEV = ['EMERG', 'ALERT', 'CRIT', 'ERROR', 'WARN', 'NOTICE', 'INFO', 'DEBUG'];
 S.sl = { src: null, level: store.get('panel.sllevel', ''), q: '', live: true, lines: [], data: null, timer: null, hasMore: false, srcPicked: false };
-const statusViewSeg = () => h('div', { class: 'seg', role: 'group', 'aria-label': 'Ansicht' }, [['main', 'Übersicht'], ['syslog', 'Geräte-Log'], ['maint', 'Wartung']].map(([v, t]) =>
+const stViewOk = (v) => v === 'main' || (v === 'syslog' ? isAdmin() : canManage());
+const statusViewSeg = () => h('div', { class: 'seg', role: 'group', 'aria-label': 'Ansicht' }, [['main', 'Übersicht'], ['syslog', 'Geräte-Log'], ['maint', 'Wartung']].filter(([v]) => stViewOk(v)).map(([v, t]) =>
   h('button', { 'aria-pressed': String((S.stView || 'main') === v), onclick: () => { S.stView = v; store.set('panel.stview', v); nav('/status/' + v); } }, v === 'syslog' ? [icon('terminal', 'xs'), ' ', t] : v === 'maint' ? [icon('tool', 'xs'), ' ', t] : t)));
 
 async function renderSyslog(page) {
@@ -3932,7 +3955,7 @@ async function renderStatus(page) {
   // #/status/<ansicht>: main, syslog, maint, audit (= Wartung, zum Änderungsprotokoll gescrollt)
   if (['main', 'syslog', 'maint', 'audit'].includes(S.arg)) S.stView = S.arg === 'audit' ? 'maint' : S.arg;
   S.stView = S.stView || store.get('panel.stview', 'main');
-  if (!['main', 'syslog', 'maint'].includes(S.stView)) S.stView = 'main';
+  if (!['main', 'syslog', 'maint'].includes(S.stView) || !stViewOk(S.stView)) S.stView = 'main';
   if (S.stView === 'syslog') return renderSyslog(page);
   if (S.stView === 'maint') return renderMaint(page);
   clearInterval(S.sl?.timer);
@@ -3998,7 +4021,7 @@ function drawStatus(page) {
           ['Zustand', ep.lastError ? h('span', { class: 'pill bad' }, ep.lastError) : h('span', { class: 'pill ok' }, 'in Ordnung')],
         ]) : h('p', { class: 'muted' }, 'Keine Angaben vom Dienst.'),
         h('p', { class: 'small muted', style: 'margin-top:10px' }, 'Das Panel fragt die Umweltwerte der eigenen Node regelmäßig lokal ab. Das geht nicht über Funk und kostet keine Sendezeit.'),
-        h('div', { class: 'actions' }, h('button', { class: 'btn small', onclick: async () => { try { await api('POST', '/api/panel/envpoll', {}); toast('Abfrage gesendet.'); setTimeout(() => renderStatus($('.page')).catch(() => {}), 2500); } catch (e) { toastErr(e); } } }, icon('refresh', 'sm'), 'Jetzt abfragen'))),
+        h('div', { class: 'actions' }, h('button', { class: 'btn small', 'data-need': 'send', onclick: async () => { try { await api('POST', '/api/panel/envpoll', {}); toast('Abfrage gesendet.'); setTimeout(() => renderStatus($('.page')).catch(() => {}), 2500); } catch (e) { toastErr(e); } } }, icon('refresh', 'sm'), 'Jetzt abfragen'))),
       card('Kanäle', 'chat',
         S.convs?.channels?.length ? h('ul', { class: 'plain' }, S.convs.channels.map((c) => h('li', {}, h('b', {}, c.name), h('span', { class: 'muted' }, ` · Kanal ${c.index}${c.primary ? ' · Hauptkanal' : ''}`)))) : h('p', { class: 'muted' }, 'Noch nicht geladen.')),
       card('Mesh-Beacons (30 Tage)', 'wifi',
@@ -4012,7 +4035,12 @@ function drawStatus(page) {
 
 // =====================================================================================================================
 // Verbindung: gespeicherte Nodes (IP/Hostname), verbinden, trennen, im LAN suchen; Zugang (Abmelden, Passwort)
-async function loadConn() { S.conn = await api('GET', '/api/connections'); return S.conn; }
+async function loadConn() {
+  S.conn = await api('GET', '/api/connections');
+  document.body.dataset.role = isAdmin() ? 'admin' : 'user';
+  document.body.dataset.level = myLevel();
+  return S.conn;
+}
 let connTimer = null, connSig = '';
 async function renderConnect(page) {
   await Promise.all([loadConn(), loadAbout()]);
@@ -4055,6 +4083,7 @@ function connTile(c) {
     h('dl', { class: 'kv' },
       h('dt', {}, c.kind === 'serial' ? 'USB-Gerät' : 'Adresse'), h('dd', { translate: 'no' }, connAddr(c)),
       h('dt', {}, 'Zustand'), h('dd', {}, connLine(l, c)),
+      c.owner ? [h('dt', {}, 'Besitzer'), h('dd', { translate: 'no' }, c.owner.name)] : null,
       !l.connected && l.lastError ? [h('dt', {}, 'Letzter Fehler'), h('dd', {}, l.lastError)] : null,
       c.error ? [h('dt', {}, 'Datenablage'), h('dd', { class: 'bad' }, c.error)] : null),
     usbSilent(l) ? h('div', { class: 'warnbox small', style: 'margin-top:8px' }, USB_SILENT) : null,
@@ -4128,9 +4157,15 @@ function nodeInput() {
   const usbBox = h('div', { hidden: true }, ports, field('Gerät', dev, 'Am besten der feste Name unter /dev/serial/by-id/ (bleibt beim Umstecken gleich).'),
     field('Baudrate', baud, 'Meshtastic nutzt 115200, nur bei Bedarf ändern.'),
     h('p', { class: 'small muted' }, 'Antwortet die Node nicht: In der Meshtastic-App unter Sicherheit „Serielle Konsole“ einschalten.'));
-  const access = accessSelect('data');
+  const access = accessSelect('data'), owner = h('select', {}), ownBox = h('div', {});
   const phoneBox = h('div', { hidden: true }, h('p', { class: 'small muted', style: 'margin:6px 0' }, 'Eine Node, die per Bluetooth mit deinem Handy verbunden ist (z. B. unterwegs). Die Companion-App leitet ihre Daten an Mesh Control weiter. Nach dem Speichern zeigt Mesh Control einen QR-Code, den du mit dem Handy scannst.'),
-    field('Mesh Control darf über dieses Handy', access, 'Grenze für dieses Panel. Der Besitzer des Handys legt in der App selbst fest, was er erlaubt; es gilt immer das Niedrigere.'));
+    field('Mesh Control darf über dieses Handy', access, 'Grenze für dieses Panel. Der Besitzer des Handys legt in der App selbst fest, was er erlaubt; es gilt immer das Niedrigere.'), ownBox);
+  // Besitzer der Node (nur, wenn es mehrere Benutzer gibt)
+  if (isAdmin() && S.me?.name) api('GET', '/api/users').then((r) => {
+    if (r.users.length < 2) return;
+    fill(owner, h('option', { value: '' }, 'niemand'), r.users.map((u) => h('option', { value: u.id, translate: 'no' }, u.name)));
+    fill(ownBox, field('Besitzer', owner, 'Die erste Node, die über dieses Handy kommt, gehört diesem Benutzer. Ändern unter Berechtigungen.'));
+  }).catch(() => {});
   const segBtn = (k, ic, label) => h('button', { type: 'button', 'aria-pressed': String(k === kind), 'data-k': k, onclick: () => set(k) }, icon(ic, 'xs'), ' ', label);
   const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Verbindungsart', style: 'margin:4px 0 6px' }, segBtn('tcp', 'wifi', 'Netzwerk'), segBtn('serial', 'usb', 'USB'), segBtn('companion', 'phone', 'Handy'));
   function set(k) {
@@ -4141,13 +4176,13 @@ function nodeInput() {
   }
   return {
     el: h('div', {}, seg, netBox, usbBox, phoneBox, field('Name (frei wählbar)', name)),
-    values: () => (kind === 'serial' ? { name: name.value, kind, host: dev.value, port: Number(baud.value) } : kind === 'companion' ? { name: name.value, kind, access: access.value } : { name: name.value, kind, host: host.value, port: port.value }),
+    values: () => (kind === 'serial' ? { name: name.value, kind, host: dev.value, port: Number(baud.value) } : kind === 'companion' ? { name: name.value, kind, access: access.value, ownerId: owner.value ? Number(owner.value) : null } : { name: name.value, kind, host: host.value, port: port.value }),
     focus: () => (kind === 'serial' ? dev : kind === 'companion' ? name : host).focus(),
   };
 }
 // Companion-App: Handy koppeln. Der Server legt Kopplung und Verbindung an und gibt das Token einmalig heraus;
 // der QR-Code enthält einen Link meshcontrol://pair?u=<Server>&t=<Token>, den die App beim Scannen öffnet.
-async function pairCompanion(v) { return api('POST', '/api/companion/pair', { name: v.name, access: v.access }); }
+async function pairCompanion(v) { return api('POST', '/api/companion/pair', { name: v.name, access: v.access, ownerId: v.ownerId }); }
 // Rechte je Handy (companion.js): Es gilt die kleinere Stufe aus Mesh Control und App
 const ACCESS_TEXT = { data: 'Nur Daten empfangen', send: 'Nachrichten senden', manage: 'Senden und Node-Einstellungen ändern' };
 const accessSelect = (cur, onchange) => h('select', { 'aria-label': 'Mesh Control darf über dieses Handy', style: 'max-width:300px', onchange }, Object.entries(ACCESS_TEXT).map(([v, t]) => h('option', { value: v, selected: v === cur }, t)));
@@ -4179,12 +4214,7 @@ function phoneNodes(c) {
   phoneList().then((list) => {
     const ph = list.find((x) => x.host === c.host);
     const head = h('span', { class: 'small muted', style: 'display:block;margin-bottom:2px' }, ph?.online ? `Handy online seit ${dateTime(new Date(ph.since).toISOString())}` : ph?.last_seen ? `Handy zuletzt online ${dateTime(ph.last_seen)}` : 'Handy war noch nicht online');
-    const rights = !ph ? null : h('div', { style: 'display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0' },
-      h('span', { class: 'small' }, 'Mesh Control darf'), accessSelect(ph.access, async (e) => {
-        try { await api('POST', `/api/companion/${c.id}/access`, { access: e.target.value }); toast('Rechte geändert'); } catch (x) { toastErr(x); }
-        phoneCache = null; await loadConn(); drawConnect();
-      }),
-      ph.app_access && ph.app_access !== ph.access ? h('span', { class: 'small muted' }, 'Der Besitzer erlaubt in der App: ', h('b', {}, ACCESS_TEXT[ph.app_access])) : null);
+    const rights = !ph ? null : h('div', { class: 'small', style: 'margin:4px 0' }, h('span', { class: 'muted' }, 'Mesh Control darf über dieses Handy: '), h('b', {}, ACCESS_TEXT[ph.access]), ' · ', h('a', { href: '#/perms' }, 'Ändern'));
     const ver = !ph?.protocol && ph?.protocol !== 0 ? null : h('div', { class: 'small muted', style: 'margin-bottom:2px' }, ph.app_version ? h('span', { translate: 'no', style: 'margin-right:8px' }, `App ${ph.app_version}`) : null,
       ph.tooOld ? h('span', { class: 'pill bad' }, 'App zu alt, bitte aktualisieren') : ph.outdated ? h('span', { class: 'pill warn' }, 'App-Update empfohlen') : null);
     if (!ph?.nodes?.length) { fill(box, head, ver, rights, h('span', { class: 'small muted' }, 'Die erste Node, die über dieses Handy kommt, wird automatisch freigegeben.')); return; }
@@ -4204,6 +4234,7 @@ function drawConnState() { const el = $('#connstate'); if (el && S.conn) fill(el
 function drawConnect(page) {
   page = page || $('.page');
   if (!page || S.tab !== 'connect') return;
+  if (!isAdmin()) return drawAccount(page);
   phoneCache = null;
   const st = S.conn.state;
   const nActive = (st.connections || []).length;
@@ -4277,13 +4308,160 @@ function drawConnect(page) {
       aboutCard()));
 }
 
+// ---- Konto (Benutzer ohne Admin-Rolle, statt „Verbindung“): eigene Nodes, Zugang, Push -------------------------------------
+const LEVEL_TEXT = { none: 'nicht sehen', read: 'nur lesen', send: 'Nachrichten senden', manage: 'Einstellungen ändern' };
+function drawAccount(page) {
+  const list = S.conn.state.connections || [];
+  const row = (c) => h('li', { style: 'display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:6px 0' },
+    c.session ? avatar(c.session.num, c.session.short, 'sm') : h('span', { class: 'avatar sm ghost' }, icon(connIcon(c), 'xs')),
+    h('b', { translate: 'no' }, c.session?.name || c.name), h('span', { class: 'dot ' + (c.connected ? 'on' : 'off'), title: c.connected ? 'verbunden' : 'nicht verbunden' }),
+    h('span', { class: 'pill ' + (c.level === 'read' ? 'mute' : 'info') }, LEVEL_TEXT[c.level]),
+    c.owner ? h('span', { class: 'small muted' }, 'Besitzer: ', h('span', { translate: 'no' }, c.owner.name)) : null,
+    c.id !== S.conn.state.active?.id ? h('button', { class: 'btn small', onclick: () => viewConn(c.id) }, 'Anzeigen') : null);
+  const push = h('div', {});
+  notifyCard().then((c) => push.replaceWith(c)).catch(() => push.remove());
+  page.replaceChildren(h('div', { class: 'pagehead' }, h('h2', {}, 'Konto')),
+    h('div', { class: 'sgrid' },
+      h('section', { class: 'card pad' }, h('h3', {}, icon('nodes', 'sm'), 'Deine Nodes'),
+        list.length ? h('ul', { class: 'plain' }, list.map(row)) : h('p', { class: 'muted' }, 'Für dich ist noch keine Node freigegeben oder keine davon verbunden. Bitte an den Admin wenden.')),
+      uiCard(), push,
+      h('section', { class: 'card pad' }, h('h3', {}, icon('info', 'sm'), 'Version'), h('p', { class: 'muted', translate: 'no' }, `Mesh Control ${S.about?.version || ''}`))));
+}
+
+// ---- Berechtigungen (nur Admins): Rechte je Node, Besitzer, Benutzer, Handys ----------------------------------------------
+async function renderPerms(page) {
+  fill(page, h('div', { class: 'pagehead' }, h('h2', {}, 'Berechtigungen')), h('div', { class: 'skel' }, 'Lade …'));
+  phoneCache = null;
+  const [d, phones] = await Promise.all([api('GET', '/api/users'), phoneList().catch(() => []), loadConn()]);
+  if (S.tab === 'perms') drawPerms(d, phones, page);
+}
+function drawPerms(d, phones, page = $('.page')) {
+  if (!page || S.tab !== 'perms') return;
+  // Jede Änderung schickt genau einen Wert; die Antwort ist die neue Übersicht. Bei einem Fehler zeigt neu Zeichnen wieder den alten Stand
+  const post = async (path, body, ok = 'Gespeichert.') => {
+    try { const r = await api('POST', path, body); if (ok) toast(ok); drawPerms(r, phones); return r; } catch (e) { toastErr(e); drawPerms(d, phones); return null; }
+  };
+  const head = h('div', { class: 'pagehead' }, h('h2', {}, 'Berechtigungen'), h('span', { class: 'grow' }), wikiLink('Users-and-permissions'));
+  const phoneCard = phones.length ? h('section', { class: 'card pad wide' }, h('h3', {}, icon('phone', 'sm'), 'Handys (Companion-App)'),
+    h('p', { class: 'muted small', style: 'margin-top:6px' }, 'Grenze für alles, was über dieses Handy an seine Node geht, auch für Admins. Der Besitzer des Handys legt in der App selbst fest, was er erlaubt; es gilt immer das Niedrigere.'),
+    h('div', { class: 'plist' }, phones.map((ph) => {
+      const c = S.conn.list.find((x) => x.host === ph.host);
+      return h('div', { class: 'prow' }, h('div', { class: 'ptop' }, h('b', { translate: 'no' }, c?.name || ph.name), c?.node_name ? h('span', { class: 'small muted', translate: 'no' }, c.node_name) : null, h('span', { class: 'grow' }),
+        accessSelect(ph.access, async (e) => {
+          try { ph.access = (await api('POST', `/api/companion/${c.id}/access`, { access: e.target.value })).list.find((x) => x.id === ph.id).access; toast('Rechte geändert'); } catch (x) { toastErr(x); }
+          drawPerms(d, phones);
+        })), ph.app_access && ph.app_access !== ph.access ? h('span', { class: 'small muted' }, 'Der Besitzer erlaubt in der App: ', h('b', {}, ACCESS_TEXT[ph.app_access])) : null);
+    }))) : null;
+  if (!d.auth) {
+    fill(page, head, h('div', { class: 'sgrid' }, h('section', { class: 'card pad wide' }, h('p', { class: 'muted', style: 'margin:0' }, 'Die Anmeldung ist abgeschaltet (AUTH=false): Jeder, der die Seite erreicht, darf alles. Benutzer und Rechte gibt es nur mit Anmeldung.')), phoneCard));
+    return;
+  }
+  const plain = d.users.filter((u) => u.role === 'user');
+  const nameOfUser = (id) => d.users.find((u) => u.id === id)?.name || '?';
+  const levelSel = (cur, label, on, levels = Object.keys(LEVEL_TEXT)) => h('select', { 'aria-label': label, onchange: (e) => on(e.target.value) }, levels.map((l) => h('option', { value: l, selected: l === cur }, LEVEL_TEXT[l])));
+  const setting = (label, el) => h('label', {}, h('span', { class: 'small muted' }, label), el);
+  const nodeRow = (n) => {
+    const free = plain.filter((u) => !n.users.some((x) => x.userId === u.id));
+    const manage = h('input', { type: 'checkbox', checked: n.ownerManage, onchange: (e) => post('/api/users/node', { num: n.num, ownerManage: e.target.checked }) });
+    return h('div', { class: 'prow' },
+      h('div', { class: 'ptop' }, h('b', { translate: 'no' }, n.name || n.id), n.name ? h('span', { class: 'small muted mono', translate: 'no' }, n.id) : null, n.saved ? null : h('span', { class: 'pill mute' }, 'zurzeit nicht verbunden')),
+      h('div', { class: 'pset' },
+        setting('Alle Benutzer dürfen', levelSel(n.level, 'Alle Benutzer dürfen', (level) => post('/api/users/node', { num: n.num, level }))),
+        setting('Besitzer', h('select', { 'aria-label': 'Besitzer', onchange: (e) => post('/api/users/node', { num: n.num, ownerId: e.target.value ? Number(e.target.value) : null }) },
+          h('option', { value: '' }, 'niemand'), d.users.map((u) => h('option', { value: u.id, selected: u.id === n.ownerId, translate: 'no' }, u.name)))),
+        n.ownerId && plain.some((u) => u.id === n.ownerId) ? h('label', { style: 'display:flex;gap:8px;align-items:center' }, manage, h('span', { class: 'small' }, 'Besitzer darf auch die Einstellungen ändern')) : null),
+      plain.length ? h('div', { class: 'pex' }, h('span', { class: 'small muted' }, 'Ausnahmen:'), n.users.length ? null : h('span', { class: 'small muted' }, 'keine'),
+        n.users.map((x) => h('span', { style: 'display:inline-flex;gap:6px;align-items:center' }, h('b', { class: 'small', translate: 'no' }, nameOfUser(x.userId)),
+          levelSel(x.level, 'Ausnahme', (level) => post('/api/users/node-user', { num: n.num, userId: x.userId, level })),
+          h('button', { class: 'btn icon small ghost', 'aria-label': 'Ausnahme entfernen', title: 'Ausnahme entfernen', onclick: () => post('/api/users/node-user', { num: n.num, userId: x.userId, level: null }) }, icon('close', 'xs')))),
+        free.length ? h('select', { 'aria-label': 'Ausnahme hinzufügen', onchange: (e) => { if (e.target.value) post('/api/users/node-user', { num: n.num, userId: Number(e.target.value), level: 'send' }); } },
+          h('option', { value: '' }, 'Ausnahme hinzufügen …'), free.map((u) => h('option', { value: u.id, translate: 'no' }, u.name))) : null) : null);
+  };
+  const userRow = (u) => {
+    const own = u.id === d.me;
+    const act = (label, fn, cls = 'btn small') => h('button', { class: cls, onclick: fn }, label);
+    return h('div', { class: 'prow' },
+      h('div', { class: 'ptop' }, h('b', { translate: 'no' }, u.name), h('span', { class: 'pill ' + (u.role === 'admin' ? 'info' : 'mute') }, u.role === 'admin' ? 'Admin' : 'Benutzer'),
+        own ? h('span', { class: 'small muted' }, 'das bist du') : null, u.disabled ? h('span', { class: 'pill bad' }, 'gesperrt') : null,
+        u.mustChange ? h('span', { class: 'pill warn' }, 'Einmal-Passwort noch nicht geändert') : null,
+        u.role === 'user' && u.ownOnly ? h('span', { class: 'pill warn' }, 'nur eigene Nodes') : null,
+        u.role === 'user' && u.maxLevel !== 'manage' ? h('span', { class: 'pill warn' }, `höchstens: ${LEVEL_TEXT[u.maxLevel]}`) : null),
+      h('div', { class: 'small muted' }, `Zwei-Faktor-Anmeldung: ${u.mfa ? 'an' : 'aus'}`, ' · ', u.lastLogin ? `zuletzt angemeldet ${dateTime(u.lastLogin)}` : 'noch nie angemeldet'),
+      h('div', { class: 'actions', style: 'margin:0' }, act('Bearbeiten', async () => { const v = await userDialog(u, own); if (v) post(`/api/users/${u.id}`, v); }),
+        own ? null : [
+          act(u.disabled ? 'Entsperren' : 'Sperren', async () => {
+            if (!u.disabled && !await confirmDialog({ title: 'Benutzer sperren?', intro: `„${u.name}“ wird überall abgemeldet und kann sich nicht mehr anmelden, bis du ihn entsperrst.`, okText: 'Sperren', danger: true })) return;
+            post(`/api/users/${u.id}`, { disabled: !u.disabled });
+          }),
+          act('Zugang zurücksetzen', async () => {
+            if (!await confirmDialog({ title: 'Zugang zurücksetzen?', intro: `„${u.name}“ bekommt ein neues Einmal-Passwort, die Zwei-Faktor-Anmeldung wird ausgeschaltet und alle Geräte werden abgemeldet.`, okText: 'Zurücksetzen' })) return;
+            const r = await post(`/api/users/${u.id}/reset`, {}, null); if (r) passwordShow(r.created);
+          }),
+          act('Löschen', async () => {
+            if (!await confirmDialog({ title: 'Benutzer löschen?', intro: `„${u.name}“ wird gelöscht. Seine Nodes haben danach keinen Besitzer; ihre Daten und die gesendeten Nachrichten bleiben erhalten.`, okText: 'Löschen', danger: true })) return;
+            post(`/api/users/${u.id}/delete`, {}, 'Benutzer gelöscht.');
+          }, 'btn small danger')]));
+  };
+  fill(page, head, h('div', { class: 'sgrid' },
+    h('section', { class: 'card pad wide' }, h('h3', {}, icon('users', 'sm'), 'Benutzerkonten'),
+      h('p', { class: 'muted small', style: 'margin-top:6px' }, 'Admins dürfen alles und verwalten Benutzer, Verbindungen, Automatisierung, Warnungen und Backups. Benutzer sehen und dürfen nur, was unten je Node steht.'),
+      h('div', { class: 'plist' }, d.users.map(userRow)),
+      h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: async () => {
+        const v = await userDialog(null);
+        if (!v) return;
+        const r = await post('/api/users', v, null);
+        if (r) passwordShow(r.created);
+      } }, icon('plus', 'sm'), 'Benutzer anlegen'))),
+    h('section', { class: 'card pad wide' }, h('h3', {}, icon('nodes', 'sm'), 'Rechte je Node'),
+      h('p', { class: 'muted small', style: 'margin-top:6px' }, 'Gilt für Benutzer, nicht für Admins. Der Besitzer darf über seine Node immer Nachrichten senden. Eine Ausnahme geht beidem vor.'),
+      h('p', { class: 'small', style: 'margin:0' }, 'Wer eine Node lesen darf, sieht auch ihre Direktnachrichten. Neue Nodes stehen auf „nur lesen“.'),
+      d.nodes.length ? h('div', { class: 'plist' }, d.nodes.map(nodeRow)) : h('p', { class: 'muted' }, 'Noch keine Node gespeichert.')),
+    phoneCard));
+}
+// Benutzer anlegen (u = null) oder bearbeiten; liefert die Felder für /api/users
+function userDialog(u, own = false) {
+  return new Promise((resolve) => {
+    const dlg = $('#dlg');
+    const done = (v) => { dlg.close(); resolve(v); };
+    const name = h('input', { type: 'text', value: u?.name || '', maxlength: 40, autocomplete: 'off', spellcheck: 'false' });
+    const role = h('select', { disabled: own }, [['user', 'Benutzer'], ['admin', 'Admin (darf alles)']].map(([v, t]) => h('option', { value: v, selected: (u?.role || 'user') === v }, t)));
+    const max = h('select', {}, ['manage', 'send', 'read'].map((l) => h('option', { value: l, selected: (u?.maxLevel || 'manage') === l }, l === 'manage' ? 'keine Grenze' : LEVEL_TEXT[l])));
+    const only = h('input', { type: 'checkbox', checked: !!u?.ownOnly });
+    const f = (label, el, help) => h('label', { style: 'display:block;margin:10px 0' }, h('span', { class: 'small muted', style: 'display:block;margin-bottom:4px' }, label), el, help ? h('span', { class: 'small muted', style: 'display:block;margin-top:3px' }, help) : null);
+    const limits = h('div', {}, f('Höchstens erlaubt', max, 'Gilt für alle Nodes, auch für eigene.'),
+      h('label', { style: 'display:flex;gap:8px;align-items:flex-start;margin:10px 0' }, only, h('span', {}, 'Sieht nur eigene Nodes und solche mit einer Ausnahme')),
+      u ? null : h('div', { class: 'warnbox small' }, 'Ohne diesen Haken sieht der Benutzer sofort alle Nodes, die auf „nur lesen“ oder höher stehen, mit ihren Direktnachrichten.'));
+    const upd = () => { limits.hidden = role.value === 'admin'; };
+    role.addEventListener('change', upd); upd();
+    dlg.replaceChildren(h('div', { class: 'in' }, h('h2', {}, u ? 'Benutzer bearbeiten' : 'Benutzer anlegen'),
+      u ? null : h('p', { class: 'muted', style: 'margin-top:6px' }, 'Mesh Control erzeugt ein Einmal-Passwort. Der Benutzer legt bei der ersten Anmeldung ein eigenes fest.'),
+      f('Benutzername', name), f('Rolle', role), limits),
+    h('div', { class: 'foot' }, h('button', { class: 'btn', onclick: () => done(null) }, 'Abbrechen'),
+      h('button', { class: 'btn primary', onclick: () => done({ name: name.value, ...(own ? {} : { role: role.value }), maxLevel: max.value, ownOnly: only.checked }) }, u ? 'Speichern' : 'Anlegen')));
+    dlg.onclose = () => { if (!dlg.open) resolve(null); };
+    dlg.showModal();
+    name.focus();
+  });
+}
+function passwordShow(c) {
+  const dlg = $('#dlg');
+  const code = (t) => h('code', { translate: 'no', style: 'display:block;font-size:16px;user-select:all;margin:2px 0 10px;word-break:break-all' }, t);
+  dlg.replaceChildren(h('div', { class: 'in' }, h('h2', {}, 'Zugangsdaten'),
+    h('p', { class: 'muted', style: 'margin:6px 0 12px' }, 'Das Passwort wird nur jetzt angezeigt. Gib es auf einem sicheren Weg weiter; bei der ersten Anmeldung muss es geändert werden.'),
+    h('span', { class: 'small muted' }, 'Adresse'), code(location.origin), h('span', { class: 'small muted' }, 'Benutzername'), code(c.name), h('span', { class: 'small muted' }, 'Einmal-Passwort'), code(c.password)),
+  h('div', { class: 'foot' }, h('button', { class: 'btn primary', onclick: () => dlg.close() }, 'Fertig')));
+  dlg.onclose = null;
+  dlg.showModal();
+}
+
 // Sprache, Darstellung, Einrichtung, Passwort, Abmelden (unter Verbindung und unter Einstellungen › Mesh Control)
 function uiCard() {
   return h('section', { class: 'card pad' }, h('h3', {}, icon('logout', 'sm'), 'Oberfläche & Zugang'),
     h('label', { style: 'display:flex;gap:10px;align-items:center;margin:8px 0 10px' }, h('span', { class: 'small muted' }, 'Sprache'), langSelect()),
     h('div', { style: 'display:flex;gap:10px;align-items:center;margin-bottom:10px' }, h('span', { class: 'small muted' }, 'Darstellung'), themeSwitch()),
+    S.me?.name ? h('p', { class: 'small', style: 'margin:0 0 10px' }, h('span', { class: 'muted' }, 'Angemeldet als '), h('b', { translate: 'no' }, S.me.name), ' ', h('span', { class: 'pill ' + (isAdmin() ? 'info' : 'mute') }, isAdmin() ? 'Admin' : 'Benutzer')) : null,
     h('div', { class: 'actions' },
-      h('button', { class: 'btn small', onclick: () => wizard(1) }, 'Einrichtung starten'),
+      h('button', { class: 'btn small', 'data-admin': true, onclick: () => wizard(1) }, 'Einrichtung starten'),
       h('button', { class: 'btn small', onclick: changePasswordDialog }, 'Passwort ändern'),
       h('button', { class: 'btn small', onclick: async () => { try { await api('POST', '/api/auth/logout', {}); } catch { /* egal */ } location.href = '/login'; } }, icon('logout', 'sm'), 'Abmelden')),
     mfaBox());
@@ -4343,7 +4521,7 @@ function nodesSetPage() {
       h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: save }, 'Speichern'))),
     h('section', { class: 'card pad', style: 'margin-top:12px' }, h('h3', {}, 'Nodes aufräumen'),
       h('p', { class: 'muted small', style: 'margin-top:6px' }, 'Einzelne Nodes blendest du in ihrer Ansicht aus oder löschst sie dort. Nodes, die lange nicht gehört wurden, löscht Mesh Control auf Wunsch selbst: '),
-      h('div', { class: 'actions' }, h('a', { class: 'btn small', href: '#/settings/_retention' }, 'Aufbewahrung der Daten'))));
+      h('div', { class: 'actions' }, h('a', { class: 'btn small', 'data-admin': true, href: '#/settings/_retention' }, 'Aufbewahrung der Daten'))));
   }).catch((e) => fill(box, h('div', { class: 'card pad' }, h('p', { class: 'muted' }, e.message))));
   return [h('div', { class: 'fhead' }, h('h2', {}, 'Nodes & Karte'), h('span', { class: 'grow' }), wikiLink('Panel-settings', 'nodes-and-map')), box];
 }
@@ -4565,11 +4743,42 @@ function relayCard() {
     ] : h('p', { class: 'muted', style: 'margin-top:8px' }, 'Die Weiterleitung ist abgeschaltet (RELAY_PORT=0).'));
 }
 
+// Push auf diesem Gerät ein- und ausschalten. n: Antwort von /api/notify
+function drawPush(n, pushBox) {
+  const draw = async () => {
+    if (!('serviceWorker' in navigator) || !('PushManager' in window) || !window.isSecureContext) {
+      fill(pushBox, h('p', { class: 'small muted' }, 'Push im Browser braucht HTTPS (z. B. über einen Reverse-Proxy). Über http im LAN funktioniert nur ntfy.'));
+      return;
+    }
+    const reg = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+    const sub = await reg.pushManager.getSubscription();
+    fill(pushBox, h('div', { class: 'actions' }, sub
+      ? h('button', { class: 'btn small', onclick: async () => { try { await api('POST', '/api/notify/unsubscribe', { endpoint: sub.endpoint }); await sub.unsubscribe(); toast('Push auf diesem Gerät ausgeschaltet.'); draw(); } catch (e) { toastErr(e); } } }, 'Push auf diesem Gerät ausschalten')
+      : h('button', { class: 'btn small primary', onclick: async () => {
+        try {
+          if (await Notification.requestPermission() !== 'granted') { toast('Benachrichtigungen wurden im Browser nicht erlaubt.', true); return; }
+          const key = Uint8Array.from(atob(n.push.publicKey.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((n.push.publicKey.length + 3) % 4)), (c) => c.charCodeAt(0));
+          const s = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+          await api('POST', '/api/notify/subscribe', s.toJSON());
+          toast('Push auf diesem Gerät eingeschaltet.'); draw();
+        } catch (e) { toastErr(e); }
+      } }, 'Push auf diesem Gerät einschalten')),
+    h('p', { class: 'small muted' }, `Geräte mit Push: ${n.push.subscriptions}`));
+  };
+  draw().catch((e) => fill(pushBox, h('p', { class: 'small muted' }, 'Push ist in diesem Browser nicht verfügbar: ', h('span', { translate: 'no' }, e.message))));
+}
 // Benachrichtigungen: ntfy und Push im Browser
 async function notifyCard() {
   let n;
   try { n = await api('GET', '/api/notify'); } catch (e) { return h('section', { class: 'card pad' }, h('h3', {}, 'Benachrichtigungen'), h('p', { class: 'muted' }, e.message)); }
   const dm = h('input', { type: 'checkbox', checked: n.dm }), ch = h('input', { type: 'checkbox', checked: n.channels }), mn = h('input', { type: 'checkbox', checked: n.mentions !== false });
+  if (!n.ntfy) { // Benutzer ohne Admin-Rolle: nur Push auf den eigenen Geräten
+    const box = h('div', {});
+    drawPush(n, box);
+    return h('section', { class: 'card pad' }, h('h3', {}, icon('bell', 'sm'), 'Benachrichtigungen'),
+      h('p', { class: 'muted', style: 'margin-top:8px' }, 'Meldet neue Nachrichten der Nodes, die du sehen darfst, auch wenn die Seite geschlossen ist. Welche Nachrichten gemeldet werden, legt der Admin fest.'), box,
+      h('div', { class: 'actions' }, h('button', { class: 'btn small', onclick: async () => { try { const r = await api('POST', '/api/notify/test', {}); toast(`Test gesendet. Push: ${r.push} Gerät(e)`); } catch (e) { toastErr(e); } } }, 'Test senden')));
+  }
   const nOn = h('input', { type: 'checkbox', checked: n.ntfy.enabled });
   const nUrl = h('input', { type: 'text', value: n.ntfy.url, placeholder: 'https://ntfy.sh', spellcheck: 'false' });
   const nTopic = h('input', { type: 'text', value: n.ntfy.topic, placeholder: 'z. B. meshcontrol-ab12cd', spellcheck: 'false' });
@@ -4587,27 +4796,7 @@ async function notifyCard() {
     } catch (e) { toastErr(e); }
   };
   const pushBox = h('div', {});
-  const drawPush = async () => {
-    if (!('serviceWorker' in navigator) || !('PushManager' in window) || !window.isSecureContext) {
-      fill(pushBox, h('p', { class: 'small muted' }, 'Push im Browser braucht HTTPS (z. B. über einen Reverse-Proxy). Über http im LAN funktioniert nur ntfy.'));
-      return;
-    }
-    const reg = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
-    const sub = await reg.pushManager.getSubscription();
-    fill(pushBox, h('div', { class: 'actions' }, sub
-      ? h('button', { class: 'btn small', onclick: async () => { try { await api('POST', '/api/notify/unsubscribe', { endpoint: sub.endpoint }); await sub.unsubscribe(); toast('Push auf diesem Gerät ausgeschaltet.'); drawPush(); } catch (e) { toastErr(e); } } }, 'Push auf diesem Gerät ausschalten')
-      : h('button', { class: 'btn small primary', onclick: async () => {
-        try {
-          if (await Notification.requestPermission() !== 'granted') { toast('Benachrichtigungen wurden im Browser nicht erlaubt.', true); return; }
-          const key = Uint8Array.from(atob(n.push.publicKey.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((n.push.publicKey.length + 3) % 4)), (c) => c.charCodeAt(0));
-          const s = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
-          await api('POST', '/api/notify/subscribe', s.toJSON());
-          toast('Push auf diesem Gerät eingeschaltet.'); drawPush();
-        } catch (e) { toastErr(e); }
-      } }, 'Push auf diesem Gerät einschalten')),
-    h('p', { class: 'small muted' }, `Geräte mit Push: ${n.push.subscriptions}`));
-  };
-  drawPush().catch((e) => fill(pushBox, h('p', { class: 'small muted' }, 'Push ist in diesem Browser nicht verfügbar: ', h('span', { translate: 'no' }, e.message))));
+  drawPush(n, pushBox);
   return h('section', { class: 'card pad' }, h('h3', {}, icon('chat', 'sm'), 'Benachrichtigungen'),
     h('p', { class: 'muted', style: 'margin-top:8px' }, 'Meldet neue Nachrichten, auch wenn die Seite geschlossen ist.'),
     row(dm, 'Direktnachrichten an mich'), row(ch, 'Nachrichten auf Kanälen'), row(mn, 'Erwähnungen (@Name) auf Kanälen immer melden'),
@@ -4650,6 +4839,8 @@ const HW_MODULES = new Set(['module.serial', 'module.externalNotification', 'mod
   'module.ambientLighting', 'module.detectionSensor', 'module.paxcounter', 'module.tak']);
 // Seiten des Panels selbst (keine Abschnitte der Node)
 const APP_PAGES = { _notify: ['app', 'Benachrichtigungen'], _nodes: ['app', 'Nodes & Karte'], _relay: ['app', 'Handy-App (Weiterleitung)'], _retention: ['app', 'Aufbewahrung der Daten'], _ui: ['app', 'Oberfläche & Zugang'] };
+// Benutzer ohne Admin-Rolle: nur, was zur Node gehört; ihr Zugang steht unter „Konto“
+const appPages = () => Object.entries(APP_PAGES).filter(([k]) => isAdmin() || k === '_nodes');
 // Verweise auf Funktionen in anderen Bereichen: [Ziel, Titel, Bereich]
 const SLINKS = [['/status/maint', 'Neustart, Backup & Export', 'Status'], ['/status/audit', 'Änderungsprotokoll', 'Status']];
 // Frühere Adressen (bis v0.6) zeigen auf den neuen Platz
@@ -4690,19 +4881,19 @@ function drawSettings(page) {
   const keepMain = S.drawnSec === S.csec && !!page.querySelector('.settings') ? mainEl.scrollTop : null;
   const advOpen = S.advOpen ||= {};
   for (const d of page.querySelectorAll('details.adv[data-sec]')) advOpen[d.dataset.sec] = d.open;
-  if (!cfg.loaded && !APP_PAGES[S.csec]) {
+  if (!cfg.loaded && !appPages().some(([k]) => k === S.csec)) {
     fill(page, top, h('div', { class: 'card pad' }, h('p', { class: 'muted', style: 'margin:0' }, 'Das Panel hat die Einstellungen der Node noch nicht. Drücke „Neu von der Node laden“. Das dauert ein paar Sekunden.'),
-      h('div', { class: 'actions', style: 'margin-bottom:0' }, Object.entries(APP_PAGES).map(([k, [, title]]) => h('a', { class: 'btn small', href: '#/settings/' + k }, title)))),
+      h('div', { class: 'actions', style: 'margin-bottom:0' }, appPages().map(([k, [, title]]) => h('a', { class: 'btn small', href: '#/settings/' + k }, title)))),
       cfg.readonly?.length ? h('div', { class: 'card pad', style: 'margin-top:14px' }, h('h3', {}, 'Zuletzt gespeicherter Stand (nur Ansicht)'), cfg.readonly.map((ro) => h('details', {}, h('summary', { style: 'cursor:pointer;padding:6px 0' }, ro.title), readonlyFor(ro)))) : null);
     return;
   }
-  const valid = (k) => secs.some((s) => s.key === k) || cfg.readonly.some((r) => 'ro:' + r.key === k) || !!APP_PAGES[k];
+  const valid = (k) => secs.some((s) => s.key === k) || cfg.readonly.some((r) => 'ro:' + r.key === k) || appPages().some(([a]) => a === k);
   if (!valid(S.csec)) S.csec = secs[0].key;
   // Einträge der Navigation
   const entries = [
     ...secs.map((s) => ({ key: s.key, title: secTitle(s), g: sgroupOf(s.key, s.group), sec: s })),
     ...cfg.readonly.map((r) => ({ key: 'ro:' + r.key, title: r.title, g: 'ro' })),
-    ...Object.entries(APP_PAGES).map(([key, [g, title]]) => ({ key, title, g })),
+    ...appPages().map(([key, [g, title]]) => ({ key, title, g })),
   ];
   const href = (k) => '#/settings/' + encodeURIComponent(k);
   const search = h('input', { type: 'search', placeholder: 'Alle Einstellungen durchsuchen', value: S.sq, 'aria-label': 'Einstellungen durchsuchen', id: 'ssearch' });
@@ -4786,7 +4977,7 @@ function fillAudit(t) {
   };
   const stp = { sent: ['info', 'gesendet'], verified: ['ok', 'bestätigt'], mismatch: ['bad', 'Abweichung'], failed: ['bad', 'fehlgeschlagen'] };
   fill(t, rows.length ? h('ul', { class: 'plain' }, rows.map((a) => h('li', { style: 'display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px' },
-    h('div', {}, h('b', {}, a.target || a.action), ' ', sum(a), a.detail ? h('div', { class: 'muted small' }, a.detail) : null, h('div', { class: 'small faint' }, new Date(a.time).toLocaleString(LOC(), { dateStyle: 'short', timeStyle: 'short' }))),
+    h('div', {}, h('b', {}, a.target || a.action), ' ', sum(a), a.detail ? h('div', { class: 'muted small' }, a.detail) : null, h('div', { class: 'small faint' }, new Date(a.time).toLocaleString(LOC(), { dateStyle: 'short', timeStyle: 'short' }), a.by ? [' · ', h('span', { translate: 'no' }, a.by)] : null)),
     h('div', {}, h('span', { class: 'pill ' + (stp[a.status]?.[0] || 'mute') }, stp[a.status]?.[1] || a.status))))) : h('p', { class: 'muted', style: 'margin:0' }, 'Noch keine Änderungen.'));
 }
 
@@ -5171,7 +5362,7 @@ function maintenance() {
       h('div', { class: 'card pad' }, h('h3', {}, icon('pin', 'sm'), 'Feste Position'),
         h('p', { class: 'muted', style: 'margin-top:8px' }, `Setzen und Entfernen der festen Position stehen im Abschnitt „Position senden“.${S.cfg.fixedPosition ? ' Aktuell ist eine feste Position gesetzt.' : ''}`),
         h('div', { class: 'actions' }, h('a', { class: 'btn', href: '#/settings/config.position' }, 'Zu „Position senden“'))),
-      exportCard(), backupCard())];
+      exportCard(), isAdmin() ? backupCard() : null)];
 }
 
 // ---- Warnungen (Regeln für ntfy/Push) ---------------------------------------------------------------------------------
@@ -5698,13 +5889,21 @@ function tools(sec) {
 
 // =====================================================================================================================
 // Live-Meldungen
+// Rechte können sich ändern, während die Seite offen ist: Der Server beendet dann die Live-Verbindung
+async function checkRights() {
+  const before = JSON.stringify([S.conn?.state?.active?.id, myLevel()]);
+  try { await loadConn(); } catch { return; }
+  if (JSON.stringify([S.conn.state.active?.id, myLevel()]) !== before) location.reload();
+}
 let es = null, nodesTimer = null, stateTimer = null, convTimer = null, fullTimer = null, mapTimer = null;
 const refreshFullSoon = (num, ms = 1200) => { if (S.tab !== 'node' || S.full?.num !== num) return; clearTimeout(fullTimer); fullTimer = setTimeout(() => loadNodeFull(num).catch(() => {}), ms); };
 function connectLive() {
   if (es) es.close();
   es = new EventSource(withConn('/api/panel/events'));
-  es.onopen = () => { S.sse = true; renderHead(); };
-  es.onerror = () => { S.sse = false; renderHead(); };
+  let was = false;
+  es.onopen = () => { S.sse = true; renderHead(); if (was && !isAdmin()) checkRights(); was = true; };
+  // Abgelehnt statt nur unterbrochen (CLOSED): Das Recht an der Node ist weg oder die Anmeldung beendet
+  es.onerror = () => { S.sse = false; renderHead(); if (es.readyState === 2) checkRights(); };
   // Die Verbindung wurde auf eine andere Node gewechselt oder getrennt: alles neu laden
   es.addEventListener('session', () => { es.close(); setTimeout(() => location.reload(), 1500); });
   es.addEventListener('message', (e) => {
@@ -5796,7 +5995,7 @@ async function refreshThread() {
 // =====================================================================================================================
 (async function start() {
   // Sprache: Einstellung des Servers gilt (beim ersten Start Englisch), danach übersetzt I18N die Seite laufend
-  try { const a = await fetch('/api/auth/status', { cache: 'no-store' }).then((r) => r.json()); if (a.lang) I18N.set(a.lang); } catch { /* lokal */ }
+  try { const a = await fetch('/api/auth/status', { cache: 'no-store' }).then((r) => r.json()); if (a.lang) I18N.set(a.lang); S.me = a.user || null; } catch { /* lokal */ }
   I18N.observe();
   // Installierbar als App (PWA); Service Worker nur in sicheren Kontexten (HTTPS oder localhost)
   if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
@@ -5813,7 +6012,7 @@ async function refreshThread() {
     S.sessionNum = S.conn.state.session?.num || null;
     // Einrichtung: keine Node gespeichert (erster Start) oder mitten in der Einrichtung (nach Sprachwechsel neu geladen)
     const wz = Number(sessionStorage.getItem('mc.wiz') || 0);
-    if (wz || !S.conn.list.length) setTimeout(() => wizard(wz || 1), 300);
+    if (isAdmin() && (wz || !S.conn.list.length)) setTimeout(() => wizard(wz || 1), 300);
     if (!S.sessionNum) { renderHead(); await route(); return; }
     await loadState();
     await loadConvs();

@@ -71,7 +71,7 @@ function createManager({ adminPool, dbUrl, root, log, hooks = {} }) {
     const p = primarySlot();
     return sortedSlots().map((s) => {
       const st = slotState(s);
-      return { id: s.row.id, name: s.row.name, kind: s.row.kind || 'tcp', host: s.row.host, port: s.row.port, address: addrOf(s.row), primary: s === p, connected: !!st.link?.connected,
+      return { id: s.row.id, name: s.row.name, kind: s.row.kind || 'tcp', host: s.row.host, port: s.row.port, address: addrOf(s.row), nodeNum: s.row.node_num == null ? null : Number(s.row.node_num), primary: s === p, connected: !!st.link?.connected,
         connecting: !!st.link?.connecting, session: st.session, opening: st.opening, error: st.error, link: st.link };
     });
   }
@@ -303,6 +303,7 @@ function createManager({ adminPool, dbUrl, root, log, hooks = {} }) {
       for (const b of s.early.splice(0)) sess.addFrame(b);
       s.error = null;
       notePrimary(); // ohne gewählte Haupt-Node ist es die erste bereite: kann sich jetzt ändern
+      s.row.node_num = num;
       await adminPool.query('UPDATE app_connections SET node_num = $2, last_seen = now() WHERE id = $1', [s.row.id, num]).catch(() => {});
     })();
     try { await s.opening; } finally { s.opening = null; s.openingNum = null; }
