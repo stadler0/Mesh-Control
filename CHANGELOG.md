@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+### Features
+- **Permissions per phone (companion app):** choose for each phone whether Mesh Control may only receive data, also send
+  messages, or also change the settings of its node. The lower of this setting and the one in the app applies. Phones
+  paired before this version keep all permissions here, so the switch in the app decides as before
+- **Clear reason when sending is blocked:** until now the app silently dropped messages it did not allow. The panel now
+  refuses them right away and says whether Mesh Control or the app blocks them
+- **No lost packets on unstable connections:** the server confirms what it received from the phone; the app sends
+  everything unconfirmed again after reconnecting. Until now packets sent into a connection that had just dropped were lost
+- **Version check between app and server:** the app version is shown under *Saved nodes*, an app that is too old is told
+  to update. The interface is documented in `docs/companion-protocol.md`
+
+### Fixes
+- **Packets of a phone stored under the wrong node:** if the phone had switched to another node, packets arriving right
+  after connecting could end up in the data of the previous node
+
 ## v0.10.3 (2026-12-22)
 
 ### Fixes

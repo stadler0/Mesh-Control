@@ -1267,6 +1267,17 @@ I18N.load({
   'Der Code wird nur jetzt angezeigt. Wer ihn hat, kann Daten als dieses Handy einspeisen. Bei Verlust unter „Gespeicherte Nodes“ einen neuen Code erzeugen; der alte gilt dann nicht mehr.': 'The code is shown only now. Whoever has it can feed data in as this phone. If it is lost, create a new code under “Saved nodes”; the old one then stops working.',
   'Der bisherige Code von „{0}“ gilt danach nicht mehr, das Handy wird getrennt und muss den neuen QR-Code scannen.': 'The current code of “{0}” stops working, the phone is disconnected and has to scan the new QR code.',
   'Handys werden über „Handy koppeln“ hinzugefügt.': 'Phones are added via “Pair phone”.', 'Handy nicht verbunden': 'Phone not connected', 'Handy getrennt': 'Phone disconnected',
+  // ---- Companion: Rechte und Version ----
+  'Mesh Control darf über dieses Handy': 'Through this phone, Mesh Control may', 'Mesh Control darf': 'Mesh Control may', 'Rechte geändert': 'Permissions changed',
+  'Nur Daten empfangen': 'Only receive data', 'Nachrichten senden': 'Send messages', 'Senden und Node-Einstellungen ändern': 'Send and change node settings',
+  'Grenze für dieses Panel. Der Besitzer des Handys legt in der App selbst fest, was er erlaubt; es gilt immer das Niedrigere.': 'Limit for this panel. The owner of the phone decides in the app what they allow; the lower one always applies.',
+  'Der Besitzer erlaubt in der App:': 'The owner allows in the app:', 'App zu alt, bitte aktualisieren': 'App too old, please update', 'App-Update empfohlen': 'App update recommended',
+  'Andere Nodes lassen sich über ein Handy nicht verwalten.': 'Other nodes cannot be managed through a phone.',
+  'Mesh Control darf über dieses Handy nur Daten empfangen. Ändern unter Verbindung › Gespeicherte Nodes.': 'Through this phone, Mesh Control may only receive data. Change this under Connection › Saved nodes.',
+  'Einstellungen dürfen über dieses Handy nicht geändert werden. Ändern unter Verbindung › Gespeicherte Nodes.': 'Settings may not be changed through this phone. Change this under Connection › Saved nodes.',
+  'Das Senden ist in der App auf dem Handy nicht freigegeben.': 'Sending is not allowed in the app on the phone.',
+  'Das Ändern von Einstellungen ist in der App auf dem Handy nicht freigegeben.': 'Changing settings is not allowed in the app on the phone.',
+  'Dieser Befehl geht nicht über ein Handy.': 'This command does not work through a phone.',
   // ---- Companion: Bindung und Limit ----
   'Handy online seit {0}': 'Phone online since {0}', 'Handy zuletzt online {0}': 'Phone last online {0}', 'Handy war noch nicht online': 'Phone has not been online yet',
   'Die erste Node, die über dieses Handy kommt, wird automatisch freigegeben.': 'The first node that comes in through this phone is approved automatically.',

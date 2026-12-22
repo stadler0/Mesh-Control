@@ -227,6 +227,8 @@ function createManager({ adminPool, dbUrl, root, log, hooks = {} }) {
           return;
         }
         s.blocked = null; s.error = null;
+        s.waiting = false;
+        if (s.session?.num === num && !s.opening) for (const b of s.early.splice(0)) s.session.addFrame(b);
       }
       openFor(s, num).catch((e) => {
         s.error = e.message;
@@ -241,11 +243,13 @@ function createManager({ adminPool, dbUrl, root, log, hooks = {} }) {
       if (!live()) return;
       if (isPrimary(s)) hooks.frame?.(bytes);
       if (s.blocked != null) return; // Node (noch) nicht freigegeben
-      if (s.session && !s.opening) s.session.addFrame(bytes);
+      if (s.session && !s.opening && !s.waiting) s.session.addFrame(bytes);
       else if (s.early.length < 5000) s.early.push(bytes);
     });
     l.on('connected', () => {
       if (!live()) return;
+      // Handy: kann inzwischen eine andere Node haben. Pakete aufheben, bis feststeht, zu welcher Node sie gehören (myInfo)
+      if (isPhone(s.row)) { s.waiting = true; s.early = []; s.blocked = null; }
       s.session?.panel.linkState(true);
       s.session?.event('connect', `Verbunden mit ${addrOf(row)}`);
       setTimeout(() => { if (live()) l.status().catch(() => {}); }, 3000); // Zustand gleich melden, nicht erst nach 60 s
@@ -292,6 +296,7 @@ function createManager({ adminPool, dbUrl, root, log, hooks = {} }) {
       sess.panel.attachLink({
         send: (items, onResult) => l.sendQueued(items, onResult),
         requestConfig: () => l.requestConfig(),
+        blocked: (need) => l.blocked(need),
       });
       sess.panel.linkState(l.snapshot().connected);
       s.session = sess;

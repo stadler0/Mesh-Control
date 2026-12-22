@@ -200,11 +200,16 @@ an encrypted WebSocket connection; for Mesh Control it is a connection like WiFi
 - **Approval per node:** the first node that comes in through a phone is approved automatically. Any other node waits
   for approval under *Saved nodes* (you also get an alert by ntfy/push), so a passed-on code cannot feed data under
   arbitrary node numbers.
-- **Sending and settings** from the panel only work if the app allows it (switch in the app, off by default); admin
-  messages only go to the phone's own node. Messages sent from the panel appear in the app as your own, and messages
+- **Permissions:** *only receive data* (default), *send messages*, or *send and change node settings*. The owner of the
+  phone sets in the app what Mesh Control may do with the node. The setting in Mesh Control additionally limits what the
+  panel sends through that phone. The lower one applies. If something is not allowed, the panel says which side blocks it.
+  Admin messages only go to the phone's own node. Messages sent from the panel appear in the app as your own, and messages
   sent in the app appear in the panel.
-- While the phone has no network, the app keeps up to 2,000 packets and delivers them later. Phones do not count
+- While the phone has no network, the app keeps up to 2,000 packets and delivers them later. The server
+  confirms what it received, unconfirmed packets are sent again. Phones do not count
   towards `MAX_CONNECTIONS`; they have their own limit `COMPANION_MAX` (default 20).
+- App and server compare their versions when connecting; an app that is too old is told to update. The interface is
+  described in [docs/companion-protocol.md](docs/companion-protocol.md).
 - The companion app is not published yet; it is being tested.
 
 Details: [Companion app](https://github.com/stadler0/Mesh-Control/wiki/Companion-app) in the wiki.

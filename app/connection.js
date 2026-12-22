@@ -76,11 +76,14 @@ class NodeLink extends EventEmitter {
     return true;
   }
 
+  // Verbindung über ein Handy: warum etwas nicht gesendet werden darf (companion.js); null = erlaubt, sonst immer null
+  blocked(need) { return this.sock?.blocked?.(need) || null; }
+
   requestConfig() { return this.write({ wantConfigId: nonce() }); }
 
   // Fertig kodiertes ToRadio-Paket unverändert senden (Weiterleitung für die Handy-App, relay.js)
   writeRaw(bytes) {
-    if (!this.sock || this.sock.destroyed || !this.st.connected || bytes.length > 512) return false;
+    if (!this.sock || this.sock.destroyed || !this.st.connected || bytes.length > 512 || this.sock.refusal?.(bytes)) return false;
     this.sock.write(Buffer.concat([Buffer.from([0x94, 0xc3, bytes.length >> 8, bytes.length & 255]), bytes]));
     return true;
   }
@@ -93,6 +96,8 @@ class NodeLink extends EventEmitter {
         if (!this.st.connected || !this.sock || this.sock.destroyed) { onResult(id, 'failed', 'Keine Verbindung zur Node'); return; }
         const bytes = Buffer.from(String(m.b64 || ''), 'base64');
         if (bytes.length < 2 || bytes.length > 512) { onResult(id, 'failed', 'ungültiges Paket'); return; }
+        const no = this.sock.refusal?.(bytes);
+        if (no) { onResult(id, 'failed', no); return; }
         this.pending.set(id, { at: Date.now(), onResult });
         this.lastAdminSendAt = Date.now();
         this.sock.write(Buffer.concat([Buffer.from([0x94, 0xc3, bytes.length >> 8, bytes.length & 255]), bytes]));

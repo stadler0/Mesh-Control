@@ -70,7 +70,7 @@ const manager = createManager({ adminPool, dbUrl: DB_URL, root, log, hooks: {
   allowNode: (row, num) => companion.allowNode(row.host, num, row.name),
 } });
 // Companion-App (Handy leitet eine Bluetooth-Node per WebSocket weiter): meldet sich das Handy, sofort verbinden
-const companion = createCompanion({ adminPool, log, onPhone: (connId) => { try { manager.reconnect(connId); } catch { /* nicht aktiv */ } },
+const companion = createCompanion({ adminPool, root, version: VERSION, log, onPhone: (connId) => { try { manager.reconnect(connId); } catch { /* nicht aktiv */ } },
   notify: (msg) => notifier.alert(msg) });
 transport.setCompanion(companion);
 const retention = createRetention({ adminPool, log });
@@ -440,7 +440,7 @@ async function connectionsRoute(req, res, p, url) {
 
 // Adresse, unter der das Handy den Server erreicht: PUBLIC_URL, sonst wie die Oberfläche gerade aufgerufen wird
 const baseUrl = (req) => PUBLIC_URL || `${isHttps(req) ? 'https' : 'http'}://${String(req.headers.host || '').slice(0, 200)}`;
-const pairLink = (base, token, name) => `meshcontrol://pair?u=${encodeURIComponent(base)}&t=${encodeURIComponent(token)}&n=${encodeURIComponent(name)}`;
+const pairLink = (base, token, name, access) => `meshcontrol://pair?u=${encodeURIComponent(base)}&t=${encodeURIComponent(token)}&n=${encodeURIComponent(name)}&a=${access}`;
 
 async function companionRoute(req, res, p) {
   if (p === '/api/companion' && req.method === 'GET') return send(res, 200, { list: await companion.list(), public: PUBLIC, publicUrl: PUBLIC_URL || null });
@@ -448,12 +448,14 @@ async function companionRoute(req, res, p) {
   if (p === '/api/companion/pair') {
     const d = await readJson(req, 2048);
     const name = String(d.name || '').trim().slice(0, 60) || 'Handy';
-    const dev = await companion.pair(name);
+    const access = d.access === undefined ? 'data' : d.access;
+    if (!companion.ACCESS.includes(access)) return send(res, 400, { error: 'Ungültige Angabe' });
+    const dev = await companion.pair(name, access);
     const row = await manager.add({ name, kind: 'companion', host: dev.host, pairing: true });
     await manager.activate(row.id).catch((e) => log('Companion: Verbindung nicht aktiviert:', e.message));
     const base = baseUrl(req);
     log(`Companion: Handy „${name}“ gekoppelt (Verbindung ${row.id}, von ${clientIp(req)})`);
-    return send(res, 200, { id: row.id, url: base, token: dev.token, link: pairLink(base, dev.token, name), state: manager.state(row.id) });
+    return send(res, 200, { id: row.id, url: base, token: dev.token, link: pairLink(base, dev.token, name, access), state: manager.state(row.id) });
   }
   // Freigabe einer Node für ein Handy: { num, action: allow | deny | remove }
   const mn = /^\/api\/companion\/(\d+)\/node$/.exec(p);
@@ -466,6 +468,16 @@ async function companionRoute(req, res, p) {
     if (d.action === 'allow') manager.reconnect(row.id); // gleich neu abfragen, dann öffnet sich die Datenablage
     return send(res, 200, { ok: true, list: await companion.list() });
   }
+  // Recht eines Handys: { access: data | send | manage }
+  const ma = /^\/api\/companion\/(\d+)\/access$/.exec(p);
+  if (ma) {
+    const row = (await manager.list()).find((c) => c.id === Number(ma[1]));
+    if (row?.kind !== 'companion') return send(res, 404, { error: 'Nicht gefunden' });
+    const d = await readJson(req, 1024);
+    if (!(await companion.setAccess(row.host, d.access))) return send(res, 400, { error: 'Ungültige Angabe' });
+    log(`Companion: Recht von „${row.name}“: ${d.access} (von ${clientIp(req)})`);
+    return send(res, 200, { ok: true, list: await companion.list() });
+  }
   const m = /^\/api\/companion\/(\d+)\/renew$/.exec(p);
   if (m) {
     const row = (await manager.list()).find((c) => c.id === Number(m[1]));
@@ -473,7 +485,7 @@ async function companionRoute(req, res, p) {
     const token = await companion.renew(row.host);
     if (!token) return send(res, 404, { error: 'Nicht gefunden' });
     log(`Companion: Token für „${row.name}“ erneuert (von ${clientIp(req)})`);
-    return send(res, 200, { id: row.id, url: baseUrl(req), token, link: pairLink(baseUrl(req), token, row.name) });
+    return send(res, 200, { id: row.id, url: baseUrl(req), token, link: pairLink(baseUrl(req), token, row.name, await companion.accessOf(row.host)) });
   }
   return send(res, 404, { error: 'Nicht gefunden' });
 }

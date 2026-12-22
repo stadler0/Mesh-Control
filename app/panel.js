@@ -168,9 +168,12 @@ function createPanel({ pool, core, log, scrub, mesh }) {
     outbox.push({ ...item, at: Date.now() });
     wake();
   }
-  function assertBridge() {
+  // need: send = Funkpaket, manage = Einstellungen der eigenen Node, remote = andere Nodes verwalten (Rechte je Handy)
+  function assertBridge(need = 'send') {
     if (!myNum()) throw httpErr(503, 'Die Node ist noch nicht bekannt. Bitte kurz warten.');
     if (!bridge.connected) throw httpErr(503, 'Keine Verbindung zur Node. Senden ist gerade nicht möglich.');
+    const no = link?.blocked?.(need);
+    if (no) throw httpErr(403, no);
   }
 
   // Rückmeldung zu einem gesendeten Paket (von der Verbindung: Warteschlange der Node; vom Ingest: Routing-Quittung)
@@ -274,6 +277,7 @@ function createPanel({ pool, core, log, scrub, mesh }) {
       } : null,
       link: {
         bridgeSeenAgoSecs: bridge.connected ? 0 : null, // Oberfläche: null = Senden gesperrt
+        blocked: bridge.connected ? { send: link?.blocked?.('send') || null, manage: link?.blocked?.('manage') || null } : null, // Handy ohne Recht
         bridgeConnected: data.bridge?.connected ?? null,
         statusAgeSecs: statusAge,
         online,
@@ -738,7 +742,7 @@ function createPanel({ pool, core, log, scrub, mesh }) {
     if (!num || num === myNum() || num === BROADCAST) throw httpErr(400, 'Diese Node lässt sich nicht löschen.');
     const row = (await pool.query('SELECT long_name, short_name FROM nodes WHERE num = $1', [num])).rows[0];
     if (!row) throw httpErr(404, 'Node nicht gefunden');
-    if (nodedb) assertBridge();
+    if (nodedb) assertBridge('manage');
     const c = await pool.connect();
     try {
       await c.query('BEGIN');
@@ -1090,7 +1094,7 @@ function createPanel({ pool, core, log, scrub, mesh }) {
     if (!f) throw httpErr(400, 'Unbekannter Merker');
     num = Number(num) >>> 0;
     if (!core.nodes.has(num) || num === myNum()) throw httpErr(400, 'Für diese Node kann der Merker nicht gesetzt werden.');
-    assertBridge();
+    assertBridge('manage');
     value = !!value;
     const cur = await pool.query(`SELECT ${f.col} AS v FROM nodes WHERE num = $1`, [num]);
     if (!cur.rows[0]) throw httpErr(404, 'Node nicht gefunden');
@@ -1220,7 +1224,7 @@ function createPanel({ pool, core, log, scrub, mesh }) {
   function writePrechecks() {
     if (!ready) throw httpErr(503, 'Panel noch nicht bereit');
     if (!isLoaded()) throw httpErr(409, 'Die Einstellungen der Node sind noch nicht geladen. Bitte „Neu laden“ drücken.');
-    assertBridge();
+    assertBridge('manage');
     if (pendingVerify) throw httpErr(409, 'Es läuft noch eine andere Änderung. Bitte warten, bis sie bestätigt ist.');
   }
   const needConfirm = (tier, confirm, what = 'Diese Änderung') => {
@@ -1365,7 +1369,7 @@ function createPanel({ pool, core, log, scrub, mesh }) {
 
   async function setFixedPosition({ lat, lon, alt, remove, confirm }, client) {
     if (!ready) throw httpErr(503, 'Panel noch nicht bereit');
-    assertBridge();
+    assertBridge('manage');
     if (confirm !== true) throw httpErr(428, 'Diese Änderung braucht eine ausdrückliche Bestätigung.', { needConfirm: true });
     if (remove) {
       const id = await audit('fixed-position', 'Position', { fixed: true }, { fixed: false }, client);
@@ -1382,7 +1386,7 @@ function createPanel({ pool, core, log, scrub, mesh }) {
 
   async function reboot({ confirm }, client) {
     if (!ready) throw httpErr(503, 'Panel noch nicht bereit');
-    assertBridge();
+    assertBridge('manage');
     if (confirm !== true) throw httpErr(428, 'Diese Änderung braucht eine ausdrückliche Bestätigung.', { needConfirm: true });
     const id = await audit('reboot', 'Node', null, { seconds: 5 }, client);
     sendAdmin([{ rebootSeconds: 5 }], id, 'Neustart');
@@ -1832,7 +1836,7 @@ function createPanel({ pool, core, log, scrub, mesh }) {
       if (p === '/api/panel/remote/list' && req.method === 'POST') return json(res, 200, await remote.setListed(await readJson(req)));
       if (rm && rm[2] && req.method === 'POST') {
         const body = await readJson(req);
-        assertBridge();
+        assertBridge('remote');
         if (rm[2] === 'read') return json(res, 200, remote.read(rm[1], body));
         if (rm[2] === 'write') return json(res, 200, await remote.write(rm[1], body, client));
         if (rm[2] === 'flag') return json(res, 200, await remote.flag(rm[1], body, client));
