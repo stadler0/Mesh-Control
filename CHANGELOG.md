@@ -3,6 +3,12 @@
 ## Unreleased
 
 ### Features
+- **Team view:** with two or more nodes, a switch on the map, the coverage map and the node list shows what all your nodes
+  have heard together. Every node appears once, with who heard it and how well; packets heard by several nodes count once.
+  Details and messages open through the node with the best reception. The switch is remembered per browser
+- **Team page:** new menu item **Team** with the state of each of your nodes (connection, battery, charging or
+  discharging, voltage over 24 hours, power sensors, uptime, channel use, airtime, owner), warnings, and how much the
+  nodes heard together. Users only see data of nodes they may read
 - **Several users with roles:** the existing sign-in becomes the first **admin** (name `admin`, same password, two-factor
   and sessions). Admins add users under the new menu item **Permissions**; each user gets a one-time password and sets
   their own at the first sign-in, with their own two-factor sign-in. As long as there is only one user, the sign-in page
@@ -26,6 +32,7 @@
   to update. The interface is documented in `docs/companion-protocol.md`
 
 ### Fixes
+- The map page no longer scrolls sideways on phones; the row of map views scrolls by itself
 - **Map covered the node menu:** the list of connected nodes in the header, the node details and notices now appear above
   the map
 - **Packets of a phone stored under the wrong node:** if the phone had switched to another node, packets arriving right

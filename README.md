@@ -44,6 +44,8 @@ everything in a database and gives you, in any browser including phones:
   (admin key, PKI), reboot them, set favourites
 - **Multiple nodes at the same time**: connect several nodes at once (default up to 8), switch the view in the header;
   each node has its own data store. Alerts, reports, automatic replies and metrics cover all connected nodes
+- **Team view:** one switch shows map, coverage and node list of all your nodes together, each node once, with who heard it
+  and how well; the *Team* page shows battery, charging, uptime and channel use of every node you run
 - **Several users with permissions per node** (own menu *Permissions*): admins and users with their own password and
   two-factor sign-in; per node choose what users may do (not visible, read only, send messages, change settings), assign
   an owner, add exceptions for single users. Messages and the change log show who did it

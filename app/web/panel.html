@@ -119,6 +119,7 @@
   .pagehead { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-bottom: 18px; }
   .pagehead h2 { font-size: 24px; }
   .pagehead .grow { flex: 1; }
+  .pagehead .seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; } .pagehead .seg button { flex: none; }
 
   /* ---------- Knöpfe, Felder, Marken ---------- */
   .btn { display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--line); background: var(--raised); border-radius: 9px; padding: 7px 14px; font-weight: 600; white-space: nowrap; }
@@ -592,6 +593,18 @@
   .pickl button:hover { background: var(--hover); }
   .pickl .avatar { width: 30px; height: 30px; font-size: 10.5px; }
 
+  /* ---------- Team ---------- */
+  .teamsw { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; cursor: pointer; white-space: nowrap; }
+  .teamgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 14px; }
+  .teamcard { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .teamcard.alarm { border-color: var(--danger); }
+  .teamcard .dhead { display: flex; align-items: center; gap: 12px; } .teamcard .dhead .t { min-width: 0; } .teamcard h3 { margin: 0; overflow-wrap: anywhere; }
+  .heardrow { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; padding: 7px 0; border-bottom: 1px solid var(--line-2); }
+  .heardrow > :first-child { flex: 1 1 100%; } .heardrow .sig { margin-left: auto; }
+  .teamcard .actions { margin-top: auto; }
+  .teamwarn, .heard { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+  .teamspark svg { display: block; width: 100%; height: 44px; margin-top: 2px; }
+  .heardby { background: var(--raised); border: 1px solid var(--line-2); border-radius: 6px; padding: 1px 6px; font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
   /* ---------- Karte ---------- */
   .mapwrap { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 14px; height: calc(100vh - 210px); min-height: 440px; }
   /* isolate: Leaflet nutzt intern z-index bis 1000; ohne eigene Ebene läge die Karte über Menüs, Seitenleiste und Meldungen */
@@ -677,8 +690,9 @@
     .tabbar a { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 2px 7px; text-decoration: none; color: var(--muted); font-size: 11px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; position: relative; }
     .tabbar a[aria-current="page"] { color: var(--accent-ink); }
     /* Schmale Handys: 9 Bereiche passen nur als Symbole (Name als Tooltip und für Screenreader) */
-    @media (max-width: 520px) { .tabbar a .tl { display: none; } .tabbar a { padding: 12px 2px 11px; } .tabbar a .ic { width: 22px; height: 22px; } .tabbar a .badge { top: 3px; } }
+    @media (max-width: 520px) { .tabbar a .tl { display: none; } .tabbar a { padding: 12px 2px 11px; } .tabbar a .ic { width: 22px; height: 22px; }  }
     .tabbar a .badge { position: absolute; top: 4px; left: calc(50% + 6px); padding: 3px 6px; font-size: 10.5px; min-width: 18px; }
+    @media (max-width: 520px) { .tabbar a .badge { top: 5px; left: auto; right: 0; padding: 2px 4px; font-size: 9.5px; min-width: 14px; } }
     .page { padding: 16px 14px 40px; }
     .chat { grid-template-columns: minmax(0, 1fr); }
     .chat[data-view="list"] .thread, .chat[data-view="thread"] .convs { display: none; }
@@ -925,9 +939,9 @@ function viewConn(id) {
   location.reload();
 }
 
-async function api(method, path, body) {
+async function api(method, path, body, conn) { // conn: ausdrücklich eine andere Node als die angezeigte fragen (Team-Ansicht)
   const headers = method === 'GET' ? {} : { 'X-Panel-UI': '1', 'Content-Type': 'application/json' };
-  if (CONN) headers['X-Conn'] = CONN;
+  if (conn ?? CONN) headers['X-Conn'] = String(conn ?? CONN);
   const r = await fetch(path, {
     method, headers,
     body: body === undefined ? undefined : JSON.stringify(body), cache: 'no-store',
@@ -1091,14 +1105,14 @@ const themeSwitch = () => h('div', { class: 'seg', role: 'group', 'aria-label': 
 
 // =====================================================================================================================
 // Navigation über die Adresse (#/chat, #/chat/<gespräch>, #/nodes, #/node/<nummer>, #/status, #/settings/<abschnitt>)
-const TABS = [['chat', 'Nachrichten', 'chat'], ['nodes', 'Nodes', 'nodes'], ['map', 'Karte', 'pin'], ['stats', 'Auswertung', 'stats'], ['status', 'Status', 'status'], ['auto', 'Automatisierung', 'tool'], ['alerts', 'Warnungen', 'bell'], ['settings', 'Einstellungen', 'settings'], ['remote', 'Fernverwaltung', 'remote'], ['perms', 'Berechtigungen', 'users'], ['connect', 'Verbindung', 'link']];
+const TABS = [['chat', 'Nachrichten', 'chat'], ['nodes', 'Nodes', 'nodes'], ['map', 'Karte', 'pin'], ['stats', 'Auswertung', 'stats'], ['team', 'Team', 'layers'], ['status', 'Status', 'status'], ['auto', 'Automatisierung', 'tool'], ['alerts', 'Warnungen', 'bell'], ['settings', 'Einstellungen', 'settings'], ['remote', 'Fernverwaltung', 'remote'], ['perms', 'Berechtigungen', 'users'], ['connect', 'Verbindung', 'link']];
 const MAIN_TABS = TABS.map(([k]) => k);
 // Angemeldeter Benutzer (/api/auth/status) und seine Stufe an der gezeigten Node (/api/connections): read | send | manage
 const isAdmin = () => S.me?.role !== 'user';
 const myLevel = () => (isAdmin() ? 'manage' : S.conn?.state?.level || 'none');
 const canManage = () => myLevel() === 'manage';
-const ADMIN_TABS = new Set(['auto', 'alerts', 'perms']), MANAGE_TABS = new Set(['settings', 'remote']), FREE_TABS = new Set(['connect', 'perms']); // frei: geht ohne verbundene Node
-const tabOk = (k) => (S.sessionNum || FREE_TABS.has(k)) && (isAdmin() || !ADMIN_TABS.has(k)) && (canManage() || !MANAGE_TABS.has(k));
+const ADMIN_TABS = new Set(['auto', 'alerts', 'perms']), MANAGE_TABS = new Set(['settings', 'remote']), FREE_TABS = new Set(['connect', 'perms', 'team']); // frei: geht ohne verbundene Node
+const tabOk = (k) => (k !== 'team' || teamAble()) && (S.sessionNum || FREE_TABS.has(k)) && (isAdmin() || !ADMIN_TABS.has(k)) && (canManage() || !MANAGE_TABS.has(k));
 const tabsNow = () => TABS.filter(([k]) => tabOk(k)).map((t) => (t[0] === 'connect' && !isAdmin() ? ['connect', 'Konto', 'user'] : t));
 const nav = (path) => { if (location.hash !== '#' + path) location.hash = path; else route(); };
 function parseHash() {
@@ -1160,6 +1174,7 @@ async function render() {
     if (S.tab === 'nodes') return await renderNodes(page);
     if (S.tab === 'map') return await renderMap(page);
     if (S.tab === 'stats') return await renderStats(page);
+    if (S.tab === 'team') return await renderTeam(page);
     if (S.tab === 'node') return await renderNodeFull(page, Number(S.arg));
     if (S.tab === 'status') return await renderStatus(page);
     if (S.tab === 'connect') return await renderConnect(page);
@@ -1718,11 +1733,120 @@ function markRead() {
 document.addEventListener('visibilitychange', () => { if (!document.hidden) markRead(); });
 
 // =====================================================================================================================
+// Team-Ansicht: Karte und Node-Liste über alle sichtbaren Nodes gemeinsam (Schalter), dazu der Menüpunkt "Team" mit dem
+// Zustand jeder Node. Erst sinnvoll ab zwei Nodes; der Schalter gilt je Browser
+const teamAble = () => (S.conn?.state?.connections || []).length > 1;
+const teamOn = () => teamAble() && store.get('panel.team', '0') === '1';
+function teamSwitch() {
+  if (!teamAble()) return null;
+  return h('label', { class: 'teamsw', title: 'Karte und Node-Liste zeigen, was alle deine sichtbaren Nodes zusammen gehört haben' },
+    h('span', { class: 'switch' }, h('input', { type: 'checkbox', role: 'switch', checked: teamOn(), onchange: (e) => { store.set('panel.team', e.target.checked ? '1' : '0'); closeDrawer(true); S.nsel = null; S.map.track = null; S.map.data = null; S.map.cov.data = null; render(); } })),
+    h('span', {}, 'Team-Ansicht'));
+}
+// Seite einer Node bei der Team-Node öffnen, die sie kennt (wechselt nötigenfalls die angezeigte Node)
+function openAt(conn, hash) {
+  if (conn == null || String(conn) === String(S.conn?.state?.active?.id)) { nav(hash.replace(/^#/, '')); return; }
+  setConn(conn);
+  history.replaceState(null, '', location.pathname + hash);
+  location.reload();
+}
+const memberOf = (list, num) => (list || []).find((m) => m.num === num);
+// Wer hat die Node gehört? Kürzel und Signal je Team-Node, die beste zuerst
+const heardChips = (n, max = 3) => h('span', { class: 'heard' }, n.heard.slice(0, max).map((x) => h('span', { class: 'heardby', title: `${x.name}: ${x.mqtt ? 'über MQTT' : hopsText(x.hops)}, ${ago(x.at)}` },
+  h('b', { translate: 'no' }, x.short || nodeIdOf(x.num)), x.mqtt ? ' MQTT' : x.hops > 0 ? ` ${hopsText(x.hops)}` : x.snr != null ? ` ${fmtN(x.snr)} dB` : '')),
+  n.heard.length > max ? h('span', { class: 'small muted' }, `+${n.heard.length - max}`) : null);
+const heardTable = (n) => h('div', {}, n.heard.map((x) => h('div', { class: 'heardrow' },
+  h('span', { translate: 'no' }, h('b', {}, x.short || nodeIdOf(x.num)), ` ${x.name}`),
+  h('span', { class: 'muted small' }, [x.mqtt ? 'über MQTT' : hopsText(x.hops), ' · ', agoEl(x.at), x.meters != null ? [' · ', dist(x.meters)] : null]),
+  x.snr != null && !x.mqtt ? h('span', { class: 'sig' }, snrCells(x.snr), `${fmtN(x.snr)} dB`) : null)));
+
+async function loadTeamNodes() { S.tnodes = await api('GET', '/api/team/nodes'); S.nodesAt = Date.now(); }
+const loadNodesView = () => (teamOn() ? loadTeamNodes() : loadNodes());
+
+function openTeamDetail(num, refresh) {
+  S.nsel = num;
+  const n = S.tnodes?.nodes.find((x) => x.num === num);
+  if (!n) return;
+  let box = $('.drawer');
+  if (!refresh || !box) {
+    closeDrawer(true);
+    box = h('aside', { class: 'drawer', role: 'dialog', 'aria-label': nodeName(n) });
+    document.body.append(h('div', { class: 'drawer-bg', onclick: () => closeDrawer() }), box);
+  }
+  const via = memberOf(S.tnodes.members, n.member ? n.num : n.heard[0]?.num);
+  fill(box,
+    h('div', { class: 'dhead' }, avatar(num, n.short_name),
+      h('div', { class: 't' }, h('h2', { translate: 'no' }, nodeName(n)), h('div', { class: 'muted small' }, `${n.short_name || ''} · ${n.node_id}`),
+        n.member ? h('span', { class: 'pill ok', style: 'margin-top:4px' }, 'Team-Node') : null, unmsgPill(n, 'margin-top:4px')),
+      h('button', { class: 'btn icon ghost', 'aria-label': 'Schließen', onclick: () => closeDrawer() }, icon('close'))),
+    h('div', { class: 'actions' },
+      h('button', { class: 'btn primary small', onclick: () => openAt(n.conn, `#/node/${num}`) }, icon('expand', 'sm'), 'Vollansicht'),
+      !n.member && !n.is_unmessagable ? h('button', { class: 'btn small', onclick: () => openAt(n.conn, '#/chat/' + encodeURIComponent(`dm:${num}`)) }, icon('chat', 'sm'), 'Nachricht schreiben') : null),
+    via && String(n.conn) !== String(S.conn?.state?.active?.id) ? h('p', { class: 'small muted' }, 'Öffnet sich über ', h('b', { translate: 'no' }, via.name), '. Das Panel zeigt danach diese Node.') : null,
+    h('h3', {}, 'Gehört von'),
+    n.heard.length ? heardTable(n) : h('p', { class: 'small muted' }, 'Keine andere Node des Teams hat sie gehört.'),
+    h('dl', { class: 'kv', style: 'margin-top:14px' },
+      h('dt', {}, 'Zuletzt gehört'), h('dd', {}, agoEl(n.last_heard)),
+      n.battery != null ? [h('dt', {}, 'Akku'), h('dd', {}, battText(n.battery, n.voltage))] : null,
+      n.alt != null ? [h('dt', {}, 'Höhe'), h('dd', {}, `${n.alt} m`)] : null,
+      n.hw_model || n.role ? [h('dt', {}, 'Gerät'), h('dd', {}, [(n.hw_model || '').replaceAll('_', ' '), roleText(n.role)].filter((x) => x && x !== '–').join(' · '))] : null,
+      n.firmware ? [h('dt', {}, 'Firmware'), h('dd', {}, n.firmware)] : null,
+      n.status_text ? [h('dt', {}, 'Statusmeldung'), h('dd', { translate: 'no' }, n.status_text)] : null,
+      n.note ? [h('dt', {}, 'Notiz'), h('dd', { translate: 'no' }, n.note)] : null));
+}
+
+const TEAM_WARN = { offline: 'nicht verbunden', battery: 'Akku fast leer', channel: 'Kanal stark belegt', airtime: 'viel Sendezeit' };
+const CHARGE = { up: 'lädt', down: 'entlädt', flat: 'gleichbleibend', power: 'Netzbetrieb' };
+async function renderTeam(page, quiet) {
+  if (!quiet) fill(page, h('div', { class: 'skel' }, 'Lade Team …'));
+  const d = await api('GET', '/api/team');
+  if (S.tab !== 'team' || !page.isConnected) return;
+  const on = d.members.filter((m) => m.connected).length;
+  const tile = (v, l, s) => h('div', { class: 'kpi' }, h('span', { class: 'v' }, v), h('span', { class: 'l' }, l), s ? h('span', { class: 's' }, s) : null);
+  const t = d.total;
+  const card = (m) => {
+    const volts = m.volts.length > 1 ? sparkline({ points: m.volts, from: Date.now() - 86400e3, to: Date.now(), bucketSecs: 1800 }, 'v', { l: 'Spannung', d: 2 }, cssVar('--s2')) : null;
+    const sun = m.power ? [1, 2, 3].filter((i) => m.power.data[`ch${i}Voltage`] != null).map((i) => `${fmtN(m.power.data[`ch${i}Voltage`], 2)} V${m.power.data[`ch${i}Current`] != null ? ` · ${fmtN(m.power.data[`ch${i}Current`], 0)} mA` : ''}`) : [];
+    return h('div', { class: 'card pad teamcard' + (m.warn.length ? ' alarm' : '') },
+      h('div', { class: 'dhead' }, avatar(m.num, m.short), h('div', { class: 't' }, h('h3', { translate: 'no' }, m.name), h('div', { class: 'small muted' }, h('span', { class: 'dot ' + (m.connected ? 'on' : 'off') }), h('span', {}, m.connected ? 'verbunden' : 'nicht verbunden'), ` · ${m.id}`))),
+      m.warn.some((w) => w !== 'offline') ? h('div', { class: 'teamwarn' }, m.warn.filter((w) => w !== 'offline').map((w) => h('span', { class: 'pill bad' }, TEAM_WARN[w]))) : null,
+      h('dl', { class: 'kv' },
+        !m.connected ? [h('dt', {}, 'Letzte Daten'), h('dd', {}, agoEl(m.lastData))] : null,
+        h('dt', {}, 'Akku'), h('dd', {}, battText(m.battery, m.voltage), m.charge && m.charge !== 'power' ? [' · ', h('span', {}, CHARGE[m.charge])] : null, m.metricsAt && Date.now() - toMs(m.metricsAt) > 7200e3 ? h('div', { class: 'small faint' }, agoEl(m.metricsAt)) : null),
+        sun.length ? [h('dt', {}, 'Stromsensoren'), h('dd', {}, sun.map((x) => h('div', {}, x)))] : null,
+        m.uptime ? [h('dt', {}, 'Laufzeit'), h('dd', {}, dur(m.uptime))] : null,
+        m.chUtil != null ? [h('dt', {}, 'Kanalauslastung'), h('dd', {}, `${fmtN(m.chUtil)} %`)] : null,
+        m.airUtil != null ? [h('dt', {}, 'Sendezeit'), h('dd', {}, `${fmtN(m.airUtil)} % von 10 %`)] : null,
+        h('dt', {}, 'Gehört (24 Std.)'), h('dd', {}, h('div', {}, `${m.packets} Pakete von ${m.nodes} Nodes`), m.only ? h('div', { class: 'small muted' }, m.only === 1 ? '1 Node hört nur diese' : `${m.only} Nodes hört nur diese`) : null),
+        h('dt', {}, 'Gerät'), h('dd', {}, [(m.hw || '').replaceAll('_', ' '), roleText(m.role)].filter((x) => x && x !== '–').join(' · ') || '–'),
+        m.firmware ? [h('dt', {}, 'Firmware'), h('dd', {}, m.firmware)] : null,
+        m.owner ? [h('dt', {}, 'Besitzer'), h('dd', { translate: 'no' }, m.owner)] : null),
+      volts ? h('div', { class: 'teamspark' }, h('div', { class: 'small muted' }, 'Spannung, 24 Std.'), volts) : null,
+      h('div', { class: 'actions', style: 'margin-bottom:0' },
+        h('button', { class: 'btn small', onclick: () => openAt(m.conn, `#/node/${m.num}`) }, icon('expand', 'sm'), 'Vollansicht'),
+        m.lat != null ? h('button', { class: 'btn small', onclick: () => { S.map.mode = 'nodes'; store.set('panel.mapmode', 'nodes'); openAt(teamOn() ? null : m.conn, `#/map?node=${m.num}`); } }, icon('pin', 'sm'), 'Karte') : null));
+  };
+  fill(page,
+    h('div', { class: 'pagehead' }, h('h2', {}, 'Team'), h('span', { class: 'muted' }, `${on} von ${d.members.length} verbunden`), h('span', { class: 'grow' }), teamSwitch()),
+    h('p', { class: 'muted small', style: 'margin:-4px 0 12px' }, teamOn() ? 'Karte und Node-Liste zeigen gerade alles, was diese Nodes zusammen gehört haben.' : 'Mit dem Schalter zeigen Karte und Node-Liste alles, was diese Nodes zusammen gehört haben.'),
+    h('div', { class: 'kpis', style: 'margin-bottom:14px' }, tile(String(t.nodes), 'Nodes gehört', 'gemeinsam, 24 Std.'), tile(String(t.packets), 'Pakete', 'jedes nur einmal gezählt'),
+      tile(t.packets ? `${Math.round((t.multi / t.packets) * 100)} %` : '–', 'Mehrfach gehört', 'von mindestens zwei Nodes')),
+    d.members.length ? h('div', { class: 'teamgrid' }, d.members.map(card)) : h('div', { class: 'empty' }, h('b', {}, 'Keine Nodes'), 'Sobald eine Node Daten geliefert hat, erscheint sie hier.'));
+}
+// Andere Team-Nodes melden sich nicht über die Live-Verbindung dieser Seite: jede Minute nachladen
+setInterval(() => {
+  if (document.hidden) return;
+  if (S.tab === 'team') { const p = $('.page'); if (p) renderTeam(p, true).catch(() => {}); }
+  else if (S.tab === 'nodes' && teamOn()) loadTeamNodes().then(() => { if (document.activeElement?.id !== 'nsearch') drawNodes(); }).catch(() => {});
+  else if (S.tab === 'map' && teamOn() && S.map.mode === 'nodes') loadMapData(false).catch(() => {});
+}, 60000);
+
+// =====================================================================================================================
 // Nodes: Liste und Überblick (Seitenleiste rechts)
 async function loadNodes() { S.nodes = await api('GET', '/api/panel/nodes'); S.nodesAt = Date.now(); }
 
 async function renderNodes(page) {
-  if (!S.nodes) { fill(page, h('div', { class: 'skel' }, 'Lade Nodes …')); await loadNodes(); }
+  if (teamOn() ? !S.tnodes || Date.now() - S.nodesAt > 30000 : !S.nodes) { fill(page, h('div', { class: 'skel' }, 'Lade Nodes …')); await loadNodesView(); }
   drawNodes(page);
   if (S.nsel) openDetail(S.nsel);
 }
@@ -1730,7 +1854,8 @@ async function renderNodes(page) {
 const isOnline = (n) => n.self || (n.last_heard && Date.now() - toMs(n.last_heard) < 2 * 3600 * 1000);
 function drawNodes(page) {
   page = page || $('.page');
-  if (!page || S.tab !== 'nodes' || !S.nodes) return;
+  const T = teamOn(), D = T ? S.tnodes : S.nodes; // Team-Ansicht: Nodes aller Team-Nodes gemeinsam
+  if (!page || S.tab !== 'nodes' || !D) return;
   const filters = [['all', 'Alle'], ['online', 'Online (2 Std.)'], ['direct', 'Direkt gehört'], ['fav', 'Favoriten'], ['pos', 'Mit Position'],
     ['msg', 'Ansprechbar'], ['unreach', 'Nicht erreichbar'], ['air', 'Flieger'], ['notes', 'Mit Notiz'], ['hidden', 'Ausgeblendet']];
   const f0 = {
@@ -1739,11 +1864,11 @@ function drawNodes(page) {
   }[S.nf] || (() => true);
   // Ausgeblendete Nodes nur im Filter „Ausgeblendet“; Weg des letzten Pakets: Funk, MQTT, UDP
   const f = (n) => f0(n) && (S.nf === 'hidden' || !n.is_hidden) && (!S.nlink || linkOf(n) === S.nlink);
-  const hiddenCount = S.nodes.nodes.filter((n) => n.is_hidden).length;
+  const hiddenCount = D.nodes.filter((n) => n.is_hidden).length;
   const linkSel = h('select', { 'aria-label': 'Übertragungsweg', onchange: (e) => { S.nlink = e.target.value; drawNodes(); } },
     [['', 'Jeder Weg'], ['rf', 'Funk'], ['mqtt', 'MQTT'], ['udp', 'UDP']].map(([v, t]) => h('option', { value: v, selected: (S.nlink || '') === v }, t)));
   // Schwelle "nicht erreichbar" (gilt für diese Node, gespeichert auf dem Server); nur beim passenden Filter sichtbar
-  const reachSel = S.nf === 'unreach' ? h('label', { class: 'small muted', style: 'display:flex;align-items:center;gap:6px' }, 'nicht gehört seit',
+  const reachSel = S.nf === 'unreach' && !T ? h('label', { class: 'small muted', style: 'display:flex;align-items:center;gap:6px' }, 'nicht gehört seit',
     h('select', { 'aria-label': 'Nicht erreichbar ab', onchange: async (e) => {
       try { await api('POST', '/api/panel/reach', { hours: Number(e.target.value) }); await loadNodes(); drawNodes(); } catch (er) { toastErr(er); }
     } }, (S.nodes.reachChoices || [24]).map((x) => h('option', { value: x, selected: x === S.nodes.reachHours }, x < 48 ? `${x} Std.` : `${x / 24} Tagen`)))) : null;
@@ -1755,31 +1880,31 @@ function drawNodes(page) {
     dist: (a, b) => (a.meters ?? 1e12) - (b.meters ?? 1e12),
     bat: (a, b) => (b.battery ?? -1) - (a.battery ?? -1),
   };
-  const rows = S.nodes.nodes.filter((n) => f(n) && (!q || `${nodeName(n)} ${n.short_name} ${n.node_id} ${n.hw_model} ${n.note || ''} ${n.status_text || ''}`.toLowerCase().includes(q))).sort(sorts[S.nsort]);
+  const rows = D.nodes.filter((n) => f(n) && (!q || `${nodeName(n)} ${n.short_name} ${n.node_id} ${n.hw_model} ${n.note || ''} ${n.status_text || ''}`.toLowerCase().includes(q))).sort(sorts[S.nsort]);
   const search = h('input', { type: 'search', placeholder: 'Name, Kürzel oder ID', value: S.nq, 'aria-label': 'Nodes suchen', id: 'nsearch' });
   search.addEventListener('input', () => { S.nq = search.value; drawNodes(); const s = $('#nsearch'); s.focus(); s.setSelectionRange(S.nq.length, S.nq.length); });
   const sel = h('select', { 'aria-label': 'Sortierung', onchange: (e) => { S.nsort = e.target.value; drawNodes(); } },
     [['heard', 'Zuletzt gehört'], ['name', 'Name'], ['snr', 'Signal'], ['dist', 'Entfernung'], ['bat', 'Akku']].map(([v, t]) => h('option', { value: v, selected: S.nsort === v }, t)));
   const th = (t, c) => h('th', { scope: 'col', class: c || '' }, t);
   page.replaceChildren(
-    h('div', { class: 'pagehead' }, h('h2', {}, 'Nodes'), h('span', { class: 'muted' }, `${rows.length} von ${S.nodes.nodes.length - (S.nf === 'hidden' ? 0 : hiddenCount)}`),
-      hiddenCount && S.nf !== 'hidden' ? h('button', { class: 'link small', onclick: () => { S.nf = 'hidden'; drawNodes(); } }, `${hiddenCount} ausgeblendet`) : null),
+    h('div', { class: 'pagehead' }, h('h2', {}, 'Nodes'), h('span', { class: 'muted' }, `${rows.length} von ${D.nodes.length - (S.nf === 'hidden' ? 0 : hiddenCount)}`),
+      hiddenCount && S.nf !== 'hidden' ? h('button', { class: 'link small', onclick: () => { S.nf = 'hidden'; drawNodes(); } }, `${hiddenCount} ausgeblendet`) : null, h('span', { class: 'grow' }), teamSwitch()),
     h('div', { class: 'tools' }, h('label', { class: 'search' }, icon('search', 'sm'), search),
       h('div', { class: 'chips' }, filters.filter(([k]) => k !== 'hidden' || hiddenCount || S.nf === 'hidden').map(([k, t]) => h('button', { class: 'chip', 'aria-pressed': String(S.nf === k), onclick: () => { S.nf = k; drawNodes(); } }, t))), reachSel, linkSel, sel),
     h('div', { class: 'card tablewrap' }, rows.length ? h('table', { class: 'nodes' },
-      h('thead', {}, h('tr', {}, th('Node'), th('Zuletzt gehört'), th('Weg', 'hide-sm'), th('Signal'), th('Akku', 'hide-sm num'), th('Entfernung', 'hide-sm num'), th('Hardware', 'hide-sm'))),
-      h('tbody', {}, rows.map((n) => h('tr', { class: 'row' + (n.self ? ' self' : ''), tabindex: '0', onclick: () => openDetail(n.num), onkeydown: (e) => { if (e.key === 'Enter') openDetail(n.num); } },
+      h('thead', {}, h('tr', {}, th('Node'), th('Zuletzt gehört'), th('Weg', 'hide-sm'), T ? th('Gehört von') : th('Signal'), th('Akku', 'hide-sm num'), th('Entfernung', 'hide-sm num'), th('Hardware', 'hide-sm'))),
+      h('tbody', {}, rows.map((n) => h('tr', { class: 'row' + (n.self || n.member ? ' self' : ''), tabindex: '0', onclick: () => openDetail(n.num), onkeydown: (e) => { if (e.key === 'Enter') openDetail(n.num); } },
         h('td', {}, h('div', { class: 'nm' }, avatar(n.num, n.short_name),
-          h('div', { style: 'min-width:0' }, h('b', {}, n.is_favorite ? h('span', { class: 'star', title: 'Favorit' }, '★ ') : null, nodeName(n), n.self ? h('span', { class: 'pill ok', style: 'margin-left:8px' }, 'diese Node') : null,
+          h('div', { style: 'min-width:0' }, h('b', {}, n.is_favorite ? h('span', { class: 'star', title: 'Favorit' }, '★ ') : null, nodeName(n), n.self ? h('span', { class: 'pill ok', style: 'margin-left:8px' }, 'diese Node') : n.member ? h('span', { class: 'pill ok', style: 'margin-left:8px' }, 'Team-Node') : null,
             n.is_ignored ? h('span', { class: 'pill mute', style: 'margin-left:8px' }, 'ignoriert') : null, n.is_muted ? h('span', { class: 'pill mute', style: 'margin-left:8px' }, 'stumm') : null, unmsgPill(n, 'margin-left:8px'), reachPill(n, 'margin-left:8px'),
             n.air ? airPill(n, 'margin-left:8px') : null, n.is_hidden ? h('span', { class: 'pill mute', style: 'margin-left:8px' }, 'ausgeblendet') : null,
             n.note ? h('span', { class: 'notemark', title: snippet(n.note, 200) }, ' ✎') : null),
           h('span', { class: 'idl' }, `${n.short_name || ''} ${n.node_id || ''}`), n.status_text ? h('span', { class: 'nstatus', translate: 'no', title: 'Statusmeldung der Node' }, `„${snippet(n.status_text, 60)}“`) : null))),
         h('td', {}, h('span', { class: 'dot ' + (isOnline(n) ? 'on' : isUnreach(n) ? 'off' : ''), title: reachTip(n.reach) || null }), agoEl(n.last_heard)),
-        h('td', { class: 'hide-sm' }, n.self ? '–' : linkOf(n) === 'mqtt' ? 'MQTT' : [hopsText(n.hops_away), linkOf(n) === 'udp' ? h('span', { class: 'tag' }, 'UDP') : null]),
-        h('td', {}, n.self || n.last_snr == null ? '–' : h('span', { class: 'sig' }, snrCells(n.last_snr), `${fmtN(n.last_snr)} dB`)),
+        h('td', { class: 'hide-sm' }, n.self || n.member ? '–' : linkOf(n) === 'mqtt' ? 'MQTT' : [hopsText(n.hops_away), linkOf(n) === 'udp' ? h('span', { class: 'tag' }, 'UDP') : null]),
+        T ? h('td', {}, n.heard.length ? heardChips(n, isMobile() ? 1 : 3) : '–') : h('td', {}, n.self || n.last_snr == null ? '–' : h('span', { class: 'sig' }, snrCells(n.last_snr), `${fmtN(n.last_snr)} dB`)),
         h('td', { class: 'hide-sm num' }, n.battery == null ? '–' : n.battery > 100 ? 'Netz' : `${n.battery} %`),
-        h('td', { class: 'hide-sm num' }, n.meters == null ? '–' : `${dist(n.meters)} ${compass(n.bearing)}`),
+        h('td', { class: 'hide-sm num' }, n.meters == null ? '–' : n.bearing == null ? dist(n.meters) : `${dist(n.meters)} ${compass(n.bearing)}`),
         h('td', { class: 'hide-sm' }, (n.hw_model || '–').replaceAll('_', ' ')))))) : h('div', { class: 'empty' }, h('b', {}, 'Keine Nodes'), 'Mit dieser Suche oder diesem Filter gibt es keinen Treffer.')));
 }
 
@@ -1882,6 +2007,7 @@ function closeDrawer(keepSel) { document.querySelector('.drawer')?.remove(); doc
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('.drawer') && !$('#dlg').open && !$('#chartdlg').open) closeDrawer(); });
 
 async function openDetail(num, refresh) {
+  if (S.tab === 'nodes' && teamOn()) return openTeamDetail(num, refresh);
   S.nsel = num;
   const node = S.nodes?.nodes.find((n) => n.num === num);
   if (!node) return;
@@ -2521,7 +2647,7 @@ async function renderMap(page) {
   const modeSeg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Ansicht der Karte' }, MAP_MODES.map(([k, t]) => h('button', { 'aria-pressed': String(m.mode === k), onclick: () => { m.mode = k; store.set('panel.mapmode', k); m.track = null; renderMap(page); } }, t)));
   const box = h('div', { class: 'mapbox' }, h('div', { class: 'mapel', id: 'mapel' }), h('div', { class: 'mapover', id: 'mapover' }, h('div', {}, 'Lade Karte …')));
   fill(page,
-    h('div', { class: 'pagehead' }, h('h2', {}, 'Karte'), modeSeg, h('span', { class: 'pill mute', id: 'mapcount' }, '…'), h('span', { class: 'grow' }), rangeSeg),
+    h('div', { class: 'pagehead' }, h('h2', {}, 'Karte'), modeSeg, h('span', { class: 'pill mute', id: 'mapcount' }, '…'), h('span', { class: 'grow' }), m.mode === 'nodes' || m.mode === 'cov' ? teamSwitch() : null, rangeSeg),
     m.mode === 'nodes' ? h('div', { class: 'maptools', id: 'maptools' }) : null,
     h('div', { class: 'mapwrap' }, box, h('div', { class: 'mapside' + (m.mode === 'plan' ? ' plan' : '') }, h('div', { id: 'mapinfo' }), h('div', { class: 'card maplist', id: 'maplist' }))));
   if (m.lmap) { m.lmap.remove(); m.lmap = null; }
@@ -2572,7 +2698,7 @@ async function renderMap(page) {
 async function loadMapData(fit, noMap) {
   const m = S.map;
   if (m.mode !== 'nodes' && !noMap) return;
-  try { m.data = await api('GET', `/api/panel/positions?range=${m.range}`); m.err = null; } catch (e) { m.data = null; m.err = e.message; }
+  try { m.data = await api('GET', `${teamOn() && m.mode === 'nodes' ? '/api/team' : '/api/panel'}/positions?range=${m.range}`); m.err = null; } catch (e) { m.data = null; m.err = e.message; }
   if (S.tab !== 'map') return;
   const list = mapNodes();
   const cnt = $('#mapcount');
@@ -2604,9 +2730,10 @@ function drawMarkers() {
   m.layer.clearLayers();
   const list = mapNodes();
   // ältere zuerst, damit frische und die eigene Node oben liegen
-  list.sort((a, b) => (a.self ? 1 : 0) - (b.self ? 1 : 0) || toMs(a.time) - toMs(b.time));
+  const own = (n) => (n.self || n.member ? 1 : 0);
+  list.sort((a, b) => own(a) - own(b) || toMs(a.time) - toMs(b.time));
   for (const n of list) {
-    const st = ageStyle(n.time, n.self);
+    const st = ageStyle(n.time, n.self || n.member);
     const selected = n.num === m.sel;
     if (n.precision > 0) L.circle([n.lat, n.lon], { radius: n.precision, color: st.fill, weight: 1, opacity: 0.5, fillOpacity: 0.08, interactive: false }).addTo(m.layer);
     // Rand: rot = nicht erreichbar, gestrichelt = nicht ansprechbar (Router, Repeater, Sensor)
@@ -2616,7 +2743,7 @@ function drawMarkers() {
       dashArray: n.is_unmessagable ? '3 3' : null, fillColor: st.fill, fillOpacity: st.op, opacity: 1 });
     // Beschriftung als DOM-Element (Namen aus dem Funknetz nie als HTML)
     const lbl = h('span', {}, n.air ? '✈ ' : '', n.short || n.name || nodeIdOf(n.num));
-    mk.bindTooltip(lbl, { permanent: true, direction: 'right', offset: [st.radius + 2, 0], className: 'mlabel' + (n.self ? ' self' : '') + (n.air ? ' air' : '') });
+    mk.bindTooltip(lbl, { permanent: true, direction: 'right', offset: [st.radius + 2, 0], className: 'mlabel' + (n.self || n.member ? ' self' : '') + (n.air ? ' air' : '') });
     mk.on('click', (e) => {
       L.DomEvent.stopPropagation(e);
       if (m.tool === 'measure') { addMeasure([n.lat, n.lon], n.short || n.name); return; }
@@ -2635,19 +2762,21 @@ function drawMapSide() {
   if (m.mode === 'wp') return drawWpSide();
   const info = $('#mapinfo'), listEl = $('#maplist');
   if (!info || !listEl) return;
-  const list = mapNodes().sort((a, b) => (b.self ? 1 : 0) - (a.self ? 1 : 0) || toMs(b.time) - toMs(a.time));
+  const team = !!m.data?.team;
+  const list = mapNodes().sort((a, b) => (b.self || b.member ? 1 : 0) - (a.self || a.member ? 1 : 0) || toMs(b.time) - toMs(a.time));
   const n = list.find((x) => x.num === m.sel);
   const trackOn = m.track === n?.num;
   fill(info, n ? h('div', { class: 'card mapinfo' },
-    h('div', { class: 'dhead' }, avatar(n.num, n.short), h('div', { class: 't' }, h('h3', {}, n.name || nodeIdOf(n.num)), h('div', { class: 'small muted' }, `${n.short || ''} · ${nodeIdOf(n.num)}${n.self ? ' · diese Node' : ''}`),
+    h('div', { class: 'dhead' }, avatar(n.num, n.short), h('div', { class: 't' }, h('h3', {}, n.name || nodeIdOf(n.num)), h('div', { class: 'small muted' }, `${n.short || ''} · ${nodeIdOf(n.num)}${n.self ? ' · diese Node' : n.member ? ' · Team-Node' : ''}`),
       unmsgPill(n, 'margin-top:4px'), reachPill(n, 'margin-top:4px;margin-left:4px')),
       h('button', { class: 'btn icon ghost', 'aria-label': 'Auswahl schließen', onclick: () => { m.sel = null; drawMarkers(); drawMapSide(); } }, icon('close', 'sm'))),
     h('dl', { class: 'kv', style: 'margin-top:10px' },
       h('dt', {}, 'Position'), h('dd', {}, agoEl(n.time), n.source ? h('div', { class: 'small faint' }, posSource(n.source)) : null),
       h('dt', {}, 'Zuletzt gehört'), h('dd', {}, agoEl(n.last_heard)),
-      n.meters != null && !n.self ? [h('dt', {}, 'Entfernung'), h('dd', {}, `${dist(n.meters)} Richtung ${compass(n.bearing)}`)] : null,
-      !n.self ? [h('dt', {}, 'Weg'), h('dd', {}, n.via_mqtt ? 'über MQTT' : hopsText(n.hops_away))] : null,
-      n.snr != null && !n.self ? [h('dt', {}, 'Signal'), h('dd', {}, h('span', { class: 'sig' }, snrCells(n.snr), `${fmtN(n.snr)} dB`))] : null,
+      team && n.heard.length ? [h('dt', {}, 'Gehört von'), h('dd', {}, heardChips(n, 8))] : null,
+      n.meters != null && !n.self && !team ? [h('dt', {}, 'Entfernung'), h('dd', {}, `${dist(n.meters)} Richtung ${compass(n.bearing)}`)] : null,
+      !n.self && !team ? [h('dt', {}, 'Weg'), h('dd', {}, n.via_mqtt ? 'über MQTT' : hopsText(n.hops_away))] : null,
+      n.snr != null && !n.self && !team ? [h('dt', {}, 'Signal'), h('dd', {}, h('span', { class: 'sig' }, snrCells(n.snr), `${fmtN(n.snr)} dB`))] : null,
       n.battery != null ? [h('dt', {}, 'Akku'), h('dd', {}, battText(n.battery))] : null,
       n.alt != null ? [h('dt', {}, 'Höhe'), h('dd', {}, `${n.alt} m`)] : null,
       n.precision > 0 ? [h('dt', {}, 'Genauigkeit'), h('dd', {}, `etwa ${dist(Math.round(n.precision))}`)] : null,
@@ -2655,12 +2784,12 @@ function drawMapSide() {
       n.transport && !n.self ? [h('dt', {}, 'Übertragung'), h('dd', {}, LINK_TEXT[n.transport])] : null,
       n.status ? [h('dt', {}, 'Statusmeldung'), h('dd', { translate: 'no' }, n.status)] : null),
     h('div', { class: 'actions', style: 'margin-bottom:0' },
-      h('a', { class: 'btn small primary', href: `#/node/${n.num}` }, icon('expand', 'sm'), 'Vollansicht'),
-      !n.self && !n.is_unmessagable ? h('a', { class: 'btn small', href: '#/chat/' + encodeURIComponent(`dm:${n.num}`) }, icon('chat', 'sm'), 'Nachricht') : null,
+      h('a', { class: 'btn small primary', href: `#/node/${n.num}`, onclick: team ? (e) => { e.preventDefault(); openAt(n.conn, `#/node/${n.num}`); } : null }, icon('expand', 'sm'), 'Vollansicht'),
+      !n.self && !n.member && !n.is_unmessagable ? h('a', { class: 'btn small', href: '#/chat/' + encodeURIComponent(`dm:${n.num}`), onclick: team ? (e) => { e.preventDefault(); openAt(n.conn, '#/chat/' + encodeURIComponent(`dm:${n.num}`)); } : null }, icon('chat', 'sm'), 'Nachricht') : null,
       h('button', { class: 'btn small', disabled: !m.lmap, onclick: () => (trackOn ? hideTrack() : showTrack(n.num, true)) }, icon('route', 'sm'), trackOn ? 'Spur ausblenden' : 'Spur anzeigen')))
     : h('div', { class: 'card mapinfo' }, h('div', { class: 'legend' },
       h('span', {}, h('i', { style: `background:${cssVar('--accent')}` }), 'unter 24 Std.'), h('span', {}, h('i', { style: `background:${cssVar('--faint')};opacity:.6` }), 'älter'),
-      h('span', {}, h('i', { style: `background:${cssVar('--accent')};outline:2px solid var(--text)` }), 'diese Node'),
+      h('span', {}, h('i', { style: `background:${cssVar('--accent')};outline:2px solid var(--text)` }), team ? 'Team-Nodes' : 'diese Node'),
       h('span', {}, h('i', { style: `background:${cssVar('--faint')};outline:2px solid var(--danger)` }), 'nicht erreichbar'),
       h('span', {}, h('i', { style: `background:${cssVar('--faint')};outline:2px dashed var(--text)` }), 'nicht ansprechbar'),
       h('span', {}, '✈ Flieger'), h('span', {}, h('i', { class: 'markdot' }), 'eigene Markierung')),
@@ -2670,7 +2799,7 @@ function drawMapSide() {
     m.sel = x.num; drawMarkers(); drawMapSide();
     if (m.lmap) m.lmap.setView([x.lat, x.lon], Math.max(m.lmap.getZoom(), 14));
     if (isMobile()) $('#mapel')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-  } }, avatar(x.num, x.short), h('b', {}, x.name || nodeIdOf(x.num)), h('span', { class: 's' }, `Position ${ago(x.time)}`), h('span', { class: 'd' }, x.self ? 'diese Node' : x.meters != null ? `${dist(x.meters)} ${compass(x.bearing)}` : '')))
+  } }, avatar(x.num, x.short), h('b', {}, x.name || nodeIdOf(x.num)), h('span', { class: 's' }, `Position ${ago(x.time)}`), h('span', { class: 'd' }, x.self ? 'diese Node' : x.meters != null ? (x.bearing == null ? dist(x.meters) : `${dist(x.meters)} ${compass(x.bearing)}`) : '')))
     : h('p', { class: 'muted small', style: 'padding:10px' }, m.err ? m.err : 'Keine Node mit Position in diesem Zeitraum.'));
 }
 
@@ -2678,7 +2807,7 @@ async function showTrack(num, fit) {
   const m = S.map;
   if (!m.lmap) return;
   try {
-    const r = await api('GET', `/api/panel/track?num=${num}&range=${m.range}`);
+    const r = await api('GET', `/api/panel/track?num=${num}&range=${m.range}`, undefined, m.data?.team ? m.data.nodes.find((x) => x.num === num)?.posConn : null);
     if (S.tab !== 'map' || !m.lmap) return;
     m.trackLayer.clearLayers();
     const pts = (r.points || []).filter((p) => p.lat != null && p.lon != null).map((p) => [p.lat, p.lon]);
@@ -3319,7 +3448,7 @@ function drawPlanSide() {
 
 async function loadCovData(fit) {
   const m = S.map, c = m.cov;
-  try { c.data = await api('GET', `/api/panel/coverage?range=${m.range}&hops=${c.hops}&maxPrecision=${c.size}&fixed=${c.fixed ? 1 : 0}`); c.err = null; } catch (e) { c.data = null; c.err = e.message; }
+  try { c.data = await api('GET', `${teamOn() ? '/api/team' : '/api/panel'}/coverage?range=${m.range}&hops=${c.hops}&maxPrecision=${c.size}&fixed=${c.fixed ? 1 : 0}`); c.err = null; } catch (e) { c.data = null; c.err = e.message; }
   if (S.tab !== 'map' || m.mode !== 'cov') return;
   c.sel = null;
   drawCov(fit);
@@ -3343,11 +3472,12 @@ function hexBin(points, sizeM) {
     if (dq > dr && dq > ds) q = -r - s; else if (dr > ds) r = -q - s;
     const key = `${q},${r}`;
     let c = cells.get(key);
-    if (!c) { c = { key, q, r, n: 0, snrSum: 0, snrN: 0, snrMin: Infinity, snrMax: -Infinity, rssiSum: 0, rssiN: 0, nodes: new Map(), last: 0, fixed: 0 }; cells.set(key, c); }
+    if (!c) { c = { key, q, r, n: 0, snrSum: 0, snrN: 0, snrMin: Infinity, snrMax: -Infinity, rssiSum: 0, rssiN: 0, nodes: new Map(), rx: new Map(), last: 0, fixed: 0 }; cells.set(key, c); }
     c.n++;
     if (p.snr != null) { c.snrSum += p.snr; c.snrN++; c.snrMin = Math.min(c.snrMin, p.snr); c.snrMax = Math.max(c.snrMax, p.snr); }
     if (p.rssi != null) { c.rssiSum += p.rssi; c.rssiN++; }
     c.nodes.set(p.num, (c.nodes.get(p.num) || 0) + 1);
+    if (p.rx != null) c.rx.set(p.rx, (c.rx.get(p.rx) || 0) + 1);
     c.last = Math.max(c.last, p.t);
     if (p.src === 'fixed') c.fixed++;
   }
@@ -3397,12 +3527,13 @@ function drawCov(fit) {
     poly.addTo(m.ovLayer);
   }
   // eigene Node als Bezugspunkt
-  const home = S.state?.me?.lat != null ? [S.state.me.lat, S.state.me.lon] : null;
-  if (home) L.circleMarker(home, { radius: 8, color: cssVar('--text'), weight: 3, fillColor: cssVar('--accent'), fillOpacity: 1 })
-    .bindTooltip(h('span', { translate: 'no' }, S.state.me.short || S.state.me.name), { permanent: true, direction: 'right', offset: [8, 0], className: 'mlabel self' }).addTo(m.ovLayer);
+  const homes = d?.team ? d.members.filter((x) => x.lat != null).map((x) => ({ at: [x.lat, x.lon], label: x.short || x.name }))
+    : S.state?.me?.lat != null ? [{ at: [S.state.me.lat, S.state.me.lon], label: S.state.me.short || S.state.me.name }] : [];
+  for (const o of homes) L.circleMarker(o.at, { radius: 8, color: cssVar('--text'), weight: 3, fillColor: cssVar('--accent'), fillOpacity: 1 })
+    .bindTooltip(h('span', { translate: 'no' }, o.label), { permanent: true, direction: 'right', offset: [8, 0], className: 'mlabel self' }).addTo(m.ovLayer);
   if (fit) {
     const pts = c.cells.flatMap((x) => x.poly);
-    if (home) pts.push(L.latLng(home));
+    for (const o of homes) pts.push(L.latLng(o.at));
     if (pts.length > 1) m.lmap.fitBounds(L.latLngBounds(pts).pad(0.1), { maxZoom: 15 });
     else if (pts.length === 1) m.lmap.setView(pts[0], 13);
   }
@@ -3431,7 +3562,7 @@ function drawCovSide() {
     h('p', { class: 'small muted', style: 'margin:0' }, 'Nodes, deren Position sich nie ändert, steuern zusätzlich alle anderen gehörten Pakete bei. Positionen kommen meist nur alle 15 bis 30 Minuten.'),
     legend,
     d ? h('p', { class: 'small muted', style: 'margin:0' }, h('span', {}, `${d.points.length} Messungen verwendet.`), sk.imprecise ? [' ', h('span', {}, `${sk.imprecise} ungenauer als die Wabe ausgelassen.`)] : null,
-      sk.time ? [' ', h('span', {}, `${sk.time} mit unplausibler Zeit verworfen.`)] : null, d.truncated ? [' ', h('span', {}, 'Nur die neuesten Pakete berücksichtigt.')] : null) : null));
+      sk.time ? [' ', h('span', {}, `${sk.time} mit unplausibler Zeit verworfen.`)] : null, d.truncated ? [' ', h('span', {}, 'Nur die neuesten Pakete berücksichtigt.')] : null, d.duplicates ? [' ', h('span', {}, `${d.duplicates} doppelt gehörte nur einmal gezählt.`)] : null) : null));
   fill(listEl, cell ? h('div', { style: 'padding:12px 14px' },
     h('h3', { style: 'margin:0 0 8px' }, `${cell.n} ${cell.n === 1 ? 'Messung' : 'Messungen'} in dieser Wabe`),
     cell.n < COV_MIN ? h('p', { class: 'small warnline' }, 'Wenige Messungen: Die Werte dieser Wabe sind noch nicht belastbar.') : null,
@@ -3440,10 +3571,11 @@ function drawCovSide() {
       cell.rssi != null ? [h('dt', {}, 'RSSI'), h('dd', {}, `${fmtN(cell.rssi, 0)} dBm`)] : null,
       cell.fixed ? [h('dt', {}, 'Davon feste Nodes'), h('dd', {}, String(cell.fixed))] : null,
       h('dt', {}, 'Zuletzt'), h('dd', {}, agoEl(cell.last)),
-      S.state?.me?.lat != null ? [h('dt', {}, 'Entfernung'), h('dd', {}, dist(Math.round(L.latLng(S.state.me.lat, S.state.me.lon).distanceTo(cell.center))))] : null),
+      d.team ? [h('dt', {}, 'Gehört von'), h('dd', {}, [...cell.rx.entries()].sort((a, b) => b[1] - a[1]).map(([num, n]) => h('div', {}, h('b', { translate: 'no' }, memberOf(d.members, num)?.short || nodeIdOf(num)), ` ${n}×`)))] : null,
+      !d.team && S.state?.me?.lat != null ? [h('dt', {}, 'Entfernung'), h('dd', {}, dist(Math.round(L.latLng(S.state.me.lat, S.state.me.lon).distanceTo(cell.center))))] : null),
     h('div', { class: 'small muted', style: 'margin:10px 0 4px' }, 'Gehörte Nodes'),
     h('div', {}, [...cell.nodes.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([num, n]) => h('div', { class: 'nb' },
-      h('a', { href: `#/node/${num}`, translate: 'no' }, d.names[num]?.name || nodeIdOf(num)), h('span', { class: 'muted' }, `${n}×`)))))
+      h('a', { href: `#/node/${num}`, translate: 'no', onclick: d.team ? (e) => { e.preventDefault(); openAt(memberOf(d.members, d.points.find((p) => p.num === num)?.rx)?.conn, `#/node/${num}`); } : null }, d.names[num]?.name || nodeIdOf(num)), h('span', { class: 'muted' }, `${n}×`)))))
     : h('div', { style: 'padding:12px 14px' }, h('p', { class: 'small muted', style: 'margin:0' },
       'Jede Wabe zeigt, wie gut die eigene Node Nodes gehört hat, die gerade dort waren. Grundlage sind Positionspakete: Ort und Signal stammen aus demselben Paket. MQTT und Einträge aus der NodeDB zählen nie. Antippen einer Wabe zeigt Details.'),
     h('p', { class: 'small muted' }, 'Tipp: Mit einem Tracker, der oft seine Position sendet, herumfahren oder -gehen. Dann füllt sich die Karte.')));
@@ -5926,7 +6058,7 @@ function connectLive() {
     clearTimeout(nodesTimer);
     nodesTimer = setTimeout(async () => {
       // Liste gerade erst geladen: nicht leeren (sonst fehlt sie beim nächsten Klick), beim nächsten Ereignis kommt sie neu
-      if (S.tab === 'nodes') { if (Date.now() - S.nodesAt > 4000) { await loadNodes(); drawNodes(); } }
+      if (S.tab === 'nodes') { if (Date.now() - S.nodesAt > 4000) { await loadNodesView(); drawNodes(); } }
       else if (S.tab === 'node' && S.full) { await loadNodes(); drawNodeFull(); }
       else if (S.nodes) S.nodes = null;
     }, 2500);

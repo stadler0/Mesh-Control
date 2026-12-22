@@ -162,13 +162,14 @@ function createInsights({ pool, myNum, nameOf, shortOf }) {
     const range = opts.range in MAP_DAYS ? opts.range : '30d';
     const days = MAP_DAYS[range];
     const allHops = opts.hops === 'all';
+    const pid = (r) => (opts.pid ? { pid: Number(r.packet_id) } : null); // Team-Ansicht: zum Entdoppeln
     const maxPrec = clamp(Number(opts.maxPrecision) || 500, 10, 50000);
     const fixed = opts.fixed === '1' || opts.fixed === true;
     const me = myNum();
     const time = days ? `AND rx_time > now() - make_interval(days => ${days})` : '';
     const LIMIT = 40000;
     const { rows } = await pool.query(
-      `SELECT from_num, rx_time, snr, rssi, hops, (payload->>'latitudeI')::float8 / 1e7 AS lat, (payload->>'longitudeI')::float8 / 1e7 AS lon,
+      `SELECT from_num, packet_id, rx_time, snr, rssi, hops, (payload->>'latitudeI')::float8 / 1e7 AS lat, (payload->>'longitudeI')::float8 / 1e7 AS lon,
               (payload->>'precisionBits')::int AS bits, (payload->>'time')::bigint AS ptime
        FROM packets WHERE port = 'POSITION_APP' AND NOT via_mqtt AND NOT replay AND NOT is_local AND snr IS NOT NULL
          AND payload ? 'latitudeI' AND payload ? 'longitudeI' ${allHops ? '' : 'AND hops = 0'} ${me ? 'AND from_num <> $1' : ''} ${time}
@@ -184,7 +185,7 @@ function createInsights({ pool, myNum, nameOf, shortOf }) {
       // Positionszeit der Node und Empfangszeit weit auseinander: Uhr der Node falsch oder alte Position, nicht verwenden
       if (r.ptime > 0 && Math.abs(r.ptime * 1000 - r.rx_time.getTime()) > 2 * 3600e3) { skipped.time++; continue; }
       const num = Number(r.from_num);
-      points.push({ lat: round(r.lat, 6), lon: round(r.lon, 6), snr: r.snr, rssi: r.rssi || null, num, t: r.rx_time.getTime(), hops: r.hops, src: 'pos' });
+      points.push({ lat: round(r.lat, 6), lon: round(r.lon, 6), snr: r.snr, rssi: r.rssi || null, num, t: r.rx_time.getTime(), hops: r.hops, src: 'pos', ...pid(r) });
       const b = byNode.get(num) || { minLat: 90, maxLat: -90, minLon: 180, maxLon: -180, n: 0, lat: r.lat, lon: r.lon };
       b.minLat = Math.min(b.minLat, r.lat); b.maxLat = Math.max(b.maxLat, r.lat); b.minLon = Math.min(b.minLon, r.lon); b.maxLon = Math.max(b.maxLon, r.lon); b.n++;
       byNode.set(num, b);
@@ -198,12 +199,12 @@ function createInsights({ pool, myNum, nameOf, shortOf }) {
       }
       if (fixedNodes.length) {
         const { rows: more } = await pool.query(
-          `SELECT from_num, rx_time, snr, rssi, hops FROM packets WHERE from_num = ANY($1) AND port <> 'POSITION_APP' AND NOT via_mqtt AND NOT replay
+          `SELECT from_num, packet_id, rx_time, snr, rssi, hops FROM packets WHERE from_num = ANY($1) AND port <> 'POSITION_APP' AND NOT via_mqtt AND NOT replay
              AND NOT is_local AND snr IS NOT NULL ${allHops ? '' : 'AND hops = 0'} ${time} ORDER BY rx_time DESC LIMIT ${LIMIT}`, [fixedNodes.map((f) => f.num)]);
         const at = new Map(fixedNodes.map((f) => [f.num, f]));
         for (const r of more) {
           const f = at.get(Number(r.from_num));
-          points.push({ lat: round(f.lat, 6), lon: round(f.lon, 6), snr: r.snr, rssi: r.rssi || null, num: f.num, t: r.rx_time.getTime(), hops: r.hops, src: 'fixed' });
+          points.push({ lat: round(f.lat, 6), lon: round(f.lon, 6), snr: r.snr, rssi: r.rssi || null, num: f.num, t: r.rx_time.getTime(), hops: r.hops, src: 'fixed', ...pid(r) });
         }
       }
     }

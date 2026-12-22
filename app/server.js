@@ -2,6 +2,7 @@
 // - /login                Anmeldung (beim ersten Start: Passwort festlegen)
 // - /panel, /api/panel/*  Control Panel der verbundenen Node (Chat, Nodes, Karte, Status, Einstellungen)
 // - /api/connections*     gespeicherte Nodes, verbinden/trennen; /api/discover  Suche im LAN (mDNS); /api/serial/ports  USB-Geräte
+// - /api/team*            Team-Ansicht: Daten aller sichtbaren Nodes zusammengeführt (team.js)
 // - /api/users*           Benutzer und Rechte je Node (nur Admins)
 // - /api/health           Lebenszeichen (ohne Anmeldung, ohne Inhalte)
 'use strict';
@@ -32,6 +33,7 @@ const { createWeather } = require('./weather.js');
 const mfa = require('./mfa.js');
 const { createCompanion } = require('./companion.js');
 const { createUsers, needOf, atLeast } = require('./users.js');
+const { createTeam } = require('./team.js');
 
 types.setTypeParser(20, (v) => Number(v)); // BIGINT -> Zahl (Node-Nummern sind 32 Bit)
 
@@ -79,6 +81,7 @@ const manager = createManager({ adminPool, dbUrl: DB_URL, root, log, hooks: {
 const companion = createCompanion({ adminPool, root, version: VERSION, log, onPhone: (connId) => { try { manager.reconnect(connId); } catch { /* nicht aktiv */ } },
   notify: (msg) => notifier.alert(msg), claim: (num, ownerId) => users.claim(num, ownerId) });
 transport.setCompanion(companion);
+const team = createTeam({ dbUrl: DB_URL, log });
 const retention = createRetention({ adminPool, log });
 const alerts = createAlerts({ adminPool, log, notifier, getSessions: () => manager.sessions(), getLang: () => getLang() });
 const automation = createAutomation({ adminPool, log, getSession: () => manager.session(), getSessions: () => manager.sessions(), getLang: () => getLang() });
@@ -570,7 +573,7 @@ async function usersRoute(req, res, p) {
 
 // Was Benutzer ohne Admin-Rolle außerhalb von /api/panel/ aufrufen dürfen; alles andere dort ist Sache des Admins
 const USER_ROUTES = new Set(['GET /api/connections', 'POST /api/settings/lang', 'GET /api/notify', 'POST /api/notify/subscribe', 'POST /api/notify/unsubscribe', 'POST /api/notify/test',
-  'GET /api/about', 'GET /api/weather']);
+  'GET /api/about', 'GET /api/weather', 'GET /api/team', 'GET /api/team/nodes', 'GET /api/team/positions', 'GET /api/team/coverage']);
 
 // ---------------------------------------------------------------------------
 
@@ -694,6 +697,14 @@ async function route(req, res) {
     return send(res, 200, await weather.view(conn, url.searchParams.get('range')));
   }
   if (p === '/api/weather/settings' && req.method === 'POST') return send(res, 200, await weather.save(await readJson(req, 8192)));
+  // Team-Ansicht: alle verbundenen Nodes, die der Benutzer sehen darf (viewFor filtert), zusammengeführt
+  if ((p === '/api/team' || p.startsWith('/api/team/')) && req.method === 'GET') {
+    const conns = (await viewFor(u, null)).state.connections, g = (k) => url.searchParams.get(k);
+    if (p === '/api/team') return send(res, 200, await team.overview(conns));
+    if (p === '/api/team/nodes') return send(res, 200, await team.nodes(conns));
+    if (p === '/api/team/positions') return send(res, 200, await team.positions(conns, g('range')));
+    if (p === '/api/team/coverage') return send(res, 200, await team.coverage(conns, { range: g('range'), hops: g('hops'), maxPrecision: g('maxPrecision'), fixed: g('fixed') }));
+  }
   if (p.startsWith('/api/panel/')) {
     let conn = connOf(req, url), state = null, level = 'manage';
     if (!isAdmin(u)) {
@@ -787,6 +798,7 @@ async function shutdown(sig) {
   await relay?.close().catch(() => {});
   await syslog.close().catch(() => {});
   await manager.shutdown().catch(() => {});
+  await team.close().catch(() => {});
   await adminPool.end().catch(() => {});
   process.exit(0);
 }
