@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.10.3 (2026-12-22)
+
+### Fixes
+- **Conversations started in the app:** a direct message sent from a phone app on the same node now appears in the
+  conversation list right away. Until now the conversation was missing there until the other side replied, and the
+  preview did not show your own latest message from the app
+
 ## v0.10.2 (2026-12-20)
 
 ### Fixes

@@ -101,6 +101,12 @@ function listen() {
   r = await post('/api/panel/read', { conv: `dm:${SENDER}` });
   const conv2 = (await get('/api/panel/conversations')).json;
   check('Als gelesen markieren setzt Zähler auf 0', conv2.conversations.find((x) => x.key === `dm:${SENDER}`).unread === 0);
+  // In der App begonnenes Gespräch: das Paket kommt von der eigenen Node, eine Antwort gibt es noch nicht
+  const APP_PEER = 3000000077;
+  const ap = await fetch(MOCK + '/_packet', { method: 'POST', body: JSON.stringify({ from: ME, to: APP_PEER, port: 1, text: 'Aus der App' }) });
+  const appConv = await until(async () => (await get('/api/panel/conversations')).json?.conversations?.filter((x) => x.key === `dm:${APP_PEER}`).find((x) => x.text === 'Aus der App'), 20000);
+  check('In der App begonnenes Gespräch steht ohne Antwort in der Liste', ap.ok && appConv?.fromMe === true && appConv.unread === 0, JSON.stringify(appConv));
+  check('Kein Gespräch mit der eigenen Node', !(await get('/api/panel/conversations')).json.conversations.some((x) => x.key === `dm:${ME}`));
 
   console.log('\n[3] Senden');
   r = await post('/api/panel/send', { to: BROADCAST, channel: 0, text: 'Hallo Kanal äöü' });

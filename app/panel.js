@@ -305,10 +305,12 @@ function createPanel({ pool, core, log, scrub, mesh }) {
   async function conversations() {
     const me = myNum();
     const seenDefault = installed;
-    const [lastIn, unread, lastOut, reads] = await Promise.all([
-      pool.query(`SELECT DISTINCT ON (conv) conv, rx_time AS time, text, from_num FROM (
-          SELECT CASE WHEN to_num = $2 THEN 'ch:' || channel ELSE 'dm:' || from_num END AS conv, rx_time, payload->>'text' AS text, from_num
-          FROM packets WHERE port = 'TEXT_MESSAGE_APP' AND NOT replay AND NOT is_local AND (to_num = $2 OR to_num = $1)) x
+    const [lastRx, unread, lastOut, reads] = await Promise.all([
+      // Auch eigene Texte aus einer App an derselben Node (is_local): sonst fehlt ein dort begonnenes Gespräch bis zur ersten Antwort
+      pool.query(`SELECT DISTINCT ON (conv) conv, rx_time AS time, text, is_local FROM (
+          SELECT CASE WHEN to_num = $2 THEN 'ch:' || channel WHEN is_local THEN 'dm:' || to_num ELSE 'dm:' || from_num END AS conv,
+            rx_time, payload->>'text' AS text, is_local
+          FROM packets WHERE port = 'TEXT_MESSAGE_APP' AND NOT replay AND (to_num = $2 OR (to_num = $1) <> is_local)) x
         ORDER BY conv, rx_time DESC`, [me, BROADCAST]),
       pool.query(`SELECT conv, count(*)::int AS n FROM (
           SELECT CASE WHEN p.to_num = $2 THEN 'ch:' || p.channel ELSE 'dm:' || p.from_num END AS conv, p.rx_time
@@ -325,7 +327,7 @@ function createPanel({ pool, core, log, scrub, mesh }) {
       map.set(key, c);
     };
     for (const ch of activeChannels()) { touch(`ch:${ch.index}`, null, '', false); map.get(`ch:${ch.index}`).title = ch.name; map.get(`ch:${ch.index}`).kind = 'channel'; }
-    for (const r of lastIn.rows) touch(r.conv, r.time, r.text, false);
+    for (const r of lastRx.rows) touch(r.conv, r.time, r.text, r.is_local);
     for (const r of lastOut.rows) touch(convOf(r.to_num, r.channel), r.time, r.text, true);
     for (const r of unread.rows) if (map.has(r.conv)) map.get(r.conv).unread = r.n;
     const out = [];
