@@ -75,7 +75,10 @@ function createPanel({ pool, core, log, scrub, mesh }) {
     return new Promise((resolve, reject) => {
       const chunks = []; let size = 0;
       req.on('data', (c) => { size += c.length; if (size > limit) { reject(httpErr(413, 'Anfrage zu groß')); req.destroy(); } else chunks.push(c); });
-      req.on('end', () => { try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')); } catch { reject(httpErr(400, 'Ungültiges JSON')); } });
+      req.on('end', () => {
+        let v; try { v = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'); } catch { /* unten */ }
+        if (v && typeof v === 'object' && !Array.isArray(v)) resolve(v); else reject(httpErr(400, 'Ungültiges JSON'));
+      });
       req.on('error', reject);
     });
   }
@@ -1245,6 +1248,7 @@ function createPanel({ pool, core, log, scrub, mesh }) {
 
   async function writeConfig({ target, changes, confirm }, client) {
     writePrechecks();
+    if (typeof target !== 'string') throw httpErr(400, 'Ungültige Angabe');
     const s = schemaFor(target);
     if (!s) throw httpErr(400, 'Diesen Bereich gibt es auf der Node nicht oder er ist nicht änderbar.');
     const cur = currentSection(target);
@@ -1821,7 +1825,8 @@ function createPanel({ pool, core, log, scrub, mesh }) {
     const client = clientOf(req);
     try {
       if (p === '/api/panel/events' && req.method === 'GET') {
-        if (sse.size >= 40) return json(res, 429, { error: 'Zu viele offene Live-Verbindungen' });
+        // Insgesamt 40, je Benutzer 20: Ein Benutzer kann den anderen nicht alle Plätze nehmen
+        if (sse.size >= 40 || (req.mcUser?.id != null && [...sse].filter((r) => r.mcUserId === req.mcUser.id).length >= 20)) return json(res, 429, { error: 'Zu viele offene Live-Verbindungen' });
         res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no', 'X-Content-Type-Options': 'nosniff' });
         res.write('retry: 3000\n\n');
         res.mcUserId = req.mcUser?.id ?? null;
@@ -1912,6 +1917,7 @@ function createPanel({ pool, core, log, scrub, mesh }) {
       }
       return json(res, 404, { error: 'Nicht gefunden' });
     } catch (e) {
+      if (!e.status && /^22/.test(e.code || '')) e = httpErr(400, 'Ungültige Angabe'); // Postgres: Wert passt nicht zur Spalte
       if (!e.status) log('Panel-Fehler', req.method, p, e.stack || e.message);
       return json(res, e.status || 500, { error: e.message, needConfirm: e.needConfirm || undefined });
     }

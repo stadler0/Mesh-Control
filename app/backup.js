@@ -143,7 +143,7 @@ function createBackup({ adminPool, dbUrl, log, dir = process.env.BACKUP_DIR || '
     let size;
     try { size = fs.statSync(full).size; } catch { throw httpErr(404, 'Backup nicht gefunden'); }
     res.writeHead(200, { ...headers, 'Content-Type': 'application/octet-stream', 'Content-Length': size, 'Content-Disposition': `attachment; filename="${name}"`, 'Cache-Control': 'no-store' });
-    fs.createReadStream(full).pipe(res);
+    fs.createReadStream(full).on('error', (e) => { log('Backup lesen:', e.message); res.destroy(); }).pipe(res);
   }
 
   // Zeitplan: täglich zur eingestellten Stunde (Ortszeit des Servers, TZ). Fällig ist ein Lauf, wenn das letzte automatische Backup

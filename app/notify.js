@@ -90,8 +90,14 @@ function createNotifier({ adminPool, log, publicUrl, canSee = () => true }) {
     return view();
   }
 
+  // Push-Dienste der Browser liegen im Internet. Adressen im eigenen Netz ablehnen: Sonst könnte ein Benutzer den Server
+  // dorthin Anfragen schicken lassen
+  function publicEndpoint(u) {
+    try { const h = new URL(u).hostname; return h.includes('.') && !/^[\d.]+$/.test(h) && !h.startsWith('[') && !/\.(local|lan|home|internal|localdomain|intranet|box|localhost|arpa)\.?$/i.test(h); } catch { return false; }
+  }
   async function subscribe(sub, client, user) {
-    if (!sub || typeof sub.endpoint !== 'string' || !/^https:\/\//.test(sub.endpoint) || !sub.keys?.p256dh || !sub.keys?.auth) {
+    if (!sub || typeof sub.endpoint !== 'string' || !/^https:\/\//.test(sub.endpoint) || typeof sub.keys?.p256dh !== 'string' || typeof sub.keys?.auth !== 'string'
+      || sub.endpoint.length > 1000 || sub.keys.p256dh.length > 200 || sub.keys.auth.length > 100 || !publicEndpoint(sub.endpoint)) {
       throw Object.assign(new Error('Ungültiges Push-Abo.'), { status: 400 });
     }
     await adminPool.query('INSERT INTO app_push_subs (endpoint, sub, client, user_id) VALUES ($1,$2,$3,$4) ON CONFLICT (endpoint) DO UPDATE SET sub = EXCLUDED.sub, user_id = EXCLUDED.user_id',
@@ -124,7 +130,7 @@ function createNotifier({ adminPool, log, publicUrl, canSee = () => true }) {
     for (const r of rows) {
       if (onlyUser !== undefined ? r.user_id !== onlyUser : r.user_id != null && !(await canSee(r.user_id, num))) continue;
       try {
-        await webpush.sendNotification(r.sub, JSON.stringify({ title, body, tag: tag || conv || 'mesh-control', url: linkOf({ conv, url }) || '/panel' }), { TTL: 3600 });
+        await webpush.sendNotification(r.sub, JSON.stringify({ title, body, tag: tag || conv || 'mesh-control', url: linkOf({ conv, url }) || '/panel' }), { TTL: 3600, timeout: 10000 });
         ok++;
       } catch (e) {
         // Abo abgelaufen oder vom Browser zurückgezogen: entfernen

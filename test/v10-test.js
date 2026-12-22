@@ -160,7 +160,7 @@ const secretNow = async () => (await db.query('SELECT totp_secret FROM app_users
     r = await req(PUB, 'GET', '/login', undefined, { headers: proxyHttp });
     check('Auch die Anmeldeseite nur über HTTPS', r.status === 403, String(r.status));
     r = await req(PUB, 'GET', '/api/health', undefined, { headers: proxyHttp });
-    check('Lebenszeichen bleibt ohne HTTPS erreichbar', r.status === 200, r.text);
+    check('Lebenszeichen bleibt ohne HTTPS erreichbar, verrät aber nichts', r.status === 200 && r.text === '{"ok":true}', r.text);
     r = await req(PUB, 'GET', '/api/auth/status', undefined, { headers: proxyHttps });
     check('Über den Proxy mit HTTPS erreichbar, Status meldet public', r.status === 200 && r.json?.public === true && r.json?.loggedIn === false, r.text);
     r = await req(PUB, 'GET', '/api/auth/status');

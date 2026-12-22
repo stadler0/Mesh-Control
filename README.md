@@ -305,7 +305,7 @@ last reply (fetched again when expired) and are checked by reading the section b
 **Status › Maintenance › Database backup** creates a backup of the whole database with `pg_dump` (included in the
 image), on demand or automatically every day or week at a set hour, keeping the last N automatic backups. Backups are
 stored in the Docker volume `backups` (`/data/backups` in the container) and can be downloaded from the UI. A backup
-contains your messages and the password hash, so store it safely.
+contains your messages, the password hashes and the secrets of the two-factor sign-in, so store it safely.
 
 Restoring replaces all current data and is therefore only possible on the server, in the folder with `docker-compose.yml`:
 
@@ -315,6 +315,10 @@ docker compose stop app
 docker compose exec -T db pg_restore -U meshcontrol -d meshcontrol --clean --if-exists --no-owner < restore.dump
 docker compose start app
 ```
+
+A backup from an older version can be restored as well; the app updates it at the next start. `pg_restore` may then report
+that a schema `node_…` already exists, which is harmless. Users created since that backup are kept, and everyone has to
+sign in again.
 
 ## Configuration (`.env`)
 

@@ -328,7 +328,7 @@ I18N.load({
   'Stundenlimit erreicht: höchstens {0} Nachrichten pro Stunde aus dem Panel.': 'Hourly limit reached: at most {0} messages per hour from the panel.',
   'Traceroutes sind auf einen alle 30 Sekunden begrenzt.': 'Traceroutes are limited to one every 30 seconds.', 'Unbekannte Anfrage': 'Unknown request', 'Unbekannte Datenart': 'Unknown data type',
   'Unbekannter Merker': 'Unknown flag', 'Unbekanntes Gespräch': 'Unknown conversation', 'Ungültige Koordinaten': 'Invalid coordinates', 'Ungültiger Port.': 'Invalid port.', 'Ungültiger Zeitpunkt': 'Invalid time',
-  'Ungültiges JSON': 'Invalid JSON', 'Verbindung nicht gefunden': 'Connection not found', 'Verbindung von der Node getrennt': 'Connection closed by the node', 'Verbindung zur Node getrennt': 'Connection to the node closed',
+  'Ungültiges JSON': 'Invalid JSON', 'Ungültige Adresse': 'Invalid address', 'Verbindung nicht gefunden': 'Connection not found', 'Verbindung von der Node getrennt': 'Connection closed by the node', 'Verbindung zur Node getrennt': 'Connection to the node closed',
   'Zeitüberschreitung beim Verbinden': 'Timeout while connecting', 'Node nicht erreichbar': 'Node not reachable', 'Zu dieser Node ist kein Traceroute möglich.': 'No traceroute possible to this node.',
   'Zu viele Fehlversuche. Bitte 15 Minuten warten.': 'Too many failed attempts. Please wait 15 minutes.', 'Zu viele offene Live-Verbindungen': 'Too many open live connections',
   'keine Rückmeldung der Node': 'no feedback from the node', 'mDNS-Modul nicht installiert': 'mDNS module not installed', 'ungültiges Paket': 'invalid packet',

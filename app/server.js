@@ -120,7 +120,10 @@ function readJson(req, limit = 64 * 1024) {
   return new Promise((resolve, reject) => {
     const chunks = []; let size = 0;
     req.on('data', (c) => { size += c.length; if (size > limit) { reject(httpErr(413, 'Anfrage zu groß')); req.destroy(); } else chunks.push(c); });
-    req.on('end', () => { try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')); } catch { reject(httpErr(400, 'Ungültiges JSON')); } });
+    req.on('end', () => {
+      let v; try { v = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'); } catch { /* unten */ }
+      if (v && typeof v === 'object' && !Array.isArray(v)) resolve(v); else reject(httpErr(400, 'Ungültiges JSON'));
+    });
     req.on('error', reject);
   });
 }
@@ -223,7 +226,7 @@ async function setLang(v, u = ADMIN) {
 function cookieOf(req, name) {
   for (const part of String(req.headers.cookie || '').split(';')) {
     const i = part.indexOf('=');
-    if (i > 0 && part.slice(0, i).trim() === name) return decodeURIComponent(part.slice(i + 1).trim());
+    if (i > 0 && part.slice(0, i).trim() === name) { try { return decodeURIComponent(part.slice(i + 1).trim()); } catch { return null; } }
   }
   return null;
 }
@@ -253,7 +256,7 @@ async function endSessions(uid) {
   for (const s of manager.sessions()) s.panel.dropStreams(uid);
 }
 
-// Fehlversuche je Adresse: höchstens 10 in 15 Minuten; insgesamt (alle Adressen zusammen) höchstens 100
+// Fehlversuche je Adresse: höchstens 10 in 15 Minuten; insgesamt (alle Adressen aus dem Internet zusammen) höchstens 100
 const fails = new Map();
 let allFails = [];
 function tooMany(ip) {
@@ -261,7 +264,8 @@ function tooMany(ip) {
   const l = (fails.get(ip) || []).filter((t) => now - t < 15 * 60000);
   fails.set(ip, l);
   allFails = allFails.filter((t) => now - t < 15 * 60000);
-  return l.length >= 10 || allFails.length >= 100;
+  // Die Grenze für alle zusammen gilt nicht im eigenen Netz: Sonst könnte ein Angriff aus dem Internet auch dort alle aussperren
+  return l.length >= 10 || (allFails.length >= 100 && !PRIVATE.test(ip));
 }
 const noteFail = (ip) => { fails.set(ip, [...(fails.get(ip) || []), Date.now()]); allFails.push(Date.now()); };
 setInterval(() => { const now = Date.now(); for (const [ip, l] of fails) if (!l.some((t) => now - t < 15 * 60000)) fails.delete(ip); }, 600000).unref();
@@ -577,11 +581,17 @@ const USER_ROUTES = new Set(['GET /api/connections', 'POST /api/settings/lang', 
 
 // ---------------------------------------------------------------------------
 
+// Adresse der Anfrage; null bei Unsinn wie "//" (new URL wirft dann)
+const urlOf = (req) => { try { return new URL(req.url, 'http://x'); } catch { return null; } };
+
 async function route(req, res) {
-  const url = new URL(req.url, 'http://x');
+  const url = urlOf(req);
+  if (!url) return send(res, 400, { error: 'Ungültige Adresse' });
   const p = url.pathname;
 
   if (p === '/api/health') {
+    // Aus dem Internet nur das Lebenszeichen: Version und Node-Nummer gehen dort niemanden etwas an
+    if (PUBLIC && !directLan(req)) return send(res, 200, { ok: true });
     const st = manager.state();
     return send(res, 200, { ok: true, version: VERSION, connected: manager.anyConnected(), node: st.session?.id || null, nodes: manager.sessions().length });
   }
@@ -737,8 +747,11 @@ async function route(req, res) {
   return send(res, 404, { error: 'Nicht gefunden' });
 }
 
+// Postgres-Klasse 22: Wert passt nicht zur Spalte (Zahl zu groß, Nullzeichen ...), also ein Fehler der Anfrage
+const badInput = (e) => /^22/.test(e.code || '');
 const server = http.createServer((req, res) => {
   route(req, res).catch((e) => {
+    if (!e.status && badInput(e)) e = httpErr(400, 'Ungültige Angabe');
     if (!e.status) log('Fehler', req.method, req.url, e.stack || e.message);
     if (!res.headersSent) send(res, e.status || 500, { error: e.message });
   });
@@ -747,12 +760,12 @@ const server = http.createServer((req, res) => {
 // WebSocket der Companion-App: dieselben Prüfungen wie für normale Anfragen (Herkunft, Hostname, HTTPS im
 // öffentlichen Modus), angemeldet wird mit dem Token des Handys statt mit Passwort
 server.on('upgrade', (req, socket, head) => {
-  const p = new URL(req.url, 'http://x').pathname;
+  socket.on('error', () => {});
+  const p = urlOf(req)?.pathname; // ohne Anmeldung erreichbar: darf nie werfen, ein Fehler hier beendet den ganzen Server
   const refuse = (code, text) => { try { socket.end(`HTTP/1.1 ${code} ${text}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`); } catch { /* weg */ } };
   if (p !== companion.PATH) return refuse(404, 'Not Found');
   if (!allowedOrigin(req) || !hostAllowed(req)) return refuse(403, 'Forbidden');
   if (!transportOk(req)) return refuse(403, 'HTTPS required');
-  socket.on('error', () => {});
   companion.upgrade(req, socket, head, clientIp(req)).catch((e) => { log('Companion:', e.message); refuse(500, 'Error'); });
 });
 
@@ -769,6 +782,8 @@ async function start() {
   await companion.init();
   await manager.init();
   await notifier.init();
+  // Push-Abos aus der Zeit vor den Benutzern gehören dem ersten Admin (ohne Benutzer bekämen sie für immer alles)
+  if (AUTH) await adminPool.query("UPDATE app_push_subs SET user_id = (SELECT min(id) FROM app_users WHERE role = 'admin') WHERE user_id IS NULL");
   await backup.init();
   retention.init();
   await alerts.init();

@@ -11,6 +11,8 @@
 - [Node settings: modules](Node-settings-modules)
 - [Nodes and map](Nodes-and-map)
   - [Planner](Nodes-and-map#planner)
+- [Team view](Team-view)
+- [Users and permissions](Users-and-permissions)
 - [Remote admin](Remote-admin)
 - [Companion app](Companion-app)
 - [Panel settings](Panel-settings)

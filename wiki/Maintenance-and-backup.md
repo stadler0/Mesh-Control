@@ -26,6 +26,10 @@ docker compose exec -T db pg_restore -U meshcontrol -d meshcontrol --clean --if-
 docker compose start app
 ```
 
+A backup from an older version can be restored as well; the app updates it at the next start. `pg_restore` may then report
+that a schema `node_…` already exists, which is harmless. Users created since that backup are kept, and everyone has to
+sign in again.
+
 ## Back up configuration
 
 Saves all settings of the node (name, device, radio, channels, modules) as a JSON file. WiFi access, private keys,

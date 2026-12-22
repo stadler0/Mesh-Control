@@ -32,11 +32,25 @@
   to update. The interface is documented in `docs/companion-protocol.md`
 
 ### Fixes
+- Malformed requests in general now get a clear *400* instead of an internal error (checked by a new test over all routes)
+- In public mode `/api/health` no longer shows the version and node number to the internet; it only answers `ok`
+- Many failed sign-ins from the internet no longer lock out people in your own network
+- Push subscriptions only accept public addresses, one user can no longer use up all live connections, and subscriptions
+  from before the user accounts belong to the first admin
 - The map page no longer scrolls sideways on phones; the row of map views scrolls by itself
 - **Map covered the node menu:** the list of connected nodes in the header, the node details and notices now appear above
   the map
 - **Packets of a phone stored under the wrong node:** if the phone had switched to another node, packets arriving right
   after connecting could end up in the data of the previous node
+
+## v0.10.4 (2026-12-22)
+
+Security release, please update.
+
+### Fixes
+- **A single malformed request could stop the server**, without signing in (since v0.10.0). Docker restarts the
+  container, but the request could be repeated. Data was not accessible this way. Such requests are now rejected
+- Updated `protobufjs` and `ws` to versions without known security problems
 
 ## v0.10.3 (2026-12-22)
 
