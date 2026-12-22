@@ -14,6 +14,8 @@
   to update. The interface is documented in `docs/companion-protocol.md`
 
 ### Fixes
+- **Map covered the node menu:** the list of connected nodes in the header, the node details and notices now appear above
+  the map
 - **Packets of a phone stored under the wrong node:** if the phone had switched to another node, packets arriving right
   after connecting could end up in the data of the previous node
 

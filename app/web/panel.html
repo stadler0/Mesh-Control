@@ -585,7 +585,8 @@
 
   /* ---------- Karte ---------- */
   .mapwrap { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 14px; height: calc(100vh - 210px); min-height: 440px; }
-  .mapbox { position: relative; border-radius: var(--r); overflow: hidden; border: 1px solid var(--line-2); min-height: 0; }
+  /* isolate: Leaflet nutzt intern z-index bis 1000; ohne eigene Ebene läge die Karte über Menüs, Seitenleiste und Meldungen */
+  .mapbox { position: relative; isolation: isolate; border-radius: var(--r); overflow: hidden; border: 1px solid var(--line-2); min-height: 0; }
   .mapel { position: absolute; inset: 0; }
   .mapel.leaflet-container { background: var(--bg); font: 13px/1.4 var(--body); }
   :root[data-theme="dark"] .mapel .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.6); }
