@@ -45,6 +45,17 @@ const secretNow = async () => (await db.query('SELECT totp_secret FROM app_auth 
 (async () => {
   let r, cookie;
 
+  console.log('Kaputte Anfragen ohne Anmeldung');
+  for (const t of ['//', 'http://', '/%', '*']) {
+    const code = await new Promise((resolve) => {
+      let d = '';
+      const s = require('net').connect(Number(new URL(BASE).port), '127.0.0.1', () => s.write(`GET ${t} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n`));
+      s.setTimeout(3000, () => s.destroy()); s.on('data', (c) => { d += c; }); s.on('error', () => {}); s.on('close', () => resolve(Number(/ (\d+)/.exec(d)?.[1]) || 0));
+    });
+    check(`WebSocket-Anfrage an „${t}“ beendet den Server nicht`, code >= 400 && code < 500 && await fetch(BASE + '/api/health').then((x) => x.ok, () => false), code);
+  }
+  check('Kaputter Cookie: nicht angemeldet statt Fehler', (await fetch(BASE + '/api/connections', { headers: { Cookie: 'mc_session=%' } })).status === 401);
+
   console.log('Passwortregel (Funktionen)');
   check('Regel: zu kurz, ohne Großbuchstabe, ohne Sonderzeichen abgelehnt', !!mfa.passwordProblem('Ab1!xyz') && !!mfa.passwordProblem('abcdefgh1!') && !!mfa.passwordProblem('Abcdefghi1'));
   check('Regel: 10 Zeichen mit allen Klassen erlaubt (auch Umlaute)', !mfa.passwordProblem('Abcdefgh1!') && !mfa.passwordProblem('Äöüßqwer7#'));

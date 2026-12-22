@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.10.4 (2026-12-22)
+
+Security release, please update.
+
+### Fixes
+- **A single malformed request could stop the server**, without signing in (since v0.10.0). Docker restarts the
+  container, but the request could be repeated. Data was not accessible this way. Such requests are now rejected
+- Updated `protobufjs` and `ws` to versions without known security problems
+
 ## v0.10.3 (2026-12-22)
 
 ### Fixes

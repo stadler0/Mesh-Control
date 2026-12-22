@@ -216,7 +216,7 @@ async function hasPassword() { return !!(await adminPool.query('SELECT 1 FROM ap
 function cookieOf(req, name) {
   for (const part of String(req.headers.cookie || '').split(';')) {
     const i = part.indexOf('=');
-    if (i > 0 && part.slice(0, i).trim() === name) return decodeURIComponent(part.slice(i + 1).trim());
+    if (i > 0 && part.slice(0, i).trim() === name) { try { return decodeURIComponent(part.slice(i + 1).trim()); } catch { return null; } }
   }
   return null;
 }
@@ -480,8 +480,12 @@ async function companionRoute(req, res, p) {
 
 // ---------------------------------------------------------------------------
 
+// Adresse der Anfrage; null bei Unsinn wie "//" (new URL wirft dann)
+const urlOf = (req) => { try { return new URL(req.url, 'http://x'); } catch { return null; } };
+
 async function route(req, res) {
-  const url = new URL(req.url, 'http://x');
+  const url = urlOf(req);
+  if (!url) return send(res, 400, { error: 'Ungültige Adresse' });
   const p = url.pathname;
 
   if (p === '/api/health') {
@@ -613,12 +617,12 @@ const server = http.createServer((req, res) => {
 // WebSocket der Companion-App: dieselben Prüfungen wie für normale Anfragen (Herkunft, Hostname, HTTPS im
 // öffentlichen Modus), angemeldet wird mit dem Token des Handys statt mit Passwort
 server.on('upgrade', (req, socket, head) => {
-  const p = new URL(req.url, 'http://x').pathname;
+  socket.on('error', () => {});
+  const p = urlOf(req)?.pathname; // ohne Anmeldung erreichbar: darf nie werfen, ein Fehler hier beendet den ganzen Server
   const refuse = (code, text) => { try { socket.end(`HTTP/1.1 ${code} ${text}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`); } catch { /* weg */ } };
   if (p !== companion.PATH) return refuse(404, 'Not Found');
   if (!allowedOrigin(req) || !hostAllowed(req)) return refuse(403, 'Forbidden');
   if (!transportOk(req)) return refuse(403, 'HTTPS required');
-  socket.on('error', () => {});
   companion.upgrade(req, socket, head, clientIp(req)).catch((e) => { log('Companion:', e.message); refuse(500, 'Error'); });
 });
 
