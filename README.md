@@ -29,7 +29,7 @@ everything in a database and gives you, in any browser including phones:
   types, channel utilisation and airtime, noise floor, packet counters of your node, most active nodes. **Reports**: solar
   charging per day (days without a full charge, voltage trend), reachability of each node, coverage and problem nodes,
   optionally sent weekly or daily via ntfy/push. **Radio weather**: propagation conditions from weather data (own sensor,
-  sensors of other nodes, optionally [Open-Meteo](https://open-meteo.com) with height profile and forecast): refractivity
+  sensors of other nodes, [Open-Meteo](https://open-meteo.com) with height profile and forecast): refractivity
   gradient, ducting/temperature inversion, compared with what your node actually received (directly heard nodes, SNR
   deviation, farthest node)
 - **Status**: connection, radio, airtime, radio traffic of the last hour, events. **Device log**: collects the syslog of
@@ -241,8 +241,8 @@ through a relay).
 
 **Analytics › Radio weather** estimates how far radio waves travel from the layering of the air (refractivity gradient;
 normal is about −40 N/km, below −79 more range, below −157 ducting is possible). Ground values come from your own
-sensor or sensors of nearby nodes; the height profile and a 36-hour forecast come from Open-Meteo (optional, off by
-default; only the rounded position is sent, at most every 30 minutes; free API without a key, commercial access with
+sensor or sensors of nearby nodes; the height profile and a 36-hour forecast come from Open-Meteo (always
+on; only the rounded position is sent, at most every 30 minutes; free API without a key, commercial access with
 one). The page compares the weather with what your node actually received each hour.
 
 ### Prometheus and Grafana

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.11.0 (2026-12-23)
 
 ### Features
 - **Team view:** with two or more nodes, a switch on the map, the coverage map and the node list shows what all your nodes
