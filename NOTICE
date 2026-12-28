@@ -1,0 +1,24 @@
+Mesh Control
+Copyright (C) 2026 Stadler0 (https://github.com/stadler0)
+Source code: https://github.com/stadler0/Mesh-Control
+
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public
+License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later
+version.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied
+warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details
+(file LICENSE, or https://www.gnu.org/licenses/).
+
+Additional term under section 7(b) of the GPL: copies and modified versions must keep the copyright line and the link to
+the source code above.
+
+Meshtastic protobufs
+--------------------
+The file mesh.json is generated at build time from https://github.com/meshtastic/protobufs (GPL-3.0). It is part of the
+Docker image. The version is set by PROTOBUFS_VERSION in app/Dockerfile and app/tools/fetch-protos.sh.
+
+Meshtastic® is a registered trademark of Meshtastic LLC. Meshtastic software components are released under various
+licenses, see GitHub for details. No warranty is provided - use at your own risk.
+Mesh Control is an unofficial project and is not affiliated with or endorsed by the Meshtastic project
+(https://meshtastic.org).

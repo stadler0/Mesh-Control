@@ -107,10 +107,15 @@ check('Neuer Kanal: Name, Schlüssel 32 Byte, Genauigkeit', ns.name === 'Garten'
 check('Neuer Kanal ohne Schlüssel hat kein psk-Feld', !('psk' in S.newChannelSettings({ name: 'Offen', keyMode: 'none' })));
 check('Neuer Kanal: Name Pflicht, höchstens 11 Byte', !!throws(() => S.newChannelSettings({ name: '', keyMode: 'random' })) && !!throws(() => S.newChannelSettings({ name: 'x'.repeat(12), keyMode: 'random' })));
 const url = S.shareUrl([ns], { usePreset: true, modemPreset: 'LONG_FAST', region: 'EU_868', hopLimit: 3 });
-check('Link beginnt wie bei der Meshtastic-App', url.startsWith('https://meshtastic.org/e/#') && !/[+/=]/.test(url.slice(26)));
+check('Link nutzt das eigene Schema', url.startsWith('meshcontrol://channel#') && !/[+/=]/.test(url.slice(22)));
+const mtUrl = S.shareUrl([ns], { usePreset: true, modemPreset: 'LONG_FAST', region: 'EU_868', hopLimit: 3 }, 'meshtastic');
+check('Export für die offizielle App: anderes Präfix, gleicher Inhalt', mtUrl.startsWith('https://meshtastic.org/e/#') && mtUrl.split('#')[1] === url.split('#')[1]);
+check('Import liest auch meshtastic.org/e/', JSON.stringify(S.parseUrl(mtUrl)) === JSON.stringify(S.parseUrl(url)));
+check('Eigener Link mit ?add=true (aus der App) wird gelesen', S.parseUrl(url.replace('#', '?add=true#')).settings.length === 1);
+check('Unbekanntes Format und fremde Ziele werden abgelehnt', !!throws(() => S.shareUrl([ns], {}, 'constructor')) && !!throws(() => S.parseUrl(url.replace('channel', 'pair'))) && !!throws(() => S.parseUrl(url.replace('channel#', 'channelx#'))));
 const back = S.parseUrl(url);
 check('Link lässt sich wieder lesen (Name, Schlüssel, Region)', back.settings[0].name === 'Garten' && back.settings[0].psk === ns.psk && back.loraConfig.region === 'EU_868', JSON.stringify(back));
-check('Link ohne https:// wird auch angenommen', S.parseUrl(url.replace('https://', '')).settings.length === 1);
+check('Link ohne https:// wird auch angenommen', S.parseUrl(mtUrl.replace('https://', '')).settings.length === 1);
 check('Fremde oder kaputte Links werden abgelehnt', !!throws(() => S.parseUrl('https://example.com/e/#abc')) && !!throws(() => S.parseUrl('https://meshtastic.org/e/#@@@')) && !!throws(() => S.parseUrl('hallo')));
 // Link einer echten App: zwei Kanäle (Name LongFast mit Standardschlüssel), von Hand gebaut mit denselben Protobuf-Typen
 const two = S.shareUrl([{ name: '', psk: 'AQ==' }, ns], { usePreset: true, region: 'EU_868' });

@@ -36,7 +36,8 @@ jobs:
           labels: |
             org.opencontainers.image.title=Mesh Control
             org.opencontainers.image.description=Web panel for Meshtastic nodes with WiFi/Ethernet
-            org.opencontainers.image.licenses=PolyForm-Noncommercial-1.0.0
+            org.opencontainers.image.licenses=GPL-3.0-or-later
+            org.opencontainers.image.source=https://github.com/stadler0/Mesh-Control
       - uses: docker/build-push-action@v6
         with:
           context: app

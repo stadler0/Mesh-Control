@@ -773,21 +773,25 @@ function createSettings(root) {
     return t;
   }
   const OBJ = { longs: Number, enums: String, bytes: String, defaults: false };
-  const urlOf = (bytes) => 'https://meshtastic.org/e/#' + Buffer.from(bytes).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  // Kanal-Links: eigenes Schema von Mesh Control; das Format der offiziellen Meshtastic-App nur auf Wunsch (Export). Gelesen wird beides.
+  const LINK_PREFIX = { meshcontrol: 'meshcontrol://channel#', meshtastic: 'https://meshtastic.org/e/#' };
+  const LINK_RE = /^(meshcontrol:\/\/channel\/?(\?[^#]*)?#|(https?:\/\/)?(www\.)?meshtastic\.org\/e\/)/i;
+  const urlOf = (bytes, format) => LINK_PREFIX[format] + Buffer.from(bytes).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
-  function shareUrl(settingsList, lora) {
+  function shareUrl(settingsList, lora, format = 'meshcontrol') {
+    if (!Object.hasOwn(LINK_PREFIX, format)) throw bad('Unbekanntes Link-Format.');
     const CS = channelSetType();
     const keep = {};
     for (const k of ['usePreset', 'modemPreset', 'region', 'bandwidth', 'spreadFactor', 'codingRate', 'frequencyOffset', 'channelNum', 'hopLimit']) if (lora && lora[k] != null) keep[k] = lora[k];
     keep.txEnabled = true;
     const msg = CS.fromObject({ settings: settingsList, loraConfig: keep });
-    return urlOf(CS.encode(msg).finish());
+    return urlOf(CS.encode(msg).finish(), format);
   }
 
   function parseUrl(text) {
     const s = String(text || '').trim();
     const i = s.indexOf('#');
-    if (!/^(https?:\/\/)?(www\.)?meshtastic\.org\/e\//i.test(s) || i < 0) throw bad('Das ist kein Meshtastic-Kanal-Link (erwartet: https://meshtastic.org/e/#…)');
+    if (!LINK_RE.test(s) || i < 0) throw bad('Das ist kein Kanal-Link (erwartet: meshcontrol://channel#… oder https://meshtastic.org/e/#…)');
     const CS = channelSetType();
     let bytes;
     try { bytes = Buffer.from(toB64(s.slice(i + 1)), 'base64'); } catch { throw bad('Der Link ist beschädigt (Base64).'); }

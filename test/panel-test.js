@@ -421,14 +421,15 @@ function listen() {
   check('Link zeigen ohne Bestätigung -> 428', r.status === 428, JSON.stringify(r.json));
   r = await post('/api/panel/channel-share', { index: 2, confirm: true });
   const shared = S0.parseUrl(r.json?.url || '');
-  check('Link beginnt wie bei der Meshtastic-App und enthält Name und Schlüssel des Kanals', (r.json?.url || '').startsWith('https://meshtastic.org/e/#') && shared.settings[0].name === 'Garten' && shared.settings[0].psk === gc.settings.psk, JSON.stringify(r.json));
+  check('Export für die offizielle App hat denselben Inhalt', (r.json?.meshtasticUrl || '').startsWith('https://meshtastic.org/e/#') && r.json.meshtasticUrl.split('#')[1] === r.json.url.split('#')[1]);
+  check('Link nutzt das eigene Schema und enthält Name und Schlüssel des Kanals', (r.json?.url || '').startsWith('meshcontrol://channel#') && shared.settings[0].name === 'Garten' && shared.settings[0].psk === gc.settings.psk, JSON.stringify(r.json));
   check('Link enthält die Funk-Region, aber nicht Uplink/Downlink/Position', shared.loraConfig.region === 'EU_868' && !shared.settings[0].uplinkEnabled && !shared.settings[0].downlinkEnabled && !shared.settings[0].moduleSettings);
   check('Das Teilen steht im Protokoll, ohne Schlüssel', /Link zum Teilen angezeigt/.test(JSON.stringify((await get('/api/panel/audit?limit=10')).json)) && !JSON.stringify((await get('/api/panel/audit?limit=30')).json).includes(gc.settings.psk));
   r = await post('/api/panel/channel-share', { index: 6, confirm: true });
   check('Link für nicht belegten Platz -> 409', r.status === 409);
 
   const impPsk = crypto.randomBytes(16).toString('base64');
-  const impUrl = S0.shareUrl([{ name: 'Fremd', psk: impPsk }], { usePreset: true, modemPreset: 'LONG_FAST', region: 'EU_868' });
+  const impUrl = S0.shareUrl([{ name: 'Fremd', psk: impPsk }], { usePreset: true, modemPreset: 'LONG_FAST', region: 'EU_868' }, 'meshtastic');
   r = await post('/api/panel/channel-add', { url: impUrl, confirm: true });
   check('Kanal aus Link importiert, nächster Platz = 3', r.status === 200 && r.json.indices.join() === '3', JSON.stringify(r.json));
   a = await waitAudit('channel.3');

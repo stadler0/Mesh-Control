@@ -12,12 +12,11 @@ Please follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## License of contributions
 
-Mesh Control is licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE). By submitting a contribution you
-agree that it is licensed under the same terms, and that the maintainer may also offer it under other license terms
-(for example a separate commercial license). If you do not agree, please do not submit code.
+Mesh Control is licensed under the [GNU General Public License v3.0 or later](LICENSE). By submitting a contribution you
+agree that it is licensed under the same terms.
 
-Do not copy code from projects with incompatible licenses. The Meshtastic protobufs (GPL-3.0) are intentionally **not**
-part of this repository; they are downloaded at build time (`app/tools/fetch-protos.sh`).
+Only copy code from projects whose license is compatible with the GPLv3, and keep their copyright notices. The Meshtastic
+protobufs (GPL-3.0) are downloaded at build time (`app/tools/fetch-protos.sh`).
 
 ## Development setup
 

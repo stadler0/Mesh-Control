@@ -15,15 +15,16 @@
 <script src="/static/i18n.js"></script>
 <script src="/static/i18n-en.js"></script>
 <style>
-  /* ---------- Farben: Dunkel ist Standard, Akzent im Meshtastic-Grün ---------- */
+  /* ---------- Farben: Dunkel ist Standard, Akzent Violett (Logo), Grün (--ok) nur für gute Zustände ---------- */
   :root {
     color-scheme: dark;
     --bg: #1b1c25; --surface: #2c2d3c; --raised: #363848; --hover: #3e4154; --line: #454859; --line-2: #34364a; --grid: #3a3d4f;
     --text: #e8e9f0; --muted: #9a9cb0; --faint: #70738a;
-    --accent: #67ea94; --accent-ink: #67ea94; --accent-soft: rgba(103, 234, 148, .13); --btn: #67ea94; --on-btn: #10231a; --focus: #67ea94;
+    --accent: #a9a1ff; --accent-ink: #b8b1ff; --accent-soft: rgba(169, 161, 255, .16); --btn: #6a5ee0; --on-btn: #ffffff; --focus: #b8b1ff;
+    --ok: #46c878; --ok-ink: #62d58e; --ok-soft: rgba(70, 200, 120, .15);
     --warn: #f5c451; --warn-bg: rgba(245, 196, 81, .14); --danger: #ff7b7b; --danger-bg: rgba(255, 123, 123, .14); --on-danger: #2a0b0b;
     --info: #9ab9ff; --info-bg: rgba(154, 185, 255, .14);
-    --out-bg: #285a40; --out-ink: #effff4; --in-bg: #363848;
+    --out-bg: #453b96; --out-ink: #f4f2ff; --in-bg: #363848;
     --shadow: 0 10px 30px rgba(0, 0, 0, .35);
     /* Datenreihen (mit dem dataviz-Validator gegen die dunkle Fläche #2c2d3c geprüft) */
     --s1: #34b866; --s2: #338ced; --s3: #e76624; --s4: #9887ef; --s5: #d28e05; --s6: #e24d8b;
@@ -36,10 +37,11 @@
     color-scheme: light;
     --bg: #eef0f4; --surface: #ffffff; --raised: #f4f5f9; --hover: #e8eaf1; --line: #d2d5df; --line-2: #e4e6ee; --grid: #e4e6ee;
     --text: #1d1f2b; --muted: #5b5e73; --faint: #8b8ea1;
-    --accent: #1f9d55; --accent-ink: #17874a; --accent-soft: rgba(31, 157, 85, .12); --btn: #67ea94; --on-btn: #10231a; --focus: #1f6fd1;
+    --accent: #5447c6; --accent-ink: #4a3db8; --accent-soft: rgba(84, 71, 198, .11); --btn: #4a3db8; --on-btn: #ffffff; --focus: #1f6fd1;
+    --ok: #1f9d55; --ok-ink: #147a41; --ok-soft: rgba(31, 157, 85, .12);
     --warn: #8a5a00; --warn-bg: #f8ecce; --danger: #b42a2a; --danger-bg: #f7dfdf; --on-danger: #ffffff;
     --info: #2c5cc5; --info-bg: #e2e9fa;
-    --out-bg: #1f7a47; --out-ink: #ffffff; --in-bg: #ffffff;
+    --out-bg: #4a3db8; --out-ink: #ffffff; --in-bg: #ffffff;
     --shadow: 0 10px 30px rgba(20, 24, 40, .14);
     --s1: #1f9d55; --s2: #257de0; --s3: #f47230; --s4: #6a4ce2; --s5: #d99400; --s6: #e2689a;
   }
@@ -66,8 +68,7 @@
   /* ---------- Rahmen: Seitenleiste (Desktop), Kopf, Inhalt, Tab-Leiste (Handy) ---------- */
   .side { background: var(--surface); border-right: 1px solid var(--line-2); display: flex; flex-direction: column; min-height: 0; overflow: auto; }
   .brand { display: flex; align-items: center; gap: 10px; padding: 18px 16px 14px; }
-  .brand .logo { width: 34px; height: 34px; border-radius: 10px; background: var(--btn); color: var(--on-btn); display: grid; place-items: center; flex: none; }
-  .brand .logo svg { width: 22px; height: 22px; stroke-width: 2.4; }
+  .brand .logo { width: 34px; height: 34px; flex: none; }
   .brand b { display: block; font-family: var(--display); font-size: 17px; line-height: 1.2; }
   .brand span { font-size: 12.5px; color: var(--muted); }
   .snavi { display: flex; flex-direction: column; gap: 2px; padding: 6px 10px; }
@@ -86,7 +87,7 @@
   .ident h1 { font-size: 21px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ident .sub { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 13px; color: var(--muted); }
   .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--faint); margin-right: 6px; vertical-align: 1px; flex: none; }
-  .dot.on { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .dot.on { background: var(--ok); box-shadow: 0 0 0 3px var(--ok-soft); }
   .dot.off { background: var(--danger); box-shadow: 0 0 0 3px var(--danger-bg); }
   .fall { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
   .fall .bars { display: flex; align-items: flex-end; gap: 2px; height: 30px; width: 220px; }
@@ -96,7 +97,7 @@
   .air { display: flex; flex-direction: column; gap: 5px; }
   .cells { display: inline-flex; gap: 2px; }
   .cells i { width: 6px; height: 16px; border-radius: 2px; background: var(--line); }
-  .cells i.on { background: var(--accent); }
+  .cells i.on { background: var(--ok); }
   .cells.hot i.on { background: var(--danger); }
   .cells.sm i { width: 4px; height: 11px; }
   .badge { background: var(--btn); color: var(--on-btn); border-radius: 99px; font: 700 11.5px/1 var(--body); padding: 4px 7px; min-width: 20px; text-align: center; }
@@ -145,7 +146,7 @@
   input:focus, select:focus, textarea:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px var(--accent-soft); }
   input::placeholder, textarea::placeholder { color: var(--faint); }
   .pill { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 99px; font-size: 12px; font-weight: 600; white-space: nowrap; }
-  .pill.ok { background: var(--accent-soft); color: var(--accent-ink); } .pill.bad { background: var(--danger-bg); color: var(--danger); }
+  .pill.ok { background: var(--ok-soft); color: var(--ok-ink); } .pill.bad { background: var(--danger-bg); color: var(--danger); }
   .pill.warn { background: var(--warn-bg); color: var(--warn); } .pill.info { background: var(--info-bg); color: var(--info); } .pill.mute { background: var(--line-2); color: var(--muted); }
   .card { background: var(--surface); border: 1px solid var(--line-2); border-radius: var(--r); }
   .card.pad { padding: 16px 18px; }
@@ -351,7 +352,7 @@
   .remmain b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .rempills { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
   @media (max-width: 640px) { .remrow { grid-template-columns: minmax(0, 1fr) auto auto; } .rempills { grid-column: 1 / -1; justify-content: flex-start; order: 5; } }
-  .okline { color: var(--accent-ink); } .badline { color: var(--danger); }
+  .okline { color: var(--ok-ink); } .badline { color: var(--danger); }
   .convsearch { margin: 12px 12px 0; max-width: none; flex: none; }
   #convs { display: flex; flex-direction: column; min-height: 0; }
   mark { background: var(--warn-bg); color: inherit; border-radius: 3px; padding: 0 1px; }
@@ -409,7 +410,7 @@
   table.wxcmp { width: 100%; border-collapse: collapse; font-size: 13.5px; }
   table.wxcmp th { text-align: right; font-weight: 600; color: var(--muted); padding: 6px 8px; border-bottom: 1px solid var(--line); }
   table.wxcmp th:first-child, table.wxcmp td:first-child { text-align: left; }
-  table.wxcmp td.good { color: var(--accent-ink); font-weight: 700; } table.wxcmp td.bad { color: var(--danger); font-weight: 700; }
+  table.wxcmp td.good { color: var(--ok-ink); font-weight: 700; } table.wxcmp td.bad { color: var(--danger); font-weight: 700; }
   .wxdot { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 7px; }
   .wxopt { display: flex; gap: 10px; align-items: flex-start; margin: 14px 0 4px; } .wxopt input { margin-top: 3px; width: auto; }
   .wxsub { margin: 4px 0 6px 26px; padding: 10px 12px; border-left: 2px solid var(--line-2); }
@@ -644,7 +645,7 @@
   .cnotify { margin-left: auto; display: flex; align-items: center; gap: 6px; color: var(--muted); }
   .cnotify select { max-width: 210px; }
   .conv .cmode { color: var(--muted); font-weight: 600; }
-  .tag.ok { color: var(--accent-ink); border-color: var(--accent); }
+  .tag.ok { color: var(--ok-ink); border-color: var(--ok); }
   .warn { color: var(--warn); }
   .nm .nstatus { display: block; font-size: 12px; color: var(--muted); font-style: italic; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .notemark { color: var(--muted); font-weight: 400; }
@@ -733,7 +734,7 @@
 </head>
 <body>
 <aside class="side" aria-label="Navigation">
-  <div class="brand"><div class="logo" id="logo"></div><div><b>Control Panel</b><span id="brandsub">Meshtastic Node</span></div></div>
+  <div class="brand"><img class="logo" src="/icons/icon.svg" alt="" width="34" height="34"><div><b>Control Panel</b><span id="brandsub">Meshtastic Node</span></div></div>
   <nav class="snavi" id="snavi" aria-label="Bereiche"></nav>
   <div class="side-foot" id="sidefoot"></div>
 </aside>
@@ -803,7 +804,6 @@ const ICONS = {
   route: ['M6 19a3 3 0 1 0 0-.01M18 5a3 3 0 1 0 0-.01M9 19h6a4 4 0 0 0 0-8H9a4 4 0 0 1 0-8h6'],
   info: ['M12 16v-4M12 8h.01', { c: [12, 12, 10] }],
   pin: ['M12 22s-7-7.4-7-12a7 7 0 0 1 14 0c0 4.6-7 12-7 12z', { c: [12, 10, 2.5] }],
-  mesh: ['M4 18L9.5 6 15 18M9 18l5.5-12L20 18'],
   tool: ['M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z'],
   history: ['M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2'],
   device: ['M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3', { r: [5, 5, 14, 14, 2] }],
@@ -2632,7 +2632,7 @@ function loadLeaflet() {
 function ageStyle(t, self) {
   const age = Math.max(0, Date.now() - toMs(t)) / 3600e3; // Stunden
   const fresh = age < 1 ? 1 : age < 24 ? 0.75 : age < 24 * 7 ? 0.45 : 0.25;
-  return { fill: age < 24 ? cssVar('--accent') : cssVar('--faint'), op: Math.max(0.35, fresh), stroke: self ? cssVar('--text') : cssVar('--surface'), radius: self ? 10 : 7, weight: self ? 3 : 2 };
+  return { fill: age < 24 ? cssVar('--ok') : cssVar('--faint'), op: Math.max(0.35, fresh), stroke: self ? cssVar('--text') : cssVar('--surface'), radius: self ? 10 : 7, weight: self ? 3 : 2 };
 }
 const posSource = (s) => ({ packet: 'aus einem Positionspaket', nodedb: 'aus der NodeDB der Node', mapreport: 'aus einem Kartenbericht' }[s] || '');
 
@@ -2788,8 +2788,8 @@ function drawMapSide() {
       !n.self && !n.member && !n.is_unmessagable ? h('a', { class: 'btn small', href: '#/chat/' + encodeURIComponent(`dm:${n.num}`), onclick: team ? (e) => { e.preventDefault(); openAt(n.conn, '#/chat/' + encodeURIComponent(`dm:${n.num}`)); } : null }, icon('chat', 'sm'), 'Nachricht') : null,
       h('button', { class: 'btn small', disabled: !m.lmap, onclick: () => (trackOn ? hideTrack() : showTrack(n.num, true)) }, icon('route', 'sm'), trackOn ? 'Spur ausblenden' : 'Spur anzeigen')))
     : h('div', { class: 'card mapinfo' }, h('div', { class: 'legend' },
-      h('span', {}, h('i', { style: `background:${cssVar('--accent')}` }), 'unter 24 Std.'), h('span', {}, h('i', { style: `background:${cssVar('--faint')};opacity:.6` }), 'älter'),
-      h('span', {}, h('i', { style: `background:${cssVar('--accent')};outline:2px solid var(--text)` }), team ? 'Team-Nodes' : 'diese Node'),
+      h('span', {}, h('i', { style: `background:${cssVar('--ok')}` }), 'unter 24 Std.'), h('span', {}, h('i', { style: `background:${cssVar('--faint')};opacity:.6` }), 'älter'),
+      h('span', {}, h('i', { style: `background:${cssVar('--ok')};outline:2px solid var(--text)` }), team ? 'Team-Nodes' : 'diese Node'),
       h('span', {}, h('i', { style: `background:${cssVar('--faint')};outline:2px solid var(--danger)` }), 'nicht erreichbar'),
       h('span', {}, h('i', { style: `background:${cssVar('--faint')};outline:2px dashed var(--text)` }), 'nicht ansprechbar'),
       h('span', {}, '✈ Flieger'), h('span', {}, h('i', { class: 'markdot' }), 'eigene Markierung')),
@@ -3709,7 +3709,7 @@ function voltBars(days) {
   const list = days.slice(-30);
   return sv('svg', { width: list.length * (W + 2), height: H, viewBox: `0 0 ${list.length * (W + 2)} ${H}`, role: 'img', 'aria-label': 'Spannung je Tag' },
     list.map((x, i) => (x.vmax == null ? null : sv('rect', { x: i * (W + 2), y: y(x.vmax), width: W, height: Math.max(2, y(x.vmin ?? x.vmax) - y(x.vmax) + 2), rx: 1.5,
-      fill: x.vmax >= 4.15 || x.bmax >= 98 ? cssVar('--accent') : cssVar('--warn') }, sv('title', {}, `${x.d}: ${fmtN(x.vmin, 2)}–${fmtN(x.vmax, 2)} V${x.bmax != null ? ` · ${x.bmin}–${x.bmax} %` : ''}`)))));
+      fill: x.vmax >= 4.15 || x.bmax >= 98 ? cssVar('--ok') : cssVar('--warn') }, sv('title', {}, `${x.d}: ${fmtN(x.vmin, 2)}–${fmtN(x.vmax, 2)} V${x.bmax != null ? ` · ${x.bmin}–${x.bmax} %` : ''}`)))));
 }
 function drawReport(page, head) {
   const rp = S.rep, d = rp.data;
@@ -3751,7 +3751,7 @@ function drawReport(page, head) {
           h('tr', {}, h('th', {}, 'Node'), h('th', {}, 'Erreichbar'), h('th', {}, 'Stunden'), h('th', {}, 'Pakete'), h('th', {}, 'Hops'), h('th', {}, 'Zuletzt')),
           d.reach.map((x) => h('tr', {},
             h('td', {}, nodeLink(x.num, x.name), x.mqtt ? h('span', { class: 'tag', style: 'margin-left:6px' }, 'MQTT') : null),
-            h('td', { style: 'min-width:140px' }, h('div', { class: 'hb', style: 'grid-template-columns:1fr auto' }, h('span', { class: 'hbar' }, h('i', { style: `width:${Math.max(1.5, x.pct)}%;background:${x.pct < 30 ? cssVar('--danger') : x.pct < 70 ? cssVar('--warn') : cssVar('--accent')}` })),
+            h('td', { style: 'min-width:140px' }, h('div', { class: 'hb', style: 'grid-template-columns:1fr auto' }, h('span', { class: 'hbar' }, h('i', { style: `width:${Math.max(1.5, x.pct)}%;background:${x.pct < 30 ? cssVar('--danger') : x.pct < 70 ? cssVar('--warn') : cssVar('--ok')}` })),
               h('span', { class: 'hn' }, x.young ? 'neu' : `${x.pct} %`))),
             h('td', {}, `${x.hours} / ${x.spanHours}`), h('td', {}, String(x.packets)), h('td', {}, x.hops == null ? '–' : fmtN(x.hops, 1)), h('td', {}, agoEl(x.last))))))
           : h('p', { class: 'muted small' }, 'Keine Pakete in diesem Zeitraum.')),
@@ -4457,7 +4457,7 @@ function drawAccount(page) {
       h('section', { class: 'card pad' }, h('h3', {}, icon('nodes', 'sm'), 'Deine Nodes'),
         list.length ? h('ul', { class: 'plain' }, list.map(row)) : h('p', { class: 'muted' }, 'Für dich ist noch keine Node freigegeben oder keine davon verbunden. Bitte an den Admin wenden.')),
       uiCard(), push,
-      h('section', { class: 'card pad' }, h('h3', {}, icon('info', 'sm'), 'Version'), h('p', { class: 'muted', translate: 'no' }, `Mesh Control ${S.about?.version || ''}`))));
+      h('section', { class: 'card pad' }, h('h3', {}, icon('info', 'sm'), 'Version'), h('p', { class: 'muted', translate: 'no' }, `Mesh Control ${S.about?.version || ''}`), legalNote())));
 }
 
 // ---- Berechtigungen (nur Admins): Rechte je Node, Besitzer, Benutzer, Handys ----------------------------------------------
@@ -4830,6 +4830,17 @@ function exportCard() {
     h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: dl('csv') }, 'CSV herunterladen'), h('button', { class: 'btn', onclick: dl('json') }, 'JSON herunterladen')));
 }
 
+// Lizenz und Markenhinweis. Der englische Satz ist von Meshtastic vorgegeben und bleibt deshalb unübersetzt.
+function legalNote() {
+  const a = (href, text) => h('a', { href, target: '_blank', rel: 'noopener', translate: 'no' }, text);
+  return h('div', { class: 'small muted legal', style: 'margin-top:12px' },
+    h('p', { translate: 'no' }, 'Copyright © 2026 Stadler0'),
+    h('p', {}, 'Mesh Control ist freie Software unter der GNU General Public License, Version 3 oder neuer, ohne jede Gewährleistung.'),
+    h('p', {}, a('https://github.com/stadler0/Mesh-Control', 'GitHub'), ' · ', a('https://github.com/stadler0/Mesh-Control/blob/main/LICENSE', 'GPL-3.0'), ' · ', a('https://meshtastic.org', 'meshtastic.org')),
+    h('p', {}, 'Inoffizielles Projekt, weder verbunden mit dem Meshtastic-Projekt noch von ihm unterstützt.'),
+    h('p', { translate: 'no', lang: 'en' }, 'Meshtastic® is a registered trademark of Meshtastic LLC. Meshtastic software components are released under various licenses, see GitHub for details. No warranty is provided - use at your own risk.'));
+}
+
 // Version und Update-Hinweis
 async function loadAbout() { try { S.about = await api('GET', '/api/about'); } catch { S.about = null; } return S.about; }
 function updatePill() {
@@ -4851,7 +4862,8 @@ function aboutCard() {
     h('p', { class: 'small muted', style: 'margin-top:8px' }, 'Update: docker compose pull && docker compose up -d'),
     h('p', { class: 'small muted', style: 'margin-top:4px' }, a?.metrics
       ? ['Prometheus: ', h('span', { class: 'mono', translate: 'no' }, `${location.origin}/metrics`), ' (Header „Authorization: Bearer <METRICS_TOKEN>“).']
-      : 'Prometheus/Grafana: mit METRICS_TOKEN in der .env gibt es Messwerte unter /metrics.'));
+      : 'Prometheus/Grafana: mit METRICS_TOKEN in der .env gibt es Messwerte unter /metrics.'),
+    legalNote());
 }
 
 // Weiterleitung für die Meshtastic-App
@@ -5930,7 +5942,7 @@ function addChannelDialog() {
   const custom = h('input', { type: 'text', class: 'mono', placeholder: 'Schlüssel als Base64 (16 oder 32 Byte)', spellcheck: 'false', style: 'display:none' });
   const up = h('input', { type: 'checkbox', role: 'switch' }), down = h('input', { type: 'checkbox', role: 'switch' });
   const prec = h('select', { 'aria-label': 'Genauigkeit der Position' }, S.cfg.channels.precisionOptions.map((o) => h('option', { value: o.v, selected: o.v === 0 }, o.label)));
-  const url = h('textarea', { rows: 3, class: 'mono', placeholder: 'https://meshtastic.org/e/#…', spellcheck: 'false', style: 'width:100%' });
+  const url = h('textarea', { rows: 3, class: 'mono', placeholder: 'meshcontrol://channel#…', spellcheck: 'false', style: 'width:100%' });
   const chk = h('input', { type: 'checkbox' });
   const ok = h('button', { class: 'btn primary', disabled: true }, 'Kanal anlegen');
   const keys = [['random', 'Zufälliger Schlüssel, AES-256 (empfohlen)'], ['aes128', 'Zufälliger Schlüssel, AES-128'], ['custom', 'Eigener Schlüssel (Base64)'],
@@ -5939,7 +5951,7 @@ function addChannelDialog() {
   const newPane = h('div', {}, h('label', { class: 'blk' }, 'Name (bis 11 Byte)', name), h('div', { class: 'blk' }, h('div', { class: 'lbl' }, 'Schlüssel'), keyBox, custom),
     h('div', { class: 'blk two' }, h('label', { class: 'row' }, h('span', { class: 'switch' }, up), 'An MQTT senden'), h('label', { class: 'row' }, h('span', { class: 'switch' }, down), 'Von MQTT empfangen')),
     h('label', { class: 'blk' }, 'Genauigkeit der Position', prec));
-  const urlPane = h('div', { style: 'display:none' }, h('p', { class: 'muted small' }, 'Füge einen Meshtastic-Kanal-Link ein. Alle Kanäle daraus kommen auf freie Plätze. Region und Preset aus dem Link werden nicht übernommen.'), url);
+  const urlPane = h('div', { style: 'display:none' }, h('p', { class: 'muted small' }, 'Füge einen Kanal-Link aus Mesh Control oder aus der Meshtastic-App (meshtastic.org/e/#…) ein. Alle Kanäle daraus kommen auf freie Plätze. Region und Preset aus dem Link werden nicht übernommen.'), url);
   const tabs = h('div', { class: 'chtabs', role: 'tablist' },
     h('button', { type: 'button', role: 'tab', 'aria-selected': 'true', onclick: (e) => sel('new', e) }, 'Neuer Kanal'),
     h('button', { type: 'button', role: 'tab', 'aria-selected': 'false', onclick: (e) => sel('url', e) }, 'Aus Link importieren'));
@@ -5972,8 +5984,24 @@ async function shareChannel(index) {
     const r = await api('POST', '/api/panel/channel-share', { index, confirm: true });
     const dlg = $('#dlg');
     const box = h('textarea', { readonly: true, rows: 4, class: 'mono urlbox', 'aria-label': 'Kanal-Link' }, r.url);
-    const qrEl = await qrSvg(r.url).catch(() => null);
-    fill(dlg, h('div', { class: 'in' }, h('h2', {}, `Kanal ${index}: ${r.name}`), h('p', { class: 'muted' }, `Schlüssel: ${r.keyInfo}. In der Meshtastic-App unter „Kanäle“ den Link öffnen oder scannen. Der Link enthält Name, Schlüssel und die Funk-Region, aber nicht deine MQTT- und Positionseinstellungen.`), qrEl ? h('div', { style: 'display:flex;justify-content:center;margin:12px 0' }, qrEl) : null, box),
+    // Zwei Formate: eigener Link (Standard) und Export für die offizielle Meshtastic-App
+    const FORMATS = [
+      [r.url, 'Mesh Control', 'Für Mesh Control und die Mesh-Control-App: unter „Kanal hinzufügen“ den Link einfügen oder den QR-Code mit dem Handy scannen.'],
+      [r.meshtasticUrl, 'Für die offizielle Meshtastic-App', 'Für andere, die die offizielle Meshtastic-App nutzen: dort unter „Kanäle“ den Link öffnen oder scannen.'],
+    ];
+    const hint = h('p', { class: 'muted small', style: 'margin-top:10px' }), qrBox = h('div', { style: 'display:flex;justify-content:center;margin:12px 0;min-height:220px' });
+    const tabs = h('div', { class: 'chtabs', role: 'tablist' }, FORMATS.map(([, t], i) => h('button', { type: 'button', role: 'tab', 'aria-selected': 'false', onclick: () => show(i) }, t)));
+    let cur = 0;
+    const show = async (i) => {
+      cur = i;
+      [...tabs.children].forEach((b, k) => b.setAttribute('aria-selected', String(k === i)));
+      fill(hint, FORMATS[i][2]);
+      box.value = FORMATS[i][0];
+      const qrEl = await qrSvg(FORMATS[i][0]).catch(() => null);
+      if (cur === i) fill(qrBox, qrEl);
+    };
+    await show(0);
+    fill(dlg, h('div', { class: 'in' }, h('h2', {}, `Kanal ${index}: ${r.name}`), h('p', { class: 'muted' }, `Schlüssel: ${r.keyInfo}. Der Link enthält Name, Schlüssel und die Funk-Region, aber nicht deine MQTT- und Positionseinstellungen.`), tabs, hint, qrBox, box),
       h('div', { class: 'foot' }, h('button', { class: 'btn', onclick: () => copyText(box) }, 'Kopieren'), h('button', { class: 'btn primary', onclick: () => dlg.close() }, 'Schließen')));
     dlg.onclose = null;
     dlg.showModal();
@@ -5987,7 +6015,7 @@ function tools(sec) {
   if (key.startsWith('channel.')) {
     const idx = Number(key.slice(8));
     out.push(h('div', { class: 'card pad tools2' }, h('h3', {}, 'Teilen und entfernen'),
-      h('p', { class: 'muted' }, 'Mit dem Link können andere den Kanal in ihrer Meshtastic-App hinzufügen.'),
+      h('p', { class: 'muted' }, 'Mit dem Link können andere den Kanal in Mesh Control oder in ihrer Meshtastic-App hinzufügen.'),
       h('div', { class: 'actions' },
         h('button', { class: 'btn', onclick: () => shareChannel(idx) }, 'Link zum Teilen anzeigen'),
         idx > 0 ? h('button', { class: 'btn danger', onclick: async () => {
@@ -6132,7 +6160,6 @@ async function refreshThread() {
   // Installierbar als App (PWA); Service Worker nur in sicheren Kontexten (HTTPS oder localhost)
   if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
   loadAbout().then(() => renderHead()).catch(() => {});
-  $('#logo').append(icon('mesh'));
   applyTheme();
   renderNav();
   // Wechsel zwischen Handy- und Desktop-Breite: Chat-Ansicht (Liste/Verlauf) anpassen

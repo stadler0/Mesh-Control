@@ -57,8 +57,11 @@ automatic page switching. Display type and compass orientation only need changin
 **position precision** per channel decides how exactly others see your location (coarser values protect your privacy).
 On a public channel (no key, the default key or any one-byte key) the firmware sends the position with at most 15 bits
 (about 730 m), whatever you set; the panel warns when a higher value is chosen there.
-*Uplink/Downlink* connect the channel with MQTT. Channels can be added (also from a `meshtastic.org/e/#…` link), shared as a
-link or QR code, and removed.
+*Uplink/Downlink* connect the channel with MQTT. Channels can be added, shared as a link or QR code, and removed.
+
+**Channel links** from Mesh Control start with `meshcontrol://channel#` and work in Mesh Control and in the companion app.
+To share a channel with someone who uses the official Meshtastic app, choose *For the official Meshtastic app* in the
+share dialog; that gives a `meshtastic.org/e/#…` link with the same content. Both kinds of links can be imported.
 
 ## Position and power
 

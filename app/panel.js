@@ -1377,9 +1377,10 @@ function createPanel({ pool, core, log, scrub, mesh }) {
     const share = { name: st.name || '' };
     if (st.psk) share.psk = st.psk;
     if (st.channelNum) share.channelNum = st.channelNum;
-    const url = SET.shareUrl([share], core.config.lora || {});
+    const lora = core.config.lora || {};
+    const url = SET.shareUrl([share], lora), meshtasticUrl = SET.shareUrl([share], lora, 'meshtastic');
     await audit('channel-share', `channel.${index}`, null, { name: share.name, schluessel: keyType(st.psk) }, client, 'verified', 'Link zum Teilen angezeigt');
-    return { url, name: share.name || core.channelName(index), keyInfo: keyType(st.psk), index };
+    return { url, meshtasticUrl, name: share.name || core.channelName(index), keyInfo: keyType(st.psk), index };
   }
 
   async function setFixedPosition({ lat, lon, alt, remove, confirm }, client) {

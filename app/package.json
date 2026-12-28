@@ -3,7 +3,7 @@
   "version": "0.11.0",
   "description": "Web panel for Meshtastic nodes over WiFi/Ethernet or USB: chat, nodes, map, telemetry history and all settings",
   "private": true,
-  "license": "SEE LICENSE IN LICENSE",
+  "license": "GPL-3.0-or-later",
   "main": "server.js",
   "scripts": {
     "protos": "sh tools/fetch-protos.sh",

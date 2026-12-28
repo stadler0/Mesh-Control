@@ -1,3 +1,5 @@
+<p align="center"><img src="app/web/icons/icon.svg" alt="Mesh Control logo" width="112"></p>
+
 # Mesh Control
 
 Self-hosted web panel for **Meshtastic® nodes over WiFi, Ethernet or USB**. The server keeps a permanent connection to
@@ -63,7 +65,9 @@ everything in a database and gives you, in any browser including phones:
   sections (WiFi credentials, private keys and passwords never go into the file)
 - **Data retention**: choose how long messages, packets, readings and positions are kept
 
-> Unofficial project, not affiliated with the Meshtastic project. Meshtastic® is a registered trademark of Meshtastic LLC.
+> Unofficial project, not affiliated with or endorsed by the [Meshtastic](https://meshtastic.org) project.
+>
+> Meshtastic® is a registered trademark of Meshtastic LLC. Meshtastic software components are released under various licenses, see GitHub for details. No warranty is provided - use at your own risk.
 
 ![Messages](docs/screenshots/chat.png)
 
@@ -134,7 +138,7 @@ There are other self-hosted web interfaces for Meshtastic. In short, how they di
 | Languages | English, German | several (Weblate) | ❓ |
 | Docker image (amd64 and arm64) | ✅ | ✅ | ✅ |
 | Database | PostgreSQL | SQLite, PostgreSQL, MySQL | SQLite |
-| License | PolyForm Noncommercial | BSD-3-Clause | GPL-3.0 |
+| License | GPL-3.0 | BSD-3-Clause | GPL-3.0 |
 
 ✅ yes · ❌ no · ❓ not found in their documentation
 
@@ -456,15 +460,17 @@ If Mesh Control is useful to you, you can support its development with a coffee 
 
 ## License
 
-[PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0/), see `LICENSE`.
+[GNU General Public License v3.0 or later](LICENSE), Copyright (C) 2026 Stadler0. This applies to the source code and to
+the Docker image.
 
-- **Allowed:** use, modify and share for noncommercial purposes (personal, hobby, learning, research, charitable
-  organisations).
-- **Not allowed:** any commercial use, i.e. making money with it (for example as a paid service, in a product or as
-  contract work). For a commercial license, please ask via GitHub.
-- **Attribution required:** anyone passing on the code or parts of it (also modified) must include the
-  `Required Notice:` lines from `LICENSE`, i.e. credit Stadler0 and this repository.
+- You may use, modify and share Mesh Control, also commercially.
+- If you pass it on, modified or not, it stays under the GPL: include the license and the notices from [NOTICE](NOTICE)
+  and make the matching source code available.
+- There is no warranty.
 
-The **Meshtastic protobufs** are not part of this repository. They belong to the Meshtastic project, are licensed under
-GPL-3.0 and are downloaded from https://github.com/meshtastic/protobufs at build time. Libraries used: Leaflet (BSD-2),
+Versions up to v0.11.0 were released under the PolyForm Noncommercial License 1.0.0.
+
+The **Meshtastic protobufs** belong to the Meshtastic project and are licensed under GPL-3.0. They are downloaded from
+https://github.com/meshtastic/protobufs at build time; the file generated from them (`mesh.json`) is part of the Docker
+image. Libraries used: Leaflet (BSD-2),
 protobufjs (BSD-3), pg (MIT), multicast-dns (MIT), web-push (MPL-2.0), qrcode-generator (MIT).

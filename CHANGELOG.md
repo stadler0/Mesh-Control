@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **License:** Mesh Control and its Docker image are now released under the GNU General Public License v3.0 or later
+  (before: PolyForm Noncommercial 1.0.0). The image contains the license text
+- **License and trademark notice** in the panel under *Version*, and the full Meshtastic trademark statement in the README
+- **New logo and colors:** Mesh Control has its own logo, a woven knot, and the interface uses violet instead of green as
+  its accent color. Green now only marks good states such as *connected*
+- **Own channel links:** channels are shared as `meshcontrol://channel#…`. The share dialog also offers a link *for the
+  official Meshtastic app* (`meshtastic.org/e/#…`), and both kinds can be imported
+
 ## v0.11.0 (2026-12-23)
 
 ### Features
